@@ -11,7 +11,8 @@ from pathlib import Path
 from lupa import lua51
 
 ADDON = Path(__file__).resolve().parent.parent
-FILES = ["Data.lua", "Weights.lua", "Score.lua", "Upgrades.lua", "Tooltip.lua", "Panel.lua", "Journal.lua"]
+FILES = ["Data.lua", "Weights.lua", "Score.lua", "Upgrades.lua", "Tooltip.lua", "Panel.lua", "Journal.lua",
+         "Offers.lua"]
 
 CLIENT = r"""
 local W = { items = {}, equipped = {}, loaded = {}, completed = {}, lines = {}, events = {}, timers = {},
@@ -87,7 +88,7 @@ local function tooltipData(id)
     end
     return { lines = lines }
 end
-C_TooltipInfo = { GetItemByID = tooltipData }
+C_TooltipInfo = { GetItemByID = tooltipData, GetHyperlink = function(link) return tooltipData(idOf(link)) end }
 C_ClassTalents = { GetActiveConfigID = function() return 1 end }
 C_Traits = {
     GetConfigInfo = function() return { treeIDs = { 10 } } end,
@@ -269,6 +270,49 @@ function W.shows(text)
         if widget.text == text then return true end
     end
     return false
+end
+
+-- Where gear is offered. The client lays out the reward buttons in
+-- QuestInfo_Display; W.offer makes them as it would and calls it.
+QuestInfoRewardsFrame = { RewardButtons = {} }
+QuestInfoFrame = { rewardsFrame = QuestInfoRewardsFrame, questLog = false }
+QuestInfo_Display = function() end
+GetQuestItemLink = function(_, index) return W.rewards[index] and linkOf(W.rewards[index]) end
+GetQuestLogItemLink = function(_, index) return W.logRewards[index] and linkOf(W.logRewards[index]) end
+W.rewards, W.logRewards, W.rolls = {}, {}, {}
+-- Show the rewards of a quest: itemIDs, in order. Returns what is written on each button.
+function W.offer(rewards, fromLog)
+    QuestInfoFrame.questLog = fromLog or false
+    W.rewards, W.logRewards = fromLog and {} or rewards, fromLog and rewards or {}
+    for index, button in ipairs(QuestInfoRewardsFrame.RewardButtons) do button.shown = index <= #rewards end
+    for index = #QuestInfoRewardsFrame.RewardButtons + 1, #rewards do
+        local button = newWidget()
+        button.type, button.objectType = "choice", "item"
+        button.GetID = function() return index end
+        QuestInfoRewardsFrame.RewardButtons[index] = button
+    end
+    QuestInfo_Display()
+    return W.written()
+end
+function W.written()
+    W.runTimers()
+    local written = {}
+    for index, button in ipairs(QuestInfoRewardsFrame.RewardButtons) do
+        local label = rawget(button, "BetterGearUpgradesGain")
+        written[index] = button.shown and (label and label.text or "") or nil
+    end
+    return table.concat(written, " | ")
+end
+GroupLootFrame_OnShow = function() end
+GetLootRollItemLink = function(rollID) return W.rolls[rollID] and linkOf(W.rolls[rollID]) end
+-- Show a loot roll for an item. Returns what is written on the roll window.
+function W.roll(itemID)
+    W.rollFrame = W.rollFrame or newWidget()
+    W.rollFrame.rollID = (W.rollFrame.rollID or 0) + 1
+    W.rolls[W.rollFrame.rollID] = itemID
+    GroupLootFrame_OnShow(W.rollFrame)
+    local label = rawget(W.rollFrame, "BetterGearUpgradesGain")
+    return label and label.text or ""
 end
 
 -- What the tests drive.
@@ -511,6 +555,35 @@ class AddonTest(unittest.TestCase):
         self.w.loaded[2140] = True
         self.w.fire("ITEM_DATA_LOAD_RESULT", 2140, True)
         self.assertEqual(self.w.hoverItem(5191), "Upgrade +2 (+200%)")
+
+    # Quest rewards and loot rolls ---------------------------------------
+
+    def test_quest_rewards_say_what_each_gains(self):
+        self.boot()
+        self.item(99022, name="Sergeant's Vest", stats={AGI: 30}, requires="Requires Sergeant",
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.equip(s5=99001, s16=2140)  # worn: 2 and 1
+        # The armor and the barb are upgrades; the vest cannot be worn; the knife is what is on.
+        self.assertEqual(self.w.offer(self.lua.table_from([10399, 5191, 99022, 2140])),
+                         "+9 (+300%) | +2 (+67%) |  | ")
+        # The quest log shows rewards with the same buttons: nothing stays written from before.
+        self.assertEqual(self.w.offer(self.lua.table_from([2140, 10399]), True), " | +9 (+300%)")
+
+    def test_quest_reward_fills_in_once_the_item_loads(self):
+        self.boot()
+        self.equip(s5=99001)
+        self.w.loaded[10399] = False
+        self.assertEqual(self.w.offer(self.lua.table_from([10399])), "")
+        self.w.loaded[10399] = True
+        self.assertEqual(self.w.written(), "+9 (+450%)")
+        self.assertEqual(len(self.w.timers), 0)  # and it stops looking
+
+    def test_loot_roll_says_when_the_item_is_an_upgrade(self):
+        self.boot()
+        self.equip(s5=99001, s16=5191)
+        self.assertEqual(self.w.roll(10399), "Upgrade +9 (+180%)")
+        self.assertEqual(self.w.roll(2140), "")  # the window is used again: nothing left from the last roll
+        self.assertEqual(self.w.roll(1275), "")  # mail, on a hunter under 40
 
     # Character panel slots ---------------------------------------------
 

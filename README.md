@@ -18,6 +18,15 @@ A piece in your bags or bank that is worth less than what you wear gains a red l
 
 No line at all means the piece is the one you are wearing, is worth the same, is not gear you can use, or cannot be judged.
 
+### On quest rewards and loot rolls
+
+Where gear is offered and you have to choose, the gain is written on it, so you do not have to hover each piece:
+
+- **Quest rewards**, at the quest giver and in the quest log, show `+22 (+3%)` in the corner of each reward that is an upgrade.
+- **A group loot roll** shows `Upgrade +22 (+3%)` under the item's name.
+
+A piece that is no upgrade, or that you cannot use, shows nothing. The addon never picks a reward or rolls for you.
+
 ### On character panel slots
 
 Hovering a slot adds the best piece you can get for it at your level, and where it comes from:
@@ -134,6 +143,7 @@ The addon's files, in load order:
 | `Tooltip.lua` | The lines on item and slot tooltips, and the events that make answers stale. |
 | `Panel.lua` | The Upgrades panel. |
 | `Journal.lua` | The Gear Journal. |
+| `Offers.lua` | The gain written on quest rewards and loot rolls. |
 
 ## License
 

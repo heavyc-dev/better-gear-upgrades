@@ -5,6 +5,7 @@
 local _, ns = ...
 
 local UPGRADE, DOWNGRADE, NEXT_UPGRADE = "Upgrade", "Downgrade", "Next upgrade"
+ns.UPGRADE = UPGRADE
 -- How long after items load, or after an event that comes in bursts, the open
 -- lists are drawn again.
 local REFRESH_DELAY, SETTLE_DELAY = 0.2, 0.5
