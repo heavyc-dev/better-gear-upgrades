@@ -12,11 +12,12 @@ local LABEL = "BetterGearUpgradesGain"
 
 -- What an offered item gains, as text; nil when it is no upgrade for this
 -- character. The second value is true while the client is still loading it.
-local function Gain(link)
+-- `named`: with the stat the gain is counted in, where there is room.
+local function Gain(link, named)
     if not link or not C_Item.GetItemInfo(link) then return nil, true end
     if C_TooltipInfo.GetHyperlink and ns.Unusable(C_TooltipInfo.GetHyperlink(link)) then return nil end
     local gain = ns.Compare(link)
-    return gain and ns.GainText(gain) or nil
+    return gain and ns.GainText(gain, named) or nil
 end
 
 -- Write `text` on a frame of the client's, in the green of the tooltip's
@@ -88,7 +89,7 @@ end
 
 local function MarkRoll(frame, again)
     local link = frame.rollID and GetLootRollItemLink(frame.rollID)
-    local text, loading = Gain(link)
+    local text, loading = Gain(link, true)
     Write(frame, text and (ns.UPGRADE .. " " .. text), PlaceOnRoll)
     if loading and not again then
         local rollID = frame.rollID

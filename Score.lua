@@ -23,7 +23,11 @@ local SLOTS = {
 local ONE_HAND_BOTH = { MAINHAND, OFFHAND }
 
 local class = UnitClassBase("player")
-local weights
+-- The weights in use and the talent tree they are for.
+local weights, tree
+-- A piece that changes the score of everything worn by less than this share
+-- is not worth changing for: it is neither an upgrade nor a downgrade.
+local NEGLIGIBLE = 0.005
 
 -- The talent tree with the most points, by the talent window's tab order.
 -- Nil until a point is spent. Forever keeps a class's three trees as the
@@ -51,8 +55,19 @@ local function LeadTree()
 end
 
 local function Weights()
-    if weights == nil then weights = ns.WeightsFor(class, LeadTree()) or false end
+    if weights == nil then
+        tree = LeadTree()
+        weights = ns.WeightsFor(class, tree) or false
+    end
     return weights
+end
+
+-- What scores are counted in and which talent tree they are for: "Attack
+-- Power", "Arms". Nil for a class this addon does not know.
+function ns.ScoredAs()
+    local w = Weights()
+    if not w then return nil end
+    return w.UNIT, ns.TreeName(class, tree)
 end
 
 -- The score of everything worn, see WornScore; and whether a worn piece had
@@ -166,16 +181,33 @@ local function Piece(item)
         .. (item:match("item:%d+:[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:(%-?%d*)") or "")
 end
 
+-- The score of everything worn, shirt and tabard aside. Kept once every
+-- piece has loaded.
+local function WornScore()
+    if worn then return worn end
+    local total, complete = 0, true
+    for slot = 1, RANGED do
+        if slot ~= SHIRT then
+            local score = EquippedScore(slot)
+            total, complete = total + (score or 0), complete and score ~= nil
+        end
+    end
+    if complete then worn = total end
+    return total
+end
+
 -- How much better `item` is than what it would replace.
---   gain = ns.Compare(item [, slot [, level [, either]]])
--- gain is the score it adds. Returns nil when it is not an upgrade, is not
+--   gain, slot, choice = ns.Compare(item [, slot [, level [, either]]])
+-- gain is the score it adds, slot the slot it was compared in, and choice is
+-- true when the item fits two slots, so that which was compared is worth
+-- saying. Returns nil when it is not an upgrade, is not
 -- gear this class wears, is already worn, or has not loaded. Without `slot`,
 -- the weakest slot the item fits is the one compared. `level` is the level
 -- the item would be worn at, when that is not the player's own. With
 -- `either`, a piece worth less than what is worn is answered too, with a
 -- negative gain: the least it would lose. A piece that matches what it would
--- replace in any slot it fits is neither, and nor is one where a slot it
--- fits cannot be judged.
+-- replace in any slot it fits is neither, nor is one that differs too little
+-- to be worth changing for, nor one where a slot it fits cannot be judged.
 function ns.Compare(item, slot, level, either)
     local slots, equipLoc = ns.SlotsFor(item, level)
     if not slots then return nil end
@@ -190,7 +222,7 @@ function ns.Compare(item, slot, level, either)
     end
     -- The best the piece does in a slot it fits, and whether there is a slot
     -- where that cannot be told.
-    local best, unknown
+    local best, bestSlot, unknown
     for _, s in ipairs(slots) do
         if not slot or s == slot then
             local new, replaced, known = Score(item, s), nil, true
@@ -213,27 +245,13 @@ function ns.Compare(item, slot, level, either)
                 -- A trinket that scores nothing is no worse for it: see above.
                 unknown = true
             elseif not best or new - replaced > best then
-                best = new - replaced
+                best, bestSlot = new - replaced, s
             end
         end
     end
-    if not best or best == 0 or (best < 0 and (unknown or not either)) then return nil end
-    return best
-end
-
--- The score of everything worn, shirt and tabard aside. Kept once every
--- piece has loaded.
-local function WornScore()
-    if worn then return worn end
-    local total, complete = 0, true
-    for slot = 1, RANGED do
-        if slot ~= SHIRT then
-            local score = EquippedScore(slot)
-            total, complete = total + (score or 0), complete and score ~= nil
-        end
-    end
-    if complete then worn = total end
-    return total
+    if not best or (best < 0 and (unknown or not either)) then return nil end
+    if best == 0 or math.abs(best) < NEGLIGIBLE * WornScore() then return nil end
+    return best, bestSlot, #slots > 1
 end
 
 -- One decimal under ten, none above: 0.4, 3.5, 22.
@@ -244,11 +262,14 @@ local function Rounded(number)
 end
 
 -- A gain as text: "+22 (+3%)", or "-22 (-3%)" for a loss. The first number
--- is score points. The second is the share of the score of everything worn,
--- and is left out when nothing worn has a score.
-function ns.GainText(gain)
+-- is score points: what the gain is worth in the stat scores are counted in.
+-- The second is the share of the score of everything worn, and is left out
+-- when nothing worn has a score. With `named` the stat is named, "+22 Attack
+-- Power (+3%)", for where there is room to say it.
+function ns.GainText(gain, named)
     local sign, size, total = gain < 0 and "-" or "+", math.abs(gain), WornScore()
     local text = sign .. Rounded(size)
+    if named then text = text .. " " .. Weights().UNIT end
     if total > 0 then text = text .. " (" .. sign .. Rounded(size / total * 100) .. "%)" end
     return text
 end

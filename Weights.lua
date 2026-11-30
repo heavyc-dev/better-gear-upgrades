@@ -105,19 +105,46 @@ local BALANCE = { DMG = 1, SHIT = 1.15, SCRIT = 0.72, HASTE = 1, INT = 0.5, SPI 
 local FERAL = { STR = 0.59, AGI = 0.65, AP = 0.24, HIT = 0.52, CRIT = 0.51, HASTE = 0.39, EXP = 0.49,
     MDPS = 2.14, STA = 0.15, ARMOR = 0.005 }
 
--- Per class: one weight set per talent tree, in the talent window's tab order,
--- and `default`, the tree assumed until a talent point is spent.
+-- The stat each set's scores are counted in, so that a score reads as so
+-- much of something the player knows: a point is worth one point of that
+-- stat. The sets above are in the simulator's scale for each spec, which is
+-- not always that; ns.WeightsFor rescales them.
+local UNIT = {
+    AP = { ARMS, FURY, RETRIBUTION, ASSASSINATION, COMBAT, SUBTLETY, ENHANCEMENT, FERAL },
+    AGI = { HUNTER },
+    STA = { PROTECTION, PROTECTION_PALADIN },
+    DMG = { SHADOW, ELEMENTAL, MAGE, WARLOCK, BALANCE },
+    HEAL = { HOLY_PALADIN, DISCIPLINE, HOLY, RESTORATION_SHAMAN },
+}
+-- The client's own name for each of those stats, where it has one.
+local UNIT_NAME = {
+    AP = ITEM_MOD_ATTACK_POWER_SHORT or "Attack Power",
+    AGI = ITEM_MOD_AGILITY_SHORT or "Agility",
+    STA = ITEM_MOD_STAMINA_SHORT or "Stamina",
+    DMG = ITEM_MOD_SPELL_POWER_SHORT or ITEM_MOD_SPELL_DAMAGE_DONE_SHORT or "Spell Power",
+    HEAL = ITEM_MOD_SPELL_HEALING_DONE_SHORT or "Healing",
+}
+local unitOf = {}
+for unit, sets in pairs(UNIT) do
+    for _, set in ipairs(sets) do unitOf[set] = unit end
+end
+
+-- Per class: one weight set per talent tree, in the talent window's tab order;
+-- `default`, the tree assumed until a talent point is spent; and the trees'
+-- names.
 local CLASS_WEIGHTS = {
-    WARRIOR = { ARMS, FURY, PROTECTION, default = 1 },
-    PALADIN = { HOLY_PALADIN, PROTECTION_PALADIN, RETRIBUTION, default = 3 },
-    HUNTER = { HUNTER, HUNTER, HUNTER, default = 1 },
-    ROGUE = { ASSASSINATION, COMBAT, SUBTLETY, default = 2 },
-    PRIEST = { DISCIPLINE, HOLY, SHADOW, default = 3 },
-    SHAMAN = { ELEMENTAL, ENHANCEMENT, RESTORATION_SHAMAN, default = 2 },
-    MAGE = { MAGE, MAGE, MAGE, default = 3 },
-    WARLOCK = { WARLOCK, WARLOCK, WARLOCK, default = 1 },
+    WARRIOR = { ARMS, FURY, PROTECTION, default = 1, names = { "Arms", "Fury", "Protection" } },
+    PALADIN = { HOLY_PALADIN, PROTECTION_PALADIN, RETRIBUTION, default = 3,
+        names = { "Holy", "Protection", "Retribution" } },
+    HUNTER = { HUNTER, HUNTER, HUNTER, default = 1, names = { "Beast Mastery", "Marksmanship", "Survival" } },
+    ROGUE = { ASSASSINATION, COMBAT, SUBTLETY, default = 2, names = { "Assassination", "Combat", "Subtlety" } },
+    PRIEST = { DISCIPLINE, HOLY, SHADOW, default = 3, names = { "Discipline", "Holy", "Shadow" } },
+    SHAMAN = { ELEMENTAL, ENHANCEMENT, RESTORATION_SHAMAN, default = 2,
+        names = { "Elemental", "Enhancement", "Restoration" } },
+    MAGE = { MAGE, MAGE, MAGE, default = 3, names = { "Arcane", "Fire", "Frost" } },
+    WARLOCK = { WARLOCK, WARLOCK, WARLOCK, default = 1, names = { "Affliction", "Demonology", "Destruction" } },
     -- Estimate for Restoration: Holy priest.
-    DRUID = { BALANCE, FERAL, HOLY, default = 2 },
+    DRUID = { BALANCE, FERAL, HOLY, default = 2, names = { "Balance", "Feral", "Restoration" } },
 }
 
 -- Armor subclass (1 cloth, 2 leather, 3 mail, 4 plate) a class wears, and the
@@ -173,7 +200,9 @@ function ns.CanEquip(class, level, itemClass, subclass, equipLoc)
 end
 
 -- The weights for one talent tree of a class as { [GetItemStats key] = weight,
--- MDPS = weight, ODPS = weight, RDPS = weight }. Nil for a class this addon does not know.
+-- MDPS = weight, ODPS = weight, RDPS = weight, UNIT = the name of the stat
+-- scores are counted in }, scaled so that a point of that stat is worth 1.
+-- Nil for a class this addon does not know.
 local expanded = {}
 function ns.WeightsFor(class, tree)
     local sets = CLASS_WEIGHTS[class]
@@ -181,8 +210,10 @@ function ns.WeightsFor(class, tree)
     local short = sets[tree] or sets[sets.default]
     local weights = expanded[short]
     if not weights then
-        weights = {}
+        local unit = unitOf[short]
+        weights = { UNIT = UNIT_NAME[unit] }
         for name, weight in pairs(short) do
+            weight = weight / short[unit]
             if DPS_WEIGHTS[name] then
                 weights[name] = weight
             else
@@ -192,4 +223,10 @@ function ns.WeightsFor(class, tree)
         expanded[short] = weights
     end
     return weights
+end
+
+-- The name of a class's talent tree, or of the one assumed when `tree` is nil.
+function ns.TreeName(class, tree)
+    local sets = CLASS_WEIGHTS[class]
+    return sets and sets.names[sets[tree] and tree or sets.default]
 end

@@ -5,6 +5,8 @@
 local _, ns = ...
 
 local UPGRADE, DOWNGRADE, NEXT_UPGRADE = "Upgrade", "Downgrade", "Next upgrade"
+-- Under the line, for a piece that fits two slots: which of the two worn it was compared with.
+local IN_PLACE_OF = "In place of %s"
 ns.UPGRADE = UPGRADE
 -- How long after items load, or after an event that comes in bursts, the open
 -- lists are drawn again.
@@ -15,17 +17,21 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
     if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
     local _, link = TooltipUtil.GetDisplayedItem(tooltip)
     if not link or ns.Unusable(data) then return end
-    local gain = ns.Compare(link, nil, nil, true)
+    local gain, slot, choice = ns.Compare(link, nil, nil, true)
     if not gain then return end
     if gain < 0 then
         -- Only for a piece the player holds, in bags or bank. Most gear seen
         -- anywhere else is worse than what is worn, and saying so is noise.
-        if C_Item.GetItemCount(C_Item.GetItemInfoInstant(link), true) > 0 then
-            tooltip:AddLine(DOWNGRADE .. " " .. ns.GainText(gain), RED_FONT_COLOR:GetRGB())
-        end
+        if C_Item.GetItemCount(C_Item.GetItemInfoInstant(link), true) == 0 then return end
+        tooltip:AddLine(DOWNGRADE .. " " .. ns.GainText(gain, true), RED_FONT_COLOR:GetRGB())
     else
-        tooltip:AddLine(UPGRADE .. " " .. ns.GainText(gain), GREEN_FONT_COLOR:GetRGB())
+        tooltip:AddLine(UPGRADE .. " " .. ns.GainText(gain, true), GREEN_FONT_COLOR:GetRGB())
     end
+    -- A ring, a trinket or a weapon for either hand: say which one it was
+    -- compared with, since that is the one to take off.
+    local wornLink = choice and GetInventoryItemLink("player", slot)
+    local wornName = wornLink and C_Item.GetItemInfo(wornLink)
+    if wornName then tooltip:AddLine(IN_PLACE_OF:format(wornName), GRAY_FONT_COLOR:GetRGB()) end
 end)
 
 -- The slot being hovered while its candidate items are still loading.

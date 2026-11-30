@@ -11,19 +11,21 @@ It needs no setup. There is no minimap button, map pin, slash command, or settin
 Any item's tooltip gains one green line when the piece beats what you are wearing:
 
 ```
-Upgrade +22 (+3%)
+Upgrade +22 Attack Power (+3%)
 ```
 
-A piece in your bags or bank that is worth less than what you wear gains a red line instead, `Downgrade -22 (-3%)`. Gear seen anywhere else that is worse gets no line, because most gear you come across is worse and saying so each time would be noise.
+A piece in your bags or bank that is worth less than what you wear gains a red line instead, `Downgrade -22 Attack Power (-3%)`. Gear seen anywhere else that is worse gets no line, because most gear you come across is worse and saying so each time would be noise.
 
-No line at all means the piece is the one you are wearing, is worth the same, is not gear you can use, or cannot be judged.
+A ring, a trinket, or a weapon that can go in either hand is compared with one of the two you wear, and a second line says which: `In place of Band of the Fox`. That is the one to take off.
+
+No line at all means the piece is the one you are wearing, is worth the same or so nearly the same that changing is not worth it, is not gear you can use, or cannot be judged.
 
 ### On quest rewards and loot rolls
 
 Where gear is offered and you have to choose, the gain is written on it, so you do not have to hover each piece:
 
 - **Quest rewards**, at the quest giver and in the quest log, show `+22 (+3%)` in the corner of each reward that is an upgrade.
-- **A group loot roll** shows `Upgrade +22 (+3%)` under the item's name.
+- **A group loot roll** shows `Upgrade +22 Attack Power (+3%)` under the item's name.
 
 A piece that is no upgrade, or that you cannot use, shows nothing. The addon never picks a reward or rolls for you.
 
@@ -40,14 +42,14 @@ If nothing known beats what you wear, the slot's tooltip stays as the game drew 
 
 ### The Upgrades panel
 
-The **Upgrades** button in the character panel's title bar opens a list docked beside it. A dropdown chooses what the list shows:
+The **Upgrades** button in the character panel's title bar opens a list docked beside it. Its title says what the numbers are scored for and counted in, such as `Upgrades: Arms (Attack Power)`. A dropdown chooses what the list shows:
 
 - **By slot**: the best three upgrades for every slot, best first. The two rings share one group, compared with the weaker ring worn, and so do the two trinkets.
 - **By location**: the same upgrades grouped by where they come from, the location worth the most to you first, each with its best piece for every slot. `The Deadmines (4)` means four slots improve there.
 - **Best location**: only the one location worth the most right now, and what it gains in all.
 - **Route**: every slot that can be improved now or within the next three levels, in as few locations as it takes, in the order to go. Gear to be had now comes first, then stops marked with the level they take, such as `Wailing Caverns - Level 21`. A location already on the route keeps a slot when its piece gains at least 80% of the best there is for that slot, so the route does not add a stop for a small difference.
 
-Best location and Route end with a total, such as `Total: +120 (+18%) in 3 locations`. The two quest headings described under Quests count as locations.
+Best location and Route end with a total, such as `Total: +120 Attack Power (+18%) in 3 locations`. The two quest headings described under Quests count as locations.
 
 Hover a row for the item's tooltip. Shift-click links it in chat, and Ctrl-click previews it. The dropdown goes back to By slot each time you log in.
 
@@ -86,9 +88,15 @@ The weights are in `Weights.lua`:
 
 ### The two numbers
 
-`+22 (+3%)` is the gain in score points over the piece it would replace, and that gain as a share of the score of everything you are wearing.
+`+22 Attack Power (+3%)` is two things.
+
+The first number is what the gain is worth, counted in one stat you already know: the piece is as good as 22 more attack power. Which stat depends on your talent tree: attack power for melee, agility for hunters, spell power for casters, healing for healers, and stamina for tanks. Lists and buttons leave the stat's name out to save room, `+22 (+3%)`; the panel's title says which it is.
+
+The second number is that gain as a share of the score of everything you are wearing.
 
 The share is the one to read as how much better your gear got: a ring that doubles a poor ring is still a small part of the whole. Neither number is a promise of that much more damage, because your own stats and talents are not gear and are not counted.
+
+A difference of less than half a percent of everything you wear is treated as none: the piece is neither an upgrade nor a downgrade.
 
 Rings and trinkets are compared with the weaker of the two worn. A two-hander is compared with both hands together. A one-hander that can go in either hand is compared with the hand it does best in; in the lists it is offered for both hands, except that the main hand's best is not offered for the off hand too.
 
@@ -112,7 +120,7 @@ A piece is listed only if all of these hold:
 - **Quest rewards may be a choice.** The data does not say whether a reward is given or is one of several to pick from, so "ready to turn in" means the piece is on offer, not that it is yours.
 - **Quest chains are counted, not checked.** The count comes from QuestieDB's prerequisites. A quest for the other faction is never counted, but the quests in a chain are not checked one by one for level, and where any one of several quests opens the next, the shortest way is the one counted even if you took another.
 - **A route does not know distance.** It orders stops by level and by what they gain, not by how far apart they are.
-- **Some text is English only.** The addon's own labels (the dropdown's choices, the journal's tabs, the notes after a quest) are English, and so are creature and object names. Item, zone, slot, and quest names come from the client in its own language.
+- **Some text is English only.** The addon's own labels (the dropdown's choices, the journal's tabs, the names of talent trees, the notes after a quest) are English, and so are creature and object names. Item, zone, slot, and quest names come from the client in its own language.
 
 ## Install
 
