@@ -1,0 +1,7 @@
+package-as: BetterGearUpgrades
+
+ignore:
+  - tests
+  - pipeline
+  - .github
+  - README.md

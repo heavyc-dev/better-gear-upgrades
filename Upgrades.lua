@@ -1,0 +1,455 @@
+-- Finds the gear the player can go and get, slot by slot; groups it by where
+-- it comes from; and plans a route to every slot.
+local _, ns = ...
+
+-- How many levels back to look. Older gear rarely beats what is worn, and
+-- every level looked at is more items for the client to load.
+local LEVEL_WINDOW = 10
+local DROP_LEVEL_SLACK = 3
+-- How many levels past the player's own a route looks.
+local LOOK_AHEAD = 3
+-- A route takes a piece from a place it already visits when the piece gains
+-- at least this share of the best there is for the slot.
+local NEAR_BEST = 0.8
+-- After a quest that has others to do first: how many quests that makes with
+-- it, and how many of them are still to do.
+local CHAIN = "chain of %d, %d left"
+-- How long the client is given to answer for an item before the lists stop
+-- waiting for it.
+local LOAD_TIMEOUT = 10
+local MAINHAND, OFFHAND, LAST_GEAR_SLOT = 16, 17, 18
+ns.LAST_GEAR_SLOT = LAST_GEAR_SLOT
+-- A quest the player already has: how near its reward is, what is said after
+-- its name, and the stop it makes on the way. Nearer is the smaller number.
+local READY, HELD = 1, 2
+local NEAR_NOTE = { [READY] = "ready to turn in", [HELD] = "in your log" }
+local NEAR_PLACE = { [READY] = "Ready to turn in", [HELD] = "In your quest log" }
+local IsOnQuest = C_QuestLog.IsOnQuest
+local IsComplete = C_QuestLog.IsComplete or C_QuestLog.ReadyForTurnIn
+
+local _, _, classID = UnitClass("player")
+local classBit = 2 ^ (classID - 1)
+local faction = UnitFactionGroup("player") == "Horde" and "H" or "A"
+
+-- The game's own words for each kind of source.
+local LABEL = {
+    Q = BATTLE_PET_SOURCE_2 or "Quest",
+    V = BATTLE_PET_SOURCE_3 or "Vendor",
+    D = BATTLE_PET_SOURCE_1 or "Drop",
+    O = BATTLE_PET_SOURCE_1 or "Drop",
+}
+
+-- [slot] = { { itemID, "Q12,D34", level first obtainable }, ... }, and what
+-- they were gathered for: the player's level and whether an off hand weapon
+-- is any use.
+local candidates, candidatesFor
+-- [slot] = that slot's gear for each of the three things asked: upgrades to
+-- be had now, upgrades counting the levels a route looks ahead, and all gear
+-- over those levels, upgrade or not. Each is { upgrades = best first,
+-- waiting = candidates still to load, done = nothing left to wait for }.
+local results = { now = {}, ahead = {}, all = {} }
+-- [itemID] = when it was asked for, and whether the client has answered.
+local requested, answered = {}, {}
+local timeoutQueued
+
+local function BuildCandidates(level)
+    candidates = {}
+    local seen = {}
+    for bucketLevel = math.max(1, level - LEVEL_WINDOW), level + LOOK_AHEAD do
+        local bucket = ns.items[bucketLevel]
+        if bucket then
+            for id, sources in bucket:gmatch("(%d+):([^;]+)") do
+                id = tonumber(id)
+                -- An item with a different first level for each faction is
+                -- in the data once for each: the lower is the one kept.
+                local slots = not seen[id] and ns.SlotsFor(id, math.max(level, bucketLevel))
+                seen[id] = true
+                if slots then
+                    local entry = { id, sources, bucketLevel }
+                    for _, slot in ipairs(slots) do
+                        candidates[slot] = candidates[slot] or {}
+                        table.insert(candidates[slot], entry)
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- A source as tooltip text, and the place to go for it: its zone, or its own
+-- name when it has none. `note` is added to the text in brackets.
+local function Place(label, name, area, note)
+    area = tonumber(area)
+    local zone = area and area > 0 and C_Map.GetAreaInfo(area)
+    return label .. ": " .. name .. (zone and (", " .. zone) or "") .. (note and (" (" .. note .. ")") or ""),
+        zone or name
+end
+
+-- What to say of a quest with others to do first; nil for one with none.
+local function ChainNote(chain)
+    if not chain or chain == "" then return nil end
+    local total, left = 1, 1
+    for before in chain:gmatch("%d+") do
+        total = total + 1
+        if not C_QuestLog.IsQuestFlaggedCompleted(tonumber(before)) then left = left + 1 end
+    end
+    return CHAIN:format(total, left)
+end
+
+-- A quest as a source: its text, the place to go for it, and how near its
+-- reward is when the player already has the quest. Nil for a quest that is
+-- not this character's to do, or is done.
+local function QuestSource(id, level)
+    local name, area, questFaction, classes, required, chain = strsplit("^", ns.quests[id])
+    classes = tonumber(classes)
+    if (questFaction ~= "" and questFaction ~= faction) or (classes ~= 0 and bit.band(classes, classBit) == 0)
+        or C_QuestLog.IsQuestFlaggedCompleted(id) then
+        return nil
+    end
+    local title = C_QuestLog.GetTitleForQuestID(id) or name
+    if IsOnQuest and IsOnQuest(id) then
+        local near = IsComplete and IsComplete(id) and READY or HELD
+        return Place(LABEL.Q, title, area, NEAR_NOTE[near]), NEAR_PLACE[near], near
+    end
+    if tonumber(required) > level then return nil end
+    return Place(LABEL.Q, title, area, ChainNote(chain))
+end
+
+-- The source of an item to send this character to, as tooltip text, with the
+-- place to go for it and, for a quest the player has, how near its reward
+-- is. A quest the player has comes before any other source, and otherwise
+-- the first source open to the character is the one.
+local function SourceText(sources, level)
+    local text, place, near
+    for code, id in sources:gmatch("(%a)(%d+)") do
+        id = tonumber(id)
+        local sourceText, sourcePlace, sourceNear
+        if code == "Q" then
+            sourceText, sourcePlace, sourceNear = QuestSource(id, level)
+        elseif code == "O" then
+            local name, area = strsplit("^", ns.objects[id])
+            sourceText, sourcePlace = Place(LABEL.O, name, area)
+        else
+            local name, area, friendly, npcLevel = strsplit("^", ns.npcs[id])
+            if code == "V" then
+                if friendly == "" or friendly:find(faction, 1, true) then
+                    sourceText, sourcePlace = Place(LABEL.V, name, area)
+                end
+            elseif tonumber(npcLevel) - DROP_LEVEL_SLACK <= level then
+                sourceText, sourcePlace = Place(LABEL.D, name, area)
+            end
+        end
+        if sourceText and (not text or (sourceNear and (not near or sourceNear < near))) then
+            text, place, near = sourceText, sourcePlace, sourceNear
+        end
+    end
+    return text, place, near
+end
+
+local function BetterFirst(a, b)
+    if a[5] ~= b[5] then return a[5] > b[5] end
+    return a[1] < b[1]
+end
+
+local function ForgetResults()
+    for _, cache in pairs(results) do wipe(cache) end
+end
+
+local function Worn(itemID)
+    for slot = 1, LAST_GEAR_SLOT do
+        if GetInventoryItemID("player", slot) == itemID then return true end
+    end
+    return false
+end
+
+-- Every obtainable upgrade for an inventory slot, best first.
+--   upgrades, loading = ns.SlotUpgrades(slot [, scope])
+-- Each is { itemID, gainText, sourceText, name, gain, place, level, near }. loading
+-- is true while the client is still fetching items, so the list may grow: ask
+-- again after ITEM_DATA_LOAD_RESULT. With scope "ahead", gear the player can
+-- get within the next few levels counts too, and level is the level it takes;
+-- level is nil for gear to be had now. near is set for the reward of a quest
+-- the player already has; its place is then that, not where the quest is.
+-- With scope "all", gear that is no
+-- upgrade is listed as well: its gain is negative when it is worth less than
+-- what is worn, and 0 with no gainText when the two cannot be compared.
+function ns.SlotUpgrades(slot, scope)
+    local level = UnitLevel("player")
+    -- Learning dual wield opens the off hand to weapons, as a level does more gear.
+    local gatheredFor = level * 2 + (ns.CanDualWield() and 1 or 0)
+    if candidatesFor ~= gatheredFor then
+        BuildCandidates(level)
+        candidatesFor = gatheredFor
+        ForgetResults()
+    end
+    local ahead, all = scope ~= nil, scope == "all"
+    local cache = results[scope or "now"]
+    local state = cache[slot]
+    if state and state.done then return state.upgrades, false end
+
+    -- Asked again while items load, only those still waiting are looked at:
+    -- the rest keep the answer they had.
+    local upgrades = state and state.upgrades or {}
+    local waiting, now = {}, GetTime()
+    for _, entry in ipairs(state and state.waiting or candidates[slot] or {}) do
+        local id = entry[1]
+        local name, link, _, _, minLevel = C_Item.GetItemInfo(id)
+        if not ahead and entry[3] > level then
+            -- Gear for a later level: only a route looks at it.
+        elseif not link then
+            if not requested[id] then
+                requested[id] = now
+                C_Item.RequestLoadItemDataByID(id)
+                -- An item the client never answers for must not keep a list
+                -- waiting: look once more when its time is up.
+                if not timeoutQueued then
+                    timeoutQueued = true
+                    C_Timer.After(LOAD_TIMEOUT, function()
+                        timeoutQueued = nil
+                        ns.RefreshPanel(true)
+                    end)
+                end
+            end
+            if not answered[id] and now - requested[id] < LOAD_TIMEOUT then waiting[#waiting + 1] = entry end
+        else
+            local source, place, at, near
+            local gain = ns.Compare(link, slot, ahead and math.max(level, entry[3]) or nil, all)
+            local text = gain and ns.GainText(gain)
+            -- Gear that cannot be compared is still gear to browse, unless
+            -- it is what the player has on.
+            if all and not gain and not Worn(id) then gain, text = 0, "" end
+            if gain and ahead then
+                -- The first level at which the piece can be worn and one of
+                -- its sources is open.
+                for later = math.max(level, minLevel or 1), level + LOOK_AHEAD do
+                    source, place, near = SourceText(entry[2], later)
+                    if source then
+                        at = later > level and later or nil
+                        break
+                    end
+                end
+            elseif gain then
+                source, place, near = SourceText(entry[2], level)
+            end
+            -- Not a piece already in the bags or bank, and not one whose
+            -- requirements this character does not meet.
+            if source and C_Item.GetItemCount(id, true) == 0
+                and not ns.Unusable(C_TooltipInfo.GetItemByID(id), ahead) then
+                upgrades[#upgrades + 1] = { id, text, source, name, gain, place, at, near }
+            end
+        end
+    end
+    table.sort(upgrades, BetterFirst)
+    cache[slot] = { upgrades = upgrades, waiting = waiting, done = #waiting == 0 }
+    return upgrades, #waiting > 0
+end
+
+-- The best obtainable upgrade for a slot, or nil when nothing known beats
+-- what is worn.
+function ns.NextUpgrade(slot)
+    local upgrades, loading = ns.SlotUpgrades(slot)
+    return upgrades[1], loading
+end
+
+-- Inventory slots in the order the character panel reads: down the left
+-- column, down the right, then the weapons. The two rings are one entry, and
+-- so are the two trinkets: see PAIRED.
+local GEAR_SLOTS = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 13, 16, 17, 18 }
+local PAIRED = { [11] = 12, [13] = 14 }
+ns.GEAR_SLOTS, ns.PAIRED = GEAR_SLOTS, PAIRED
+
+-- Upgrades across every slot, in panel order and best first within a slot.
+--   list, loading = ns.AllUpgrades(perSlot [, matches [, scope]])
+-- list holds { slot, itemID, gainText, sourceText, name, gain, place, level,
+-- near }; level, near and scope as for ns.SlotUpgrades. At most perSlot
+-- are taken from a slot. With matches(slot, upgrade), only upgrades it accepts
+-- are listed. Rings are listed once, against the weaker ring worn, and
+-- trinkets likewise. A weapon that fits either hand is listed for both, but
+-- the main hand's best is not offered to the off hand as well: it cannot be
+-- in two hands.
+function ns.AllUpgrades(perSlot, matches, scope)
+    local list, loading, mainHandBest = {}, false, nil
+    for _, slot in ipairs(GEAR_SLOTS) do
+        local upgrades, slotLoading = ns.SlotUpgrades(slot, scope)
+        if PAIRED[slot] then
+            local other, otherLoading = ns.SlotUpgrades(PAIRED[slot], scope)
+            slotLoading = slotLoading or otherLoading
+            -- The weaker of the pair is the one a new piece gains most over.
+            if other[1] and (not upgrades[1] or other[1][5] > upgrades[1][5]) then
+                slot, upgrades = PAIRED[slot], other
+            end
+        end
+        loading = loading or slotLoading
+        local taken = 0
+        for _, upgrade in ipairs(upgrades) do
+            if taken == perSlot then break end
+            local id = upgrade[1]
+            if not (slot == OFFHAND and id == mainHandBest) and (not matches or matches(slot, upgrade)) then
+                if slot == MAINHAND and taken == 0 then mainHandBest = id end
+                taken = taken + 1
+                list[#list + 1] = { slot, id, upgrade[2], upgrade[3], upgrade[4], upgrade[5], upgrade[6],
+                    upgrade[7], upgrade[8] }
+            end
+        end
+    end
+    return list, loading
+end
+
+-- A two-hander leaves no off hand, so a plan has one or the other: the
+-- two-hander when it gains at least what the best one-hander and the best
+-- off-hand piece gain together, and otherwise those. `all` is a list of
+-- ns.AllUpgrades, best first within a slot; the other weapons are left out.
+local function OneWayToHoldWeapons(all)
+    local twoHander, oneHander, offHand, twoHanded = nil, nil, nil, {}
+    for _, upgrade in ipairs(all) do
+        if upgrade[1] == MAINHAND then
+            if select(4, C_Item.GetItemInfoInstant(upgrade[2])) == "INVTYPE_2HWEAPON" then
+                twoHanded[upgrade], twoHander = true, twoHander or upgrade[6]
+            else
+                oneHander = oneHander or upgrade[6]
+            end
+        elseif upgrade[1] == OFFHAND then
+            offHand = offHand or upgrade[6]
+        end
+    end
+    if not twoHander or not (oneHander or offHand) then return all end
+    local keepTwoHander = twoHander >= (oneHander or 0) + (offHand or 0)
+    local kept = {}
+    for _, upgrade in ipairs(all) do
+        local dropped = twoHanded[upgrade]
+        if keepTwoHander then dropped = upgrade[1] == OFFHAND end
+        if not dropped then kept[#kept + 1] = upgrade end
+    end
+    return kept
+end
+
+-- Upgrades by where they come from: the place worth the most first.
+--   list, loading = ns.UpgradesByPlace()
+-- list holds the same entries as ns.AllUpgrades. A place lists its best piece
+-- for each slot, in panel order, and is worth the sum of their gains.
+function ns.UpgradesByPlace()
+    local all, loading = ns.AllUpgrades(math.huge)
+    all = OneWayToHoldWeapons(all)
+    local list, worth, taken, order = {}, {}, {}, {}
+    for _, upgrade in ipairs(all) do
+        local slot, place = upgrade[1], upgrade[7]
+        taken[place] = taken[place] or {}
+        -- Best first within a slot, so the first seen is the place's best.
+        if not taken[place][slot] then
+            taken[place][slot] = true
+            worth[place] = (worth[place] or 0) + upgrade[6]
+            list[#list + 1] = upgrade
+            order[upgrade] = #list
+        end
+    end
+    table.sort(list, function(a, b)
+        local placeA, placeB = a[7], b[7]
+        if placeA == placeB then return order[a] < order[b] end
+        if worth[placeA] ~= worth[placeB] then return worth[placeA] > worth[placeB] end
+        return placeA < placeB
+    end)
+    return list, loading
+end
+
+-- The one place worth the most now, with its best piece for each slot.
+--   list, loading = ns.BestPlace()
+function ns.BestPlace()
+    local list, loading = ns.UpgradesByPlace()
+    local best = {}
+    for _, upgrade in ipairs(list) do
+        if upgrade[7] ~= list[1][7] then break end
+        best[#best + 1] = upgrade
+    end
+    return best, loading
+end
+
+-- A route to every slot that can be improved now or within the next few
+-- levels, in as few places as it takes.
+--   list, loading = ns.Route()
+-- list holds the same entries as ns.AllUpgrades.
+-- Places are chosen one at a time: each time the place worth the most over
+-- the slots still open, where a place's piece counts only when it gains
+-- nearly as much as the best piece there is for the slot. The list is in the
+-- order to go: what can be had now first, then level by level; within a
+-- level, rewards ready to turn in, then those of quests in the log, then the
+-- place worth the most.
+function ns.Route()
+    local all, loading = ns.AllUpgrades(math.huge, nil, "ahead")
+    all = OneWayToHoldWeapons(all)
+    local best, open, slots, pieces, places, order = {}, {}, {}, {}, {}, {}
+    for index, upgrade in ipairs(all) do
+        local slot, place = upgrade[1], upgrade[7]
+        order[upgrade] = index
+        if not best[slot] then
+            best[slot], open[slot] = upgrade[6], true
+            slots[#slots + 1] = slot
+        end
+        if not pieces[place] then
+            pieces[place] = {}
+            places[#places + 1] = place
+        end
+        pieces[place][slot] = pieces[place][slot] or upgrade
+    end
+    -- A place's piece for a slot still open, when it is near enough the best
+    -- and is not already planned for the other hand.
+    local plan, worth, planned, inHand, left = {}, {}, {}, {}, #slots
+    local function Counts(place, slot)
+        local upgrade = open[slot] and pieces[place][slot]
+        return upgrade and not inHand[upgrade[2]] and upgrade[6] >= NEAR_BEST * best[slot] and upgrade or nil
+    end
+
+    while left > 0 do
+        local pick, most
+        for _, place in ipairs(places) do
+            local sum = 0
+            for _, slot in ipairs(slots) do
+                local upgrade = Counts(place, slot)
+                if upgrade then sum = sum + upgrade[6] end
+            end
+            if sum > 0 and (not most or sum > most or (sum == most and place < pick)) then pick, most = place, sum end
+        end
+        -- Nothing left counts: an off hand whose only piece went to the main hand.
+        if not pick then break end
+        worth[pick] = most
+        for _, slot in ipairs(slots) do
+            local upgrade = Counts(pick, slot)
+            if upgrade then
+                plan[#plan + 1], planned[upgrade], inHand[upgrade[2]] = upgrade, true, true
+                open[slot], left = nil, left - 1
+            end
+        end
+    end
+    -- The reward of a quest the player already has is on the way whatever
+    -- else there is for its slot: it costs a turn-in, or what is left of a
+    -- quest under way. The best such for each slot, of each kind.
+    local kept = {}
+    for _, upgrade in ipairs(all) do
+        local key = upgrade[9] and (upgrade[9] .. ":" .. upgrade[1])
+        if key and not kept[key] then
+            kept[key] = true
+            if not planned[upgrade] and not inHand[upgrade[2]] then plan[#plan + 1] = upgrade end
+        end
+    end
+    table.sort(plan, function(a, b)
+        local levelA, levelB = a[8] or 0, b[8] or 0
+        if levelA ~= levelB then return levelA < levelB end
+        local nearA, nearB = a[9] or HELD + 1, b[9] or HELD + 1
+        if nearA ~= nearB then return nearA < nearB end
+        local placeA, placeB = a[7], b[7]
+        if placeA == placeB then return order[a] < order[b] end
+        local worthA, worthB = worth[placeA] or 0, worth[placeB] or 0
+        if worthA ~= worthB then return worthA > worthB end
+        return placeA < placeB
+    end)
+    return plan, loading
+end
+
+-- Gear, bags, level, talents or quests changed: every answer is stale.
+function ns.ResetUpgrades()
+    ns.ResetWorn()
+    ForgetResults()
+end
+
+function ns.ItemAnswered(itemID)
+    answered[itemID] = true
+end

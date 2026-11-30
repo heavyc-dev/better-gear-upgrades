@@ -1,0 +1,282 @@
+-- The Upgrades panel: one list of upgrades, docked to the character panel and
+-- opened by a button in its title bar. A dropdown chooses what it shows:
+-- every slot's best few, the same by the location they come from, the one
+-- best location, or a route to every slot. Its Browse button opens the
+-- journal, which is where gear is searched. Built from the game's own frame,
+-- list, dropdown, button and font templates.
+local _, ns = ...
+
+local TITLE, NONE = "Upgrades", "No known upgrades"
+local BROWSE = "Browse"
+local LOADING = SEARCH_LOADING_TEXT or "Loading..."
+local LEVEL_WORD = LEVEL or "Level"
+-- What the list can show, in the order the dropdown offers it.
+local BY_SLOT, BY_PLACE, BEST_PLACE, ROUTE = 1, 2, 3, 4
+local GROUPINGS = { "By slot", "By location", "Best location", "Route" }
+-- Under the best location or a route: what it gains in all, and how many
+-- locations it takes.
+local TOTAL, TOTAL_ONE = "Total: %s in %d locations", "Total: %s in 1 location"
+local PANEL_WIDTH, ROW_HEIGHT, HEADER_HEIGHT, ICON_SIZE = 320, 40, 24, 32
+local TOP_PER_SLOT = 3
+local TITLE_BAR_HEIGHT = 24
+-- A tab whose left edge is within this of the frame's right edge is a side tab.
+local SIDE_TAB_TOLERANCE = 12
+
+-- The game's own name for each inventory slot.
+local SLOT_NAME = {
+    HEADSLOT, NECKSLOT, SHOULDERSLOT, nil, CHESTSLOT, WAISTSLOT, LEGSSLOT, FEETSLOT, WRISTSLOT, HANDSSLOT,
+    FINGER0SLOT, FINGER1SLOT, TRINKET0SLOT, TRINKET1SLOT, BACKSLOT, MAINHANDSLOT, SECONDARYHANDSLOT, RANGEDSLOT,
+}
+ns.SLOT_NAME = SLOT_NAME
+
+local panel = CreateFrame("Frame", "BetterGearUpgradesPanel", PaperDollFrame, "BasicFrameTemplateWithInset")
+panel:SetWidth(PANEL_WIDTH)
+panel:EnableMouse(true)
+panel:Hide()
+if panel.TitleText then panel.TitleText:SetText(TITLE) end
+
+-- Dock to the character panel's right edge, past any of its tabs that hang
+-- off that edge. Where the tabs sit differs between interfaces, so this is
+-- measured each time the panel opens.
+local function Dock()
+    local edge, overhang, index = CharacterFrame:GetRight(), 0, 1
+    local tab = _G["CharacterFrameModeTab" .. index]
+    while tab do
+        local left, right = tab:GetLeft(), tab:GetRight()
+        if edge and left and tab:IsShown() and left >= edge - SIDE_TAB_TOLERANCE and right - edge > overhang then
+            overhang = right - edge
+        end
+        index = index + 1
+        tab = _G["CharacterFrameModeTab" .. index]
+    end
+    panel:ClearAllPoints()
+    panel:SetPoint("TOPLEFT", CharacterFrame, "TOPRIGHT", overhang, 0)
+    panel:SetPoint("BOTTOMLEFT", CharacterFrame, "BOTTOMRIGHT", overhang, 0)
+end
+
+-- Laid out from the panel's own edges, below its title bar: the dropdown that
+-- chooses what the list shows, and the journal's button.
+local grouping = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+grouping:SetWidth(150)
+grouping:SetPoint("TOPLEFT", 12, -TITLE_BAR_HEIGHT - 4)
+
+local browse = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+browse:SetSize(80, 22)
+browse:SetPoint("TOPRIGHT", -10, -TITLE_BAR_HEIGHT - 4)
+browse:SetText(BROWSE)
+browse:SetScript("OnClick", function() ns.ToggleJournal() end)
+
+local function RowEnter(row)
+    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+    GameTooltip:SetItemByID(row.itemID)
+    GameTooltip:Show()
+end
+
+-- What a row of gear does when the mouse leaves it and when it is clicked,
+-- here and in the journal.
+function ns.HideTooltip()
+    GameTooltip:Hide()
+end
+
+-- Shift-click links the item in chat and Ctrl-click previews it, as on any item.
+function ns.RowClick(row)
+    local _, link = C_Item.GetItemInfo(row.itemID)
+    if link then HandleModifiedItemClick(link) end
+end
+
+local function BuildRow(row)
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(ICON_SIZE, ICON_SIZE)
+    row.icon:SetPoint("LEFT", 2, 0)
+    row.gain = row:CreateFontString(nil, "ARTWORK", "GameFontGreenSmall")
+    row.gain:SetPoint("TOPRIGHT", -4, -6)
+    row.name = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 6, -2)
+    row.name:SetPoint("RIGHT", row.gain, "LEFT", -4, 0)
+    row.name:SetJustifyH("LEFT")
+    row.name:SetWordWrap(false)
+    row.source = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    row.source:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 6, 2)
+    row.source:SetPoint("RIGHT", -4, 0)
+    row.source:SetJustifyH("LEFT")
+    row.source:SetWordWrap(false)
+    row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    row:SetScript("OnEnter", RowEnter)
+    row:SetScript("OnLeave", ns.HideTooltip)
+    row:SetScript("OnClick", ns.RowClick)
+end
+
+local function FillRow(row, upgrade)
+    if not row.icon then BuildRow(row) end
+    local itemID, gain, source = upgrade[2], upgrade[3], upgrade[4]
+    local name, _, quality = C_Item.GetItemInfo(itemID)
+    local color = ITEM_QUALITY_COLORS[quality]
+    row.itemID = itemID
+    row.icon:SetTexture(C_Item.GetItemIconByID(itemID))
+    -- A row is used again for other items: every part of it is set each time.
+    row.name:SetText(name or upgrade[5])
+    if color then
+        row.name:SetTextColor(color.r, color.g, color.b)
+    else
+        row.name:SetTextColor(HIGHLIGHT_FONT_COLOR:GetRGB())
+    end
+    row.gain:SetText(gain)
+    row.gain:SetTextColor((upgrade[6] < 0 and RED_FONT_COLOR or GREEN_FONT_COLOR):GetRGB())
+    row.source:SetText(source)
+end
+
+-- A line of text above or below upgrades: a slot's name, a place's name and
+-- how many upgrades are there, or a total.
+local function FillHeader(header, element)
+    if not header.label then
+        header.label = header:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        header.label:SetPoint("BOTTOMLEFT", 4, 3)
+    end
+    header.label:SetText(element.count and (element.header .. " (" .. element.count .. ")") or element.header)
+end
+
+-- The list holds two kinds of element: { header = text } and an entry of
+-- ns.AllUpgrades.
+local scrollBox = CreateFrame("Frame", nil, panel, "WowScrollBoxList")
+scrollBox:SetPoint("TOPLEFT", 8, -TITLE_BAR_HEIGHT - 32)
+scrollBox:SetPoint("BOTTOMRIGHT", -26, 8)
+local scrollBar = CreateFrame("EventFrame", nil, panel, "MinimalScrollBar")
+scrollBar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 6, 0)
+scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 6, 0)
+local view = CreateScrollBoxListLinearView()
+view:SetElementExtentCalculator(function(_, element)
+    return element.header and HEADER_HEIGHT or ROW_HEIGHT
+end)
+view:SetElementFactory(function(factory, element)
+    if element.header then
+        factory("Frame", FillHeader)
+    else
+        factory("Button", FillRow)
+    end
+end)
+ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
+
+-- The level a piece takes, when that is not yet the player's: "Level 21".
+local function LevelOf(upgrade)
+    return upgrade[8] and (LEVEL_WORD .. " " .. upgrade[8])
+end
+
+-- Fill the list by slot: each slot's name over its upgrades.
+local function ShowBySlot(list)
+    local elements, last = {}, nil
+    for _, upgrade in ipairs(list) do
+        local slot = SLOT_NAME[upgrade[1]] or ""
+        if slot ~= last then
+            last = slot
+            elements[#elements + 1] = { header = slot }
+        end
+        elements[#elements + 1] = upgrade
+    end
+    scrollBox:SetDataProvider(CreateDataProvider(elements), ScrollBoxConstants.RetainScrollPosition)
+end
+
+-- Fill the list by place: each place's name and how many upgrades it has over
+-- them, and after the last, with `total`, what they all gain. On a route a
+-- place is named with the level it takes. Where a route has two pieces for a
+-- slot, a reward to turn in now and a better piece to go and get, the total
+-- counts the better.
+local function ShowByPlace(list, total)
+    local elements, last, header, best, seen, places = {}, nil, nil, {}, {}, 0
+    for _, upgrade in ipairs(list) do
+        local place, level = upgrade[7], LevelOf(upgrade)
+        local stop = level and (place .. " - " .. level) or place
+        if stop ~= last then
+            last = stop
+            header = { header = stop, count = 0 }
+            elements[#elements + 1] = header
+        end
+        -- A place is one place however many levels send the player back.
+        if not seen[place] then
+            seen[place] = true
+            places = places + 1
+        end
+        header.count = header.count + 1
+        best[upgrade[1]] = math.max(best[upgrade[1]] or 0, upgrade[6])
+        elements[#elements + 1] = upgrade
+    end
+    if total and #list > 0 then
+        local gain = 0
+        for _, most in pairs(best) do gain = gain + most end
+        elements[#elements + 1] = { header = (places == 1 and TOTAL_ONE or TOTAL):format(ns.GainText(gain), places) }
+    end
+    scrollBox:SetDataProvider(CreateDataProvider(elements), ScrollBoxConstants.RetainScrollPosition)
+end
+
+local status = panel:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+status:SetPoint("CENTER")
+
+-- True while the list on screen may still improve as items load.
+local loading = false
+
+-- By slot until the dropdown says otherwise; not remembered.
+local shown = BY_SLOT
+
+-- The panel lists upgrades as the dropdown says: each slot's best few; each
+-- location's best piece for each slot; the same for the one best location; or
+-- a route, in the order to go. The last two end with what they gain in all.
+local function Refresh()
+    local list
+    if shown == ROUTE then
+        list, loading = ns.Route()
+    elseif shown == BEST_PLACE then
+        list, loading = ns.BestPlace()
+    elseif shown == BY_PLACE then
+        list, loading = ns.UpgradesByPlace()
+    else
+        list, loading = ns.AllUpgrades(TOP_PER_SLOT)
+    end
+    if shown == BY_SLOT then
+        ShowBySlot(list)
+    else
+        ShowByPlace(list, shown ~= BY_PLACE)
+    end
+    status:SetText(#list > 0 and "" or (loading and LOADING or NONE))
+end
+
+panel:SetScript("OnShow", function()
+    Dock()
+    Refresh()
+end)
+
+local function IsShown(choice)
+    return shown == choice
+end
+local function Show(choice)
+    shown = choice
+    Refresh()
+    scrollBox:ScrollToBegin()
+end
+grouping:SetupMenu(function(_, root)
+    for choice, name in ipairs(GROUPINGS) do root:CreateRadio(name, IsShown, Show, choice) end
+end)
+
+-- Redraw the open lists. loadedOnly: items finished loading, which matters
+-- only to a list that is waiting for some.
+function ns.RefreshPanel(loadedOnly)
+    if panel:IsVisible() and (loading or not loadedOnly) then Refresh() end
+    ns.RefreshJournal(loadedOnly)
+end
+
+function ns.PanelIsLoading()
+    return (loading and panel:IsVisible()) or ns.JournalIsLoading()
+end
+
+local toggle = CreateFrame("Button", nil, PaperDollFrame, "UIPanelButtonTemplate")
+toggle:SetSize(80, 20)
+toggle:SetText(TITLE)
+-- In the title bar beside the close button, clear of the tabs along the
+-- bottom, and above the title bar's own art. Where the close button has no
+-- name of its own, the title bar's corner does.
+local closeButton = CharacterFrameCloseButton or CharacterFrame.CloseButton
+if closeButton then
+    toggle:SetPoint("RIGHT", closeButton, "LEFT", -2, 0)
+    toggle:SetFrameLevel(closeButton:GetFrameLevel() + 1)
+else
+    toggle:SetPoint("TOPRIGHT", CharacterFrame, "TOPRIGHT", -30, -1)
+end
+toggle:SetScript("OnClick", function() panel:SetShown(not panel:IsShown()) end)

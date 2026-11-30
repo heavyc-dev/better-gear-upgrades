@@ -1,0 +1,143 @@
+# Better Gear Upgrades
+
+A World of Warcraft: Forever addon that tells you whether a piece of gear is an upgrade, what to get next for each slot, and where to go for it.
+
+It needs no setup. There is no minimap button, map pin, slash command, or setting, and it never equips, moves, or buys anything.
+
+## What you see
+
+### On item tooltips
+
+Any item's tooltip gains one green line when the piece beats what you are wearing:
+
+```
+Upgrade +22 (+3%)
+```
+
+A piece in your bags or bank that is worth less than what you wear gains a red line instead, `Downgrade -22 (-3%)`. Gear seen anywhere else that is worse gets no line, because most gear you come across is worse and saying so each time would be noise.
+
+No line at all means the piece is the one you are wearing, is worth the same, is not gear you can use, or cannot be judged.
+
+### On character panel slots
+
+Hovering a slot adds the best piece you can get for it at your level, and where it comes from:
+
+```
+Next upgrade: Cruel Barb +85 (+14%)
+Drop: Edwin VanCleef, The Deadmines
+```
+
+If nothing known beats what you wear, the slot's tooltip stays as the game drew it.
+
+### The Upgrades panel
+
+The **Upgrades** button in the character panel's title bar opens a list docked beside it. A dropdown chooses what the list shows:
+
+- **By slot**: the best three upgrades for every slot, best first. The two rings share one group, compared with the weaker ring worn, and so do the two trinkets.
+- **By location**: the same upgrades grouped by where they come from, the location worth the most to you first, each with its best piece for every slot. `The Deadmines (4)` means four slots improve there.
+- **Best location**: only the one location worth the most right now, and what it gains in all.
+- **Route**: every slot that can be improved now or within the next three levels, in as few locations as it takes, in the order to go. Gear to be had now comes first, then stops marked with the level they take, such as `Wailing Caverns - Level 21`. A location already on the route keeps a slot when its piece gains at least 80% of the best there is for that slot, so the route does not add a stop for a small difference.
+
+Best location and Route end with a total, such as `Total: +120 (+18%) in 3 locations`. The two quest headings described under Quests count as locations.
+
+Hover a row for the item's tooltip. Shift-click links it in chat, and Ctrl-click previews it. The dropdown goes back to By slot each time you log in.
+
+### The Gear Journal
+
+The **Browse** button on the panel opens the Gear Journal, a window of its own for looking through gear rather than being told what is best. It turns pages as the spellbook does: sixteen pieces to a page, arrows at the foot, and the mouse wheel turns pages too.
+
+- **Tabs** down the right edge choose which gear to show: **Upgrades**, which it opens on, and which unlike the panel's By slot includes upgrades up to three levels ahead; **All gear**, upgrade or not; and **Later levels**, gear you cannot wear or cannot get until a later level.
+- **A dropdown** picks one slot, or all of them.
+- **A search box** looks through item names and sources: `deadmines` lists everything from there.
+
+Each piece shows its gain in green or its loss in red, the slot it goes in, and where it comes from. A piece for a later level says which level, and one that cannot be compared, as most trinkets cannot, shows no number. Hover a piece for its tooltip and its source in full; Shift-click and Ctrl-click work as in the panel. The window opens beside the panel, can be dragged, and Escape closes it.
+
+### Quests
+
+- **A quest you already have** says so after its name: `(in your log)` or `(ready to turn in)`. When a piece has several sources, that quest is the one named.
+- **A route starts with those rewards**, under **Ready to turn in** and **In your quest log**, whatever else it has for the slot: they cost a turn-in, or the rest of a quest under way. Where that leaves a route with two pieces for one slot, its total counts the better. By location and Best location group them the same way.
+- **A quest with others to do first** says how long the chain is: `(chain of 7, 4 left)` is a reward at the end of seven quests, four of them still to do, counting the last.
+
+## How it decides
+
+### Your spec
+
+Your spec is the talent tree with the most points. Until you spend a point, the addon assumes the usual leveling tree for your class.
+
+### What a piece is worth
+
+A piece's score is each of its stats multiplied by a fixed weight for your spec, plus its weapon damage multiplied by a weight for the hand it goes in. Stats are read from the game client, so the numbers are always the client's own.
+
+The weights are in `Weights.lua`:
+
+- **Damage weights** are the level 60 pre-raid weights published by the [wowsims/forever](https://github.com/wowsims/forever) simulator.
+- **Stamina, armor, and a caster's mana stats** are set by hand, because a damage simulation cannot value staying alive or running out of mana.
+- **Mage, Warlock, Holy and Protection Paladin, and Restoration Druid and Shaman** have no published weights yet and follow the nearest spec that does.
+- **All three Hunter trees** share one set of weights, the simulator's ranged build, and a wand's damage is given a weight by hand.
+
+### The two numbers
+
+`+22 (+3%)` is the gain in score points over the piece it would replace, and that gain as a share of the score of everything you are wearing.
+
+The share is the one to read as how much better your gear got: a ring that doubles a poor ring is still a small part of the whole. Neither number is a promise of that much more damage, because your own stats and talents are not gear and are not counted.
+
+Rings and trinkets are compared with the weaker of the two worn. A two-hander is compared with both hands together. A one-hander that can go in either hand is compared with the hand it does best in; in the lists it is offered for both hands, except that the main hand's best is not offered for the off hand too.
+
+### What gear is considered
+
+A piece is listed only if all of these hold:
+
+1. **It is in the data.** The data keeps weapons and armor that have somewhere to send you: a quest reward, a vendor, or a drop from at most three creatures or objects. World drops and crafted gear are left out, because there is no one place to go for them. A piece keeps at most three sources, quests first, and one vendor for each faction.
+2. **It is near your level.** It first becomes obtainable between ten levels below yours and your own level. The route and the journal also look three levels ahead.
+3. **Your class can equip it.**
+4. **A source is open to you**: a quest for your faction and class that you have not done and are high enough level to take, a vendor for your faction, a creature no more than three levels above you, or an object such as a chest, which is always open.
+5. **You do not already have it**, worn or in your bags or bank.
+6. **It has no requirement you do not meet** other than level: a reputation, a PvP rank, a weapon skill you have not trained.
+
+## Limits
+
+- **The weights are for level 60.** Below that, hit, crit, haste, and expertise are likely worth somewhat less than scored.
+- **Scores do not count** enchants, set bonuses, procs, or weapon speed.
+- **Effects are not scored.** An "Equip:" or "Use:" effect that the game does not list as a stat counts for nothing, so a piece worth only its effect, as most trinkets are, is never called an upgrade or a downgrade.
+- **A Feral druid is scored as a cat**, not a bear.
+- **Quest rewards may be a choice.** The data does not say whether a reward is given or is one of several to pick from, so "ready to turn in" means the piece is on offer, not that it is yours.
+- **Quest chains are counted, not checked.** The count comes from QuestieDB's prerequisites. A quest for the other faction is never counted, but the quests in a chain are not checked one by one for level, and where any one of several quests opens the next, the shortest way is the one counted even if you took another.
+- **A route does not know distance.** It orders stops by level and by what they gain, not by how far apart they are.
+- **Some text is English only.** The addon's own labels (the dropdown's choices, the journal's tabs, the notes after a quest) are English, and so are creature and object names. Item, zone, slot, and quest names come from the client in its own language.
+
+## Install
+
+Download the zip from the [releases page](https://github.com/heavyc-dev/better-gear-upgrades/releases) and extract it into `World of Warcraft\_forever_\Interface\AddOns`, so that the folder there is named `BetterGearUpgrades`.
+
+## Development
+
+The item data is built from [QuestieDB](https://github.com/Questie/QuestieDB). With QuestieDB installed in the game, rebuild the data after it updates:
+
+```
+python pipeline/build_data.py [path\to\QuestieDB_Forever.toc]
+```
+
+The tests run the addon's Lua in Lua 5.1 against a stand-in for the client (`pip install lupa`):
+
+```
+python -m unittest discover tests
+```
+
+The addon's files, in load order:
+
+| File | What it holds |
+| --- | --- |
+| `Data.lua` | Generated. Items by level with their sources, and the quests, creatures, and objects those name. |
+| `Weights.lua` | What each class can equip, and the stat weights for each talent tree. |
+| `Score.lua` | Scores a piece and compares it with what is worn. |
+| `Upgrades.lua` | Finds the upgrades for each slot, groups them by location, and plans the route. |
+| `Tooltip.lua` | The lines on item and slot tooltips, and the events that make answers stale. |
+| `Panel.lua` | The Upgrades panel. |
+| `Journal.lua` | The Gear Journal. |
+
+## License
+
+GPL-3.0-or-later, see `LICENSE`.
+
+- `Data.lua` is derived from QuestieDB, which the Questie team offers under GPLv3 terms; see QuestieDB's `LICENSE.md` for the status of its historic contributions.
+- The stat weights in `Weights.lua` come from wowsims/forever under the MIT license; its notice is in that file.

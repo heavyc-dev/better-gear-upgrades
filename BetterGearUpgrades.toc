@@ -1,0 +1,16 @@
+## Interface: 16001
+## Title: Better Gear Upgrades
+## Notes: Tooltips say when a piece is an upgrade. The character panel says what to get next for each slot and where, by slot, by location, or as a route. A journal browses the gear near your level.
+## Author: Heavy C
+## Version: v1.0.0
+## X-License: GPL-3.0-or-later
+## X-Curse-Project-ID: 1842886
+## IconTexture: Interface\AddOns\BetterGearUpgrades\media\BetterGearUpgrades_logo_512.png
+
+Data.lua
+Weights.lua
+Score.lua
+Upgrades.lua
+Tooltip.lua
+Panel.lua
+Journal.lua

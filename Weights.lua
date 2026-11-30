@@ -1,0 +1,195 @@
+-- What each class can equip and how much each stat is worth to each talent tree.
+local _, ns = ...
+
+-- Short name -> the C_Item.GetItemStats keys it stands for. Forever has one
+-- hit and one crit stat for melee and spells alike; the older split keys are
+-- listed too in case an item still carries them.
+local STAT_KEYS = {
+    STR = { "ITEM_MOD_STRENGTH_SHORT" },
+    AGI = { "ITEM_MOD_AGILITY_SHORT" },
+    STA = { "ITEM_MOD_STAMINA_SHORT" },
+    INT = { "ITEM_MOD_INTELLECT_SHORT" },
+    SPI = { "ITEM_MOD_SPIRIT_SHORT" },
+    AP = { "ITEM_MOD_ATTACK_POWER_SHORT" },
+    RAP = { "ITEM_MOD_RANGED_ATTACK_POWER_SHORT" },
+    DMG = { "ITEM_MOD_SPELL_DAMAGE_DONE_SHORT", "ITEM_MOD_SPELL_POWER_SHORT" },
+    HEAL = { "ITEM_MOD_SPELL_HEALING_DONE_SHORT", "ITEM_MOD_SPELL_POWER_SHORT" },
+    CRIT = { "ITEM_MOD_CRIT_RATING_SHORT", "ITEM_MOD_CRIT_MELEE_RATING_SHORT", "ITEM_MOD_CRIT_RANGED_RATING_SHORT" },
+    HIT = { "ITEM_MOD_HIT_RATING_SHORT", "ITEM_MOD_HIT_MELEE_RATING_SHORT", "ITEM_MOD_HIT_RANGED_RATING_SHORT" },
+    SCRIT = { "ITEM_MOD_CRIT_RATING_SHORT", "ITEM_MOD_CRIT_SPELL_RATING_SHORT" },
+    SHIT = { "ITEM_MOD_HIT_RATING_SHORT", "ITEM_MOD_HIT_SPELL_RATING_SHORT" },
+    HASTE = { "ITEM_MOD_HASTE_RATING_SHORT" },
+    EXP = { "ITEM_MOD_EXPERTISE_RATING_SHORT" },
+    MP5 = { "ITEM_MOD_MANA_REGENERATION_SHORT", "ITEM_MOD_POWER_REGEN0_SHORT" },
+    DEF = { "ITEM_MOD_DEFENSE_SKILL_RATING_SHORT" },
+    DODGE = { "ITEM_MOD_DODGE_RATING_SHORT" },
+    PARRY = { "ITEM_MOD_PARRY_RATING_SHORT" },
+    BLOCK = { "ITEM_MOD_BLOCK_RATING_SHORT" },
+    BV = { "ITEM_MOD_BLOCK_VALUE_SHORT" },
+    ARMOR = { "RESISTANCE0_NAME" },
+}
+-- Weapon damage per second is worth a different amount in the main hand, the
+-- off hand and the ranged slot, so these stay as their own entries: ns.Score
+-- picks one by slot.
+local DPS_WEIGHTS = { MDPS = true, ODPS = true, RDPS = true }
+ns.DPS_KEY = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT"
+
+-- Damage weights are the level 60 pre-raid weights published by the
+-- wowsims/forever simulator (MIT, https://github.com/wowsims/forever), in its
+-- own scale for each spec. Hit, crit, haste and the like are per point of
+-- rating, which is the unit the client reports them in (1% crit is 14). A simulation of damage cannot value staying alive
+-- or running out of mana, so these are set by hand:
+--   STA and ARMOR on damage specs: 0.6 and 0.02 of an attack power point, or
+--       0.3 of a spell damage point.
+--   INT, SPI and MP5 on casters: raised to at least 0.5, 0.2 and 0.5 of a
+--       spell damage point, because leveling runs on mana.
+--   RDPS on wand users: 1.
+-- Sets marked "estimate" are trees the simulator has no weights for; they
+-- follow its nearest spec.
+--
+-- The simulator's weights are used under its license:
+--   MIT License. Copyright (c) 2022 wowsims team.
+--   Permission is hereby granted, free of charge, to any person obtaining a
+--   copy of this software and associated documentation files (the
+--   "Software"), to deal in the Software without restriction, including
+--   without limitation the rights to use, copy, modify, merge, publish,
+--   distribute, sublicense, and/or sell copies of the Software, and to permit
+--   persons to whom the Software is furnished to do so, subject to the
+--   following conditions: The above copyright notice and this permission
+--   notice shall be included in all copies or substantial portions of the
+--   Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+local ARMS = { STR = 2.2, AGI = 1.76, AP = 1, HIT = 5.03, CRIT = 2.32, HASTE = 1.29, EXP = 1.57,
+    MDPS = 16.71, STA = 0.6, ARMOR = 0.02 }
+local FURY = { STR = 2.2, AGI = 1.7, AP = 1, HIT = 1.69, CRIT = 2.26, HASTE = 1.76, EXP = 2.35,
+    MDPS = 12.59, ODPS = 2.66, STA = 0.6, ARMOR = 0.02 }
+local PROTECTION = { STA = 1.15, STR = 0.62, AGI = 0.66, AP = 0.27, HIT = 0.04, CRIT = 0.43, HASTE = 0.17,
+    EXP = 2.35, DEF = 0.53, DODGE = 0.29, PARRY = 0.26, BV = 0.76, ARMOR = 0.06, MDPS = 1.42 }
+
+-- Estimate: Holy priest, with a paladin's taste for crit.
+local HOLY_PALADIN = { HEAL = 1, SCRIT = 0.5, HASTE = 0.3, INT = 0.35, SPI = 0.1, MP5 = 0.6, STA = 0.3 }
+-- Estimate: Protection warrior, plus the spell damage a paladin holds threat with.
+local PROTECTION_PALADIN = { STA = 1.15, STR = 0.62, AGI = 0.66, AP = 0.27, INT = 0.2, DMG = 0.3, HIT = 0.04,
+    CRIT = 0.43, HASTE = 0.17, EXP = 2.35, DEF = 0.53, DODGE = 0.29, PARRY = 0.26, BV = 0.76, ARMOR = 0.06,
+    MDPS = 1.42 }
+local RETRIBUTION = { STR = 2.4, AGI = 1.91, INT = 1.48, AP = 1, DMG = 1.95, HIT = 7.76, CRIT = 2.74,
+    HASTE = 3.53, EXP = 5.45, MDPS = 14.14, STA = 0.6, ARMOR = 0.02 }
+
+-- The simulator's ranged build, for all three trees.
+local HUNTER = { AGI = 1, INT = 0.64, RAP = 0.34, AP = 0.34, HIT = 1.26, CRIT = 0.87, HASTE = 0.75, MP5 = 0.41,
+    RDPS = 3.29, STA = 0.2, ARMOR = 0.01 }
+
+local ASSASSINATION = { AGI = 2.06, STR = 1.1, AP = 1, HIT = 2.8, CRIT = 2.02, HASTE = 1.93, EXP = 2.77,
+    MDPS = 8.44, ODPS = 4.16, STA = 0.6, ARMOR = 0.02 }
+local COMBAT = { AGI = 1.96, STR = 1.1, AP = 1, HIT = 2.42, CRIT = 1.7, HASTE = 1.72, EXP = 2.55,
+    MDPS = 10.57, ODPS = 2.93, STA = 0.6, ARMOR = 0.02 }
+local SUBTLETY = { AGI = 1.93, STR = 1.1, AP = 1, HIT = 2.12, CRIT = 1.63, HASTE = 1.43, EXP = 2.42,
+    MDPS = 10.47, ODPS = 2.27, STA = 0.6, ARMOR = 0.02 }
+
+local DISCIPLINE = { HEAL = 1, SCRIT = 0.7, HASTE = 0.15, INT = 0.2, SPI = 0.15, MP5 = 0.4, STA = 0.3 }
+local HOLY = { HEAL = 1, SCRIT = 0.3, HASTE = 0.5, INT = 0.35, SPI = 0.3, MP5 = 0.6, STA = 0.3 }
+local SHADOW = { DMG = 1, SHIT = 1.2, SCRIT = 0.99, INT = 0.5, SPI = 0.2, MP5 = 0.5, STA = 0.3, RDPS = 1 }
+
+local ELEMENTAL = { DMG = 1, SHIT = 1.18, SCRIT = 0.61, HASTE = 1.23, INT = 0.5, SPI = 0.2, MP5 = 0.5, STA = 0.3 }
+local ENHANCEMENT = { STR = 2.2, AGI = 1.32, INT = 1.99, AP = 1, DMG = 1.27, HIT = 5.2, CRIT = 2.42,
+    HASTE = 2.81, EXP = 3.5, MDPS = 14.18, STA = 0.6, ARMOR = 0.02 }
+-- Estimate: Holy priest, with less use for spirit.
+local RESTORATION_SHAMAN = { HEAL = 1, SCRIT = 0.3, HASTE = 0.5, INT = 0.35, SPI = 0.1, MP5 = 0.8, STA = 0.3 }
+
+-- Estimate: Elemental shaman.
+local MAGE = { DMG = 1, SHIT = 1.18, SCRIT = 0.7, HASTE = 1, INT = 0.5, SPI = 0.2, MP5 = 0.5, STA = 0.3, RDPS = 1 }
+-- Estimate: Shadow priest, with more stamina because health is a warlock's mana.
+local WARLOCK = { DMG = 1, SHIT = 1.2, SCRIT = 0.8, HASTE = 0.8, INT = 0.5, SPI = 0.2, STA = 0.5, RDPS = 1 }
+
+local BALANCE = { DMG = 1, SHIT = 1.15, SCRIT = 0.72, HASTE = 1, INT = 0.5, SPI = 0.2, MP5 = 0.5, STA = 0.3 }
+-- Cat. A druid with most points in Feral is scored as a cat, not a bear.
+local FERAL = { STR = 0.59, AGI = 0.65, AP = 0.24, HIT = 0.52, CRIT = 0.51, HASTE = 0.39, EXP = 0.49,
+    MDPS = 2.14, STA = 0.15, ARMOR = 0.005 }
+
+-- Per class: one weight set per talent tree, in the talent window's tab order,
+-- and `default`, the tree assumed until a talent point is spent.
+local CLASS_WEIGHTS = {
+    WARRIOR = { ARMS, FURY, PROTECTION, default = 1 },
+    PALADIN = { HOLY_PALADIN, PROTECTION_PALADIN, RETRIBUTION, default = 3 },
+    HUNTER = { HUNTER, HUNTER, HUNTER, default = 1 },
+    ROGUE = { ASSASSINATION, COMBAT, SUBTLETY, default = 2 },
+    PRIEST = { DISCIPLINE, HOLY, SHADOW, default = 3 },
+    SHAMAN = { ELEMENTAL, ENHANCEMENT, RESTORATION_SHAMAN, default = 2 },
+    MAGE = { MAGE, MAGE, MAGE, default = 3 },
+    WARLOCK = { WARLOCK, WARLOCK, WARLOCK, default = 1 },
+    -- Estimate for Restoration: Holy priest.
+    DRUID = { BALANCE, FERAL, HOLY, default = 2 },
+}
+
+-- Armor subclass (1 cloth, 2 leather, 3 mail, 4 plate) a class wears, and the
+-- level its heaviest type unlocks at. Below that level it wears one lighter.
+local ARMOR = {
+    WARRIOR = { 4, 40 }, PALADIN = { 4, 40 }, HUNTER = { 3, 40 }, SHAMAN = { 3, 40 },
+    ROGUE = { 2 }, DRUID = { 2 }, PRIEST = { 1 }, MAGE = { 1 }, WARLOCK = { 1 },
+}
+-- Other armor subclasses: 6 shield, 7 libram, 8 idol, 9 totem.
+local SPECIAL_ARMOR = {
+    [6] = { WARRIOR = true, PALADIN = true, SHAMAN = true },
+    [7] = { PALADIN = true },
+    [8] = { DRUID = true },
+    [9] = { SHAMAN = true },
+}
+-- Weapon subclasses: 0/1 axe, 2 bow, 3 gun, 4/5 mace, 6 polearm, 7/8 sword,
+-- 10 staff, 13 fist, 15 dagger, 16 thrown, 18 crossbow, 19 wand.
+local WEAPONS = {
+    WARRIOR = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 15, 16, 18 },
+    PALADIN = { 0, 1, 4, 5, 6, 7, 8 },
+    HUNTER = { 0, 1, 2, 3, 6, 7, 8, 10, 13, 15, 16, 18 },
+    ROGUE = { 0, 2, 3, 4, 7, 13, 15, 16, 18 },
+    PRIEST = { 4, 10, 15, 19 },
+    SHAMAN = { 0, 1, 4, 5, 10, 13, 15 },
+    MAGE = { 7, 10, 15, 19 },
+    WARLOCK = { 7, 10, 15, 19 },
+    DRUID = { 4, 5, 10, 13, 15 },
+}
+for class, list in pairs(WEAPONS) do
+    local set = {}
+    for _, subclass in ipairs(list) do set[subclass] = true end
+    WEAPONS[class] = set
+end
+
+local ITEM_CLASS_WEAPON, ITEM_CLASS_ARMOR = 2, 4
+
+-- Whether this class, at this level, can equip an item of this type.
+function ns.CanEquip(class, level, itemClass, subclass, equipLoc)
+    if itemClass == ITEM_CLASS_WEAPON then
+        return WEAPONS[class] and WEAPONS[class][subclass] or false
+    elseif itemClass ~= ITEM_CLASS_ARMOR then
+        return false
+    end
+    if SPECIAL_ARMOR[subclass] then return SPECIAL_ARMOR[subclass][class] or false end
+    -- Cloaks are cloth and everyone wears them. Subclass 0 is rings, necks,
+    -- trinkets and off-hand frills.
+    if subclass == 0 or equipLoc == "INVTYPE_CLOAK" then return true end
+    local armor = ARMOR[class]
+    if not armor or subclass < 1 or subclass > 4 then return false end
+    local heaviest = armor[1]
+    if armor[2] and level < armor[2] then heaviest = heaviest - 1 end
+    return subclass <= heaviest
+end
+
+-- The weights for one talent tree of a class as { [GetItemStats key] = weight,
+-- MDPS = weight, ODPS = weight, RDPS = weight }. Nil for a class this addon does not know.
+local expanded = {}
+function ns.WeightsFor(class, tree)
+    local sets = CLASS_WEIGHTS[class]
+    if not sets then return nil end
+    local short = sets[tree] or sets[sets.default]
+    local weights = expanded[short]
+    if not weights then
+        weights = {}
+        for name, weight in pairs(short) do
+            if DPS_WEIGHTS[name] then
+                weights[name] = weight
+            else
+                for _, key in ipairs(STAT_KEYS[name]) do weights[key] = weight end
+            end
+        end
+        expanded[short] = weights
+    end
+    return weights
+end

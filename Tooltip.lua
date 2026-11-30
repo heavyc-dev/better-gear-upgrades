@@ -1,0 +1,113 @@
+-- One line on an item's tooltip when it is an upgrade or a downgrade, and two
+-- lines on a character-panel slot's tooltip naming the next upgrade for that
+-- slot and where it comes from. Also listens for the events that make answers
+-- stale, and redraws the open lists.
+local _, ns = ...
+
+local UPGRADE, DOWNGRADE, NEXT_UPGRADE = "Upgrade", "Downgrade", "Next upgrade"
+-- How long after items load, or after an event that comes in bursts, the open
+-- lists are drawn again.
+local REFRESH_DELAY, SETTLE_DELAY = 0.2, 0.5
+
+TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+    -- Not the comparison tooltips: those show what is already worn.
+    if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
+    local _, link = TooltipUtil.GetDisplayedItem(tooltip)
+    if not link or ns.Unusable(data) then return end
+    local gain = ns.Compare(link, nil, nil, true)
+    if not gain then return end
+    if gain < 0 then
+        -- Only for a piece the player holds, in bags or bank. Most gear seen
+        -- anywhere else is worse than what is worn, and saying so is noise.
+        if C_Item.GetItemCount(C_Item.GetItemInfoInstant(link), true) > 0 then
+            tooltip:AddLine(DOWNGRADE .. " " .. ns.GainText(gain), RED_FONT_COLOR:GetRGB())
+        end
+    else
+        tooltip:AddLine(UPGRADE .. " " .. ns.GainText(gain), GREEN_FONT_COLOR:GetRGB())
+    end
+end)
+
+-- The slot being hovered while its candidate items are still loading.
+local waitingSlot
+-- Redraws that are waiting: one for items that have loaded, one for events
+-- that come in bursts.
+local loadQueued, settleQueued
+
+hooksecurefunc("PaperDollItemSlotButton_OnEnter", function(button)
+    local slot = button:GetID()
+    if slot < 1 or slot > ns.LAST_GEAR_SLOT or not GameTooltip:IsOwned(button) then return end
+    local upgrade, loading = ns.NextUpgrade(slot)
+    waitingSlot = loading and button or nil
+    if not upgrade then return end
+    local name, _, quality = C_Item.GetItemInfo(upgrade[1])
+    local color = ITEM_QUALITY_COLORS[quality]
+    local text = NEXT_UPGRADE .. ": " .. (color and color.hex or "|cffffffff") .. (name or upgrade[4]) .. "|r"
+    text = text .. " " .. GREEN_FONT_COLOR:WrapTextInColorCode(upgrade[2])
+    GameTooltip:AddLine(text)
+    GameTooltip:AddLine(upgrade[3], HIGHLIGHT_FONT_COLOR:GetRGB())
+    GameTooltip:Show()
+end)
+
+-- Items have loaded: draw again the slot tooltip that was waiting for them,
+-- and the open lists that were.
+local function RefreshLoaded()
+    loadQueued = nil
+    local button = waitingSlot
+    if button and GameTooltip:IsOwned(button) then
+        PaperDollItemSlotButton_OnEnter(button)
+    else
+        -- The mouse has moved on: nothing is waiting any more.
+        waitingSlot = nil
+    end
+    ns.RefreshPanel(true)
+end
+
+local function RefreshSettled()
+    settleQueued = nil
+    ns.RefreshPanel()
+end
+
+-- What each event means. LOADED: an item's data arrived. TALENTS: the weights
+-- may have changed. BURST: the event comes many at a time, when looting,
+-- fighting or questing, so the open lists wait for it to settle. The rest
+-- are single events and the open lists are drawn again at once.
+local LOADED, TALENTS, BURST, ONCE = 1, 2, 3, 4
+local EVENTS = {
+    ITEM_DATA_LOAD_RESULT = LOADED,
+    TRAIT_CONFIG_UPDATED = TALENTS, TRAIT_CONFIG_LIST_UPDATED = TALENTS, ACTIVE_TALENT_GROUP_CHANGED = TALENTS,
+    PLAYER_EQUIPMENT_CHANGED = ONCE, PLAYER_LEVEL_UP = ONCE,
+    QUEST_TURNED_IN = ONCE, QUEST_ACCEPTED = ONCE, QUEST_REMOVED = ONCE,
+    BAG_UPDATE_DELAYED = BURST, QUEST_LOG_UPDATE = BURST,
+    -- Requirements met since the lists were made: a weapon skill trained, a
+    -- reputation earned, dual wield learned.
+    SKILL_LINES_CHANGED = BURST, UPDATE_FACTION = BURST, SPELLS_CHANGED = BURST,
+}
+
+local frame = CreateFrame("Frame")
+-- Registering an event this client does not have throws, so each is tried alone.
+for event in pairs(EVENTS) do
+    pcall(frame.RegisterEvent, frame, event)
+end
+frame:SetScript("OnEvent", function(_, event, itemID)
+    local kind = EVENTS[event]
+    if kind == LOADED then
+        ns.ItemAnswered(itemID)
+        -- A worn piece was not loaded when answers were last given: they
+        -- left it out, and are worth giving again.
+        if ns.WornPending() then ns.ResetUpgrades() end
+        if (waitingSlot or ns.PanelIsLoading()) and not loadQueued then
+            loadQueued = true
+            C_Timer.After(REFRESH_DELAY, RefreshLoaded)
+        end
+        return
+    end
+    if kind == TALENTS then ns.ResetWeights() end
+    -- Forgetting is cheap: the answers are worked out again only when asked for.
+    ns.ResetUpgrades()
+    if kind ~= BURST then
+        ns.RefreshPanel()
+    elseif not settleQueued then
+        settleQueued = true
+        C_Timer.After(SETTLE_DELAY, RefreshSettled)
+    end
+end)

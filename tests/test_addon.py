@@ -1,0 +1,1017 @@
+"""Runs the addon's Lua in Lua 5.1 against a small stand-in for the WoW client.
+
+    python -m unittest discover tests
+
+Needs `lupa` (pip install lupa). The stand-in covers only the client calls the
+addon makes, so this checks the addon's own logic, not the client's behaviour.
+"""
+import unittest
+from pathlib import Path
+
+from lupa import lua51
+
+ADDON = Path(__file__).resolve().parent.parent
+FILES = ["Data.lua", "Weights.lua", "Score.lua", "Upgrades.lua", "Tooltip.lua", "Panel.lua", "Journal.lua"]
+
+CLIENT = r"""
+local W = { items = {}, equipped = {}, loaded = {}, completed = {}, lines = {}, events = {}, timers = {},
+    requests = {}, class = "HUNTER", classID = 3, level = 19, faction = "Alliance", spent = { 0, 0, 0 },
+    dualWield = false, bags = {}, log = {} }
+world = W
+
+local function idOf(item)
+    if type(item) == "number" then return item end
+    return tonumber(item:match("item:(%d+)"))
+end
+local function linkOf(id) return "|cffffffff|Hitem:" .. id .. "|h[" .. W.items[id].name .. "]|h|r" end
+function W.link(id) return linkOf(id) end
+
+bit = { band = function(a, b)
+    local result, place = 0, 1
+    while a > 0 and b > 0 do
+        if a % 2 == 1 and b % 2 == 1 then result = result + place end
+        a, b, place = math.floor(a / 2), math.floor(b / 2), place * 2
+    end
+    return result
+end }
+strsplit = function(sep, text)
+    local parts = {}
+    for part in (text .. sep):gmatch("(.-)%" .. sep) do parts[#parts + 1] = part end
+    return unpack(parts)
+end
+wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+
+UnitClassBase = function() return W.class, W.classID end
+UnitClass = function() return W.class, W.class, W.classID end
+UnitLevel = function() return W.level end
+-- The clock stands still unless a test moves it.
+W.now = 0
+GetTime = function() return W.now end
+UnitFactionGroup = function() return W.faction end
+IsPlayerSpell = function(id) return id == 674 and W.dualWield end
+GetInventoryItemLink = function(_, slot) return W.equipped[slot] and linkOf(W.equipped[slot]) or nil end
+GetInventoryItemID = function(_, slot) return W.equipped[slot] end
+
+C_Item = {
+    GetItemInfoInstant = function(item)
+        local id = idOf(item)
+        local it = W.items[id]
+        if not it then return nil end
+        return id, "", "", it.loc, 0, it.class, it.sub
+    end,
+    GetItemStats = function(link)
+        assert(type(link) == "string", "GetItemStats needs a link")
+        local it = W.items[idOf(link)]
+        return it and W.loaded[idOf(link)] and it.stats or nil
+    end,
+    GetItemInfo = function(item)
+        local id = idOf(item)
+        local it = W.items[id]
+        if not it or not W.loaded[id] then return nil end
+        return it.name, linkOf(id), it.quality or 2, it.ilvl or 1, it.req or 1
+    end,
+    RequestLoadItemDataByID = function(id) W.requests[#W.requests + 1] = id end,
+    GetItemCount = function(id) return W.bags[id] or 0 end,
+}
+-- An item's tooltip lines. The client prints an unmet requirement in red.
+local RED, WHITE = { r = 1, g = 0.125, b = 0.125 }, { r = 1, g = 1, b = 1 }
+local function tooltipData(id)
+    local it = W.items[id]
+    local lines = { { leftText = it.name, leftColor = WHITE } }
+    if (it.req or 1) > W.level then
+        lines[#lines + 1] = { leftText = "Requires Level " .. it.req, leftColor = RED }
+    end
+    if it.requires then lines[#lines + 1] = { leftText = it.requires, leftColor = RED } end
+    if it.untrained then
+        lines[#lines + 1] = { leftText = "Two-Hand", leftColor = WHITE, rightText = it.untrained, rightColor = RED }
+    end
+    return { lines = lines }
+end
+C_TooltipInfo = { GetItemByID = tooltipData }
+C_ClassTalents = { GetActiveConfigID = function() return 1 end }
+C_Traits = {
+    GetConfigInfo = function() return { treeIDs = { 10 } } end,
+    GetGroupDisplayInfoByTreeID = function()
+        return { { groupID = 103, orderIndex = 3 }, { groupID = 101, orderIndex = 1 }, { groupID = 102, orderIndex = 2 } }
+    end,
+    GetGroupCurrencyInfo = function()
+        local out = {}
+        for i = 1, 3 do out[i] = { traitNodeGroupID = 100 + i, currencyInfos = { { spent = W.spent[i] } } } end
+        return out
+    end,
+}
+C_Map = { GetAreaInfo = function(area) return "Area" .. area end }
+C_QuestLog = {
+    IsQuestFlaggedCompleted = function(id) return W.completed[id] or false end,
+    -- W.log[questID] is "ready" for a quest whose objectives are done, anything else for one under way.
+    IsOnQuest = function(id) return W.log[id] ~= nil end,
+    IsComplete = function(id) return W.log[id] == "ready" end,
+    GetTitleForQuestID = function() return nil end,
+}
+C_Timer = { After = function(_, fn) W.timers[#W.timers + 1] = fn end }
+
+local function color() return { GetRGB = function() return 0, 1, 0 end,
+    WrapTextInColorCode = function(_, text) return text end } end
+GREEN_FONT_COLOR, RED_FONT_COLOR, HIGHLIGHT_FONT_COLOR = color(), color(), color()
+ITEM_QUALITY_COLORS = setmetatable({}, { __index = function() return { hex = "" } end })
+
+local function newTooltip()
+    local tip = { lines = {} }
+    function tip:AddLine(text) self.lines[#self.lines + 1] = text end
+    function tip:Show() end
+    function tip:IsOwned(owner) return self.owner == owner end
+    function tip:SetOwner(owner) self.owner = owner end
+    function tip:SetItemByID(id) self.shownItem, self.lines = id, {} end
+    function tip:SetText(text) self.lines = { text } end
+    function tip:Hide() end
+    return tip
+end
+GameTooltip, ItemRefTooltip, ShoppingTooltip1 = newTooltip(), newTooltip(), newTooltip()
+
+Enum = { TooltipDataType = { Item = 0 } }
+TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) W.itemPostCall = fn end }
+TooltipUtil = { GetDisplayedItem = function(tip) return tip.item and W.items[tip.item].name, tip.item and linkOf(tip.item) end }
+
+PaperDollItemSlotButton_OnEnter = function(button)
+    GameTooltip.owner, GameTooltip.lines = button, {}
+end
+hooksecurefunc = function(name, hook)
+    local original = _G[name]
+    _G[name] = function(...) original(...) hook(...) end
+end
+-- A widget that accepts any method call. It keeps its scripts, text and shown
+-- state, and the arguments of the last call to each other method.
+W.widgets = {}
+local widgetMethods = {
+    SetScript = function(self, name, fn) self.scripts[name] = fn end,
+    HookScript = function(self, name, fn) self.scripts[name] = fn end,
+    SetText = function(self, text) self.text = text end,
+    GetText = function(self) return self.text or "" end,
+    GetFrameLevel = function() return 5 end,
+    IsShown = function(self) return self.shown end,
+    IsVisible = function(self) return self.shown end,
+    Hide = function(self) self.shown = false end,
+    Show = function(self) self:SetShown(true) end,
+    SetShown = function(self, shown)
+        local was = self.shown
+        self.shown = shown
+        if shown and not was and self.scripts.OnShow then self.scripts.OnShow(self) end
+    end,
+}
+local function newWidget()
+    local widget = { scripts = {}, shown = true, calls = {} }
+    W.widgets[#W.widgets + 1] = widget
+    return setmetatable(widget, { __index = function(self, method)
+        if widgetMethods[method] then return widgetMethods[method] end
+        if method:find("^Create") then return newWidget end
+        if method:find("^[A-Z]") then return function(_, ...) self.calls[method] = { ... } end end
+        return nil
+    end })
+end
+W.newWidget = newWidget
+PaperDollFrame, CharacterFrame, CharacterFrameCloseButton = newWidget(), newWidget(), newWidget()
+UIParent, UISpecialFrames, tinsert = newWidget(), {}, table.insert
+CHESTSLOT, MAINHANDSLOT, FINGER0SLOT, FINGER1SLOT = "Chest", "Main Hand", "Finger", "Finger"
+TRINKET0SLOT, TRINKET1SLOT = "Trinket", "Trinket"
+
+CreateFrame = function(kind, name, _, template)
+    if template then
+        local widget = newWidget()
+        if name then _G[name] = widget end
+        if template == "BasicFrameTemplateWithInset" then
+            widget.TitleText, widget.Inset = newWidget(), newWidget()
+        end
+        -- The panel is made first, the journal after it.
+        if template == "WowScrollBoxList" then
+            W.journalBox = W.scrollBox and widget
+            W.scrollBox = W.scrollBox or widget
+        end
+        if template == "SearchBoxTemplate" then W.journalSearch = widget end
+        if template == "WowStyle1DropdownTemplate" then
+            widget.SetupMenu = function(self, fill) self.fill = fill end
+            W.journalSlots = W.grouping and widget
+            W.grouping = W.grouping or widget
+        end
+        return widget
+    end
+    -- A frame with a name or a parent is something to look at: the journal
+    -- and what is on its pages. One with neither only listens for events.
+    if name or _ then
+        local widget = newWidget()
+        if name then _G[name] = widget end
+        return widget
+    end
+    local frame = {}
+    function frame:RegisterEvent(event)
+        if event == "TRAIT_CONFIG_LIST_UPDATED" then error("unknown event") end
+        W.events[event] = true
+    end
+    function frame:SetScript(_, fn) W.onEvent = fn end
+    return frame
+end
+CreateScrollBoxListLinearView = function()
+    local view = newWidget()
+    view.SetElementFactory = function(_, fn) W.factory = fn end
+    return view
+end
+ScrollUtil = { InitScrollBoxListWithScrollBar = function() end }
+ScrollBoxConstants = { RetainScrollPosition = true }
+CreateDataProvider = function(list) return list end
+HandleModifiedItemClick = function(link) W.clicked = link end
+C_Item.GetItemIconByID = function(id) return "icon" .. id end
+
+-- The button that reads `text`.
+function W.findButton(text)
+    for _, widget in ipairs(W.widgets) do
+        if widget.text == text and widget.scripts.OnClick then return widget end
+    end
+    error("no button reads " .. text)
+end
+function W.click(text)
+    local button = W.findButton(text)
+    button.scripts.OnClick(button)
+    return button
+end
+
+-- Open a dropdown's menu and pick the entry that reads `text`. Returns the
+-- menu as text, the entry that was chosen before the pick in brackets.
+function W.choose(dropdown, text)
+    local entries, picked = {}, nil
+    dropdown.fill(dropdown, { CreateRadio = function(_, name, isSelected, setSelected, data)
+        entries[#entries + 1] = isSelected(data) and ("[" .. name .. "]") or name
+        if name == text then picked = function() setSelected(data) end end
+    end })
+    assert(picked, "no entry reads " .. text)
+    picked()
+    return table.concat(entries, ", ")
+end
+
+-- A list as text: "# Slot" for a header, "name | gain | source" for a row.
+-- The panel's list, unless another is given.
+function W.panelRows(box)
+    local rows = {}
+    for i, element in ipairs((box or W.scrollBox).calls.SetDataProvider[1]) do
+        W.factory(function(_, fill)
+            local row = newWidget()
+            fill(row, element)
+            if row.label then
+                rows[i] = "# " .. row.label.text
+            else
+                rows[i] = table.concat({ row.name.text, row.gain.text, row.source.text }, " | ")
+                W.lastRow = row
+            end
+        end, element)
+    end
+    return table.concat(rows, "\n")
+end
+function W.shows(text)
+    for _, widget in ipairs(W.widgets) do
+        if widget.text == text then return true end
+    end
+    return false
+end
+
+-- What the tests drive.
+function W.hoverItem(id, tip)
+    tip = tip or GameTooltip
+    tip.item, tip.lines = id, {}
+    W.itemPostCall(tip, tooltipData(id))
+    return table.concat(tip.lines, "\n")
+end
+function W.hoverSlot(slot)
+    W.button = { GetID = function() return slot end }
+    PaperDollItemSlotButton_OnEnter(W.button)
+    return table.concat(GameTooltip.lines, "\n")
+end
+function W.fire(event, ...) W.onEvent(nil, event, ...) end
+function W.runTimers()
+    local timers = W.timers
+    W.timers = {}
+    for _, fn in ipairs(timers) do fn() end
+    return table.concat(GameTooltip.lines, "\n")
+end
+function W.item(id, def) W.items[id] = def; W.loaded[id] = true end
+"""
+
+DAGGER = {"loc": "INVTYPE_WEAPON", "class": 2, "sub": 15}
+DAGGER_TYPE = {"class": 2, "sub": 15}
+AGI = "ITEM_MOD_AGILITY_SHORT"
+DPS = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT"
+
+
+class AddonTest(unittest.TestCase):
+    def boot(self, **world):
+        """Start a client, set who the player is, add the test items, load the addon."""
+        self.lua = lua51.LuaRuntime(unpack_returned_tuples=True)
+        self.lua.execute(CLIENT)
+        self.w = self.lua.globals().world
+        for key, value in world.items():
+            self.w[key] = value
+        # 2140 Carving Knife is the starting weapon in these tests. The rest
+        # are real rows of Data.lua: 5191 Cruel Barb and 10399 Blackened Defias
+        # Armor drop from Edwin VanCleef (639); 1275 Deputy Chain Coat is an
+        # Alliance quest reward (219).
+        self.item(2140, name="Carving Knife", stats={DPS: 5.0, AGI: 1}, **DAGGER)
+        self.item(5191, name="Cruel Barb", req=19, stats={DPS: 20.0, AGI: 3},
+                  loc="INVTYPE_WEAPON", **{"class": 2, "sub": 7})
+        self.item(10399, name="Blackened Defias Armor", req=17, stats={AGI: 11},
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.item(1275, name="Deputy Chain Coat", req=19, stats={AGI: 4},
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 3})
+        self.item(99001, name="Plain Shirt", stats={AGI: 2}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.item(99002, name="Big Sword", stats={DPS: 30.0}, loc="INVTYPE_2HWEAPON", **{"class": 2, "sub": 8})
+        self.item(99003, name="Buckler", stats={AGI: 50}, loc="INVTYPE_SHIELD", **{"class": 4, "sub": 6})
+        self.item(99004, name="Band", stats={AGI: 1}, loc="INVTYPE_FINGER", **{"class": 4, "sub": 0})
+        self.item(99005, name="Better Band", stats={AGI: 3}, loc="INVTYPE_FINGER", **{"class": 4, "sub": 0})
+        self.item(99006, name="Best Band", stats={AGI: 9}, loc="INVTYPE_FINGER", **{"class": 4, "sub": 0})
+        ns = self.lua.table()
+        for name in FILES:
+            chunk = self.lua.eval("function(src, name) return assert(loadstring(src, name)) end")(
+                (ADDON / name).read_text(encoding="utf-8"), "@" + name)
+            chunk("BetterGearUpgrades", ns)
+        self.ns = ns
+
+    def item(self, item_id, **definition):
+        if "stats" in definition:
+            definition["stats"] = self.lua.table_from(definition["stats"])
+        self.w.item(item_id, self.lua.table_from(definition))
+
+    def equip(self, **slots):
+        for slot, item_id in slots.items():
+            self.w.equipped[int(slot[1:])] = item_id
+
+    # Item tooltips -----------------------------------------------------
+
+    def test_upgrade_line_shows_percent_gain(self):
+        self.boot()
+        self.equip(s16=2140)
+        # Hunter: a melee weapon is worth only its stats, 1 per agility. Knife 1, Barb 3:
+        # 2 points more, and the knife is all that is worn, so twice its score.
+        self.assertEqual(self.w.hoverItem(5191), "Upgrade +2 (+200%)")
+
+    def test_downgrade_line_shows_percent_lost_and_the_worn_item_has_no_line(self):
+        self.boot()
+        self.equip(s16=5191)
+        self.assertEqual(self.w.hoverItem(2140), "")  # not the player's: no line for a downgrade
+        self.w.bags[2140] = 1
+        self.assertEqual(self.w.hoverItem(2140), "Downgrade -2 (-67%)")  # Knife 1, Barb 3
+        self.assertEqual(self.w.hoverItem(5191), "")
+
+    def test_no_downgrade_line_for_an_equal_piece_or_a_trinket_it_cannot_score(self):
+        self.boot()
+        self.item(99020, name="Odd Charm", stats={}, loc="INVTYPE_TRINKET", **{"class": 4, "sub": 0})
+        self.item(99021, name="Agile Charm", stats={AGI: 5}, loc="INVTYPE_TRINKET", **{"class": 4, "sub": 0})
+        self.item(99023, name="Other Shirt", stats={AGI: 2}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.equip(s5=99001, s13=99021, s14=99021)
+        self.w.bags[99023], self.w.bags[99020] = 1, 1
+        self.assertEqual(self.w.hoverItem(99023), "")
+        self.assertEqual(self.w.hoverItem(99020), "")
+
+    def test_one_hander_is_compared_with_the_hand_it_loses_least_in(self):
+        self.boot(**{"class": "ROGUE", "classID": 4})
+        self.item(99012, name="Shiv", stats={DPS: 10.0}, **DAGGER)
+        self.item(99014, name="Blunt Shiv", stats={DPS: 8.0}, **DAGGER)
+        self.equip(s16=5191, s17=99012)
+        self.w.bags[99014] = 1
+        # Combat: 2.93 per dps in the off hand, so 8 for 10 there loses 5.86
+        # of the 246.58 worn. In the main hand it would lose far more.
+        self.assertEqual(self.w.hoverItem(99014), "Downgrade -5.9 (-2.4%)")
+
+    def test_nothing_worn_is_an_upgrade_in_points_alone(self):
+        self.boot()
+        self.assertEqual(self.w.hoverItem(10399), "Upgrade +11")
+
+    def test_percent_is_the_share_of_everything_worn(self):
+        self.boot()
+        self.item(99030, name="Stout Helm", stats={AGI: 195}, loc="INVTYPE_HEAD", **{"class": 4, "sub": 2})
+        self.equip(s1=99030, s16=2140, s5=99001)
+        # Worn: 195 + 1 + 2 = 198. The armor is 9 more than the shirt, the
+        # barb 2 more than the knife; small changes get a decimal.
+        self.assertEqual(self.w.hoverItem(10399), "Upgrade +9 (+4.5%)")
+        self.assertEqual(self.w.hoverItem(5191), "Upgrade +2 (+1%)")
+        self.equip(s5=10399)
+        self.w.bags[99001] = 1
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertEqual(self.w.hoverItem(99001), "Downgrade -9 (-4.3%)")
+
+    def test_no_line_for_gear_the_class_cannot_wear(self):
+        self.boot()
+        self.assertEqual(self.w.hoverItem(1275), "")  # mail on a hunter under 40
+        self.assertEqual(self.w.hoverItem(99003), "")  # shield on a hunter
+
+    def test_no_line_above_the_players_level(self):
+        self.boot(level=18)
+        self.equip(s16=2140)
+        self.assertEqual(self.w.hoverItem(5191), "")
+
+    def test_comparison_tooltips_stay_untouched(self):
+        self.boot()
+        self.assertEqual(self.w.hoverItem(10399, self.lua.globals().ShoppingTooltip1), "")
+
+    def test_two_hander_is_compared_with_both_hands(self):
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        self.equip(s16=2140, s17=99003)
+        # Arms: 16.71 per dps, 1.76 per agility. Knife 85.31 + Buckler 88; Sword 501.3.
+        self.assertEqual(self.w.hoverItem(99002), "Upgrade +328 (+189%)")
+
+    def test_rating_stats_are_weighed_per_point(self):
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        self.item(99010, name="Strong Vest", stats={"ITEM_MOD_STRENGTH_SHORT": 10},
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.item(99011, name="Keen Vest", stats={"ITEM_MOD_CRIT_RATING_SHORT": 14},
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.equip(s5=99010)
+        # Arms: 10 strength is 22. 14 crit rating (1%) at 2.32 each is 32.48.
+        self.assertEqual(self.w.hoverItem(99011), "Upgrade +10 (+48%)")
+
+    def test_weapon_damage_is_worth_less_in_the_off_hand(self):
+        self.boot(**{"class": "ROGUE", "classID": 4})
+        self.item(99012, name="Shiv", stats={DPS: 10.0}, **DAGGER)
+        self.item(99013, name="Sharper Shiv", stats={DPS: 12.0}, **DAGGER)
+        self.equip(s16=5191, s17=99012)
+        # Combat: 10.57 per dps in the main hand, 2.93 in the off hand. The
+        # Shiv is no match for the Barb, so it goes where the old Shiv is.
+        self.assertEqual(self.w.hoverItem(99013), "Upgrade +5.9 (+2.4%)")
+
+    def test_ring_is_compared_with_the_weaker_ring(self):
+        self.boot()
+        self.equip(s11=99004, s12=99005)
+        self.assertEqual(self.w.hoverItem(99006), "Upgrade +8 (+200%)")
+        self.assertEqual(self.w.hoverItem(99005), "")
+
+    def test_one_hander_fills_an_empty_off_hand_when_dual_wielding(self):
+        self.boot(**{"class": "ROGUE", "classID": 4})
+        self.equip(s16=5191)
+        self.assertEqual(self.w.hoverItem(2140), "Upgrade +17 (+7.6%)")
+
+    def test_talents_pick_the_weights(self):
+        self.boot(**{"class": "PRIEST", "classID": 5})
+        self.item(99007, name="Healing Robe", stats={"ITEM_MOD_SPELL_HEALING_DONE_SHORT": 10},
+                  loc="INVTYPE_ROBE", **{"class": 4, "sub": 1})
+        self.assertEqual(self.w.hoverItem(99007), "")  # no points: Shadow
+        self.w.spent = self.lua.table_from([5, 0, 0])
+        self.w.fire("TRAIT_CONFIG_UPDATED")
+        self.assertEqual(self.w.hoverItem(99007), "Upgrade +10")
+
+    def test_no_line_against_a_worn_trinket_it_cannot_score(self):
+        self.boot()
+        self.item(99020, name="Odd Charm", stats={}, loc="INVTYPE_TRINKET", **{"class": 4, "sub": 0})
+        self.item(99021, name="Agile Charm", stats={AGI: 5}, loc="INVTYPE_TRINKET", **{"class": 4, "sub": 0})
+        self.equip(s13=99020, s14=99020)
+        self.assertEqual(self.w.hoverItem(99021), "")
+        self.w.equipped[14] = None  # an empty trinket slot is still an upgrade
+        self.assertEqual(self.w.hoverItem(99021), "Upgrade +5")
+
+    def test_no_line_for_an_item_with_an_unmet_requirement(self):
+        self.boot()
+        self.item(99022, name="Sergeant's Vest", stats={AGI: 30}, requires="Requires Sergeant",
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.assertEqual(self.w.hoverItem(99022), "")
+
+    def test_no_downgrade_line_for_a_piece_that_matches_one_of_the_two_worn(self):
+        self.boot()
+        self.item(99040, name="Plain Band", stats={AGI: 1}, loc="INVTYPE_FINGER", **{"class": 4, "sub": 0})
+        self.item(99020, name="Odd Charm", stats={}, loc="INVTYPE_TRINKET", **{"class": 4, "sub": 0})
+        self.item(99021, name="Agile Charm", stats={AGI: 5}, loc="INVTYPE_TRINKET", **{"class": 4, "sub": 0})
+        self.item(99024, name="Nimble Charm", stats={AGI: 9}, loc="INVTYPE_TRINKET", **{"class": 4, "sub": 0})
+        self.equip(s11=99004, s12=99006, s13=99020, s14=99024)  # rings worth 1 and 9
+        self.w.bags[99040], self.w.bags[99021] = 1, 1
+        self.assertEqual(self.w.hoverItem(99040), "")  # as good as the weaker ring
+        # Worse than one trinket, and the other cannot be scored: nothing can be claimed.
+        self.assertEqual(self.w.hoverItem(99021), "")
+
+    def test_no_line_for_a_kind_of_weapon_the_character_has_not_trained(self):
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        self.item(99041, name="Halberd", stats={DPS: 40.0}, untrained="Polearm",
+                  loc="INVTYPE_2HWEAPON", **{"class": 2, "sub": 6})
+        self.assertEqual(self.w.hoverItem(99041), "")
+
+    def test_off_hand_weapon_needs_dual_wield(self):
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        self.item(99042, name="Parrying Dagger", stats={AGI: 10}, loc="INVTYPE_WEAPONOFFHAND", **DAGGER_TYPE)
+        self.equip(s16=5191)  # Arms has no use for damage in the off hand, but agility counts
+        self.assertEqual(self.w.hoverItem(99042), "")
+        self.w.dualWield = True
+        self.assertTrue(self.w.hoverItem(99042).startswith("Upgrade +"))
+
+    def test_other_talent_set_picks_the_weights(self):
+        self.boot(**{"class": "PRIEST", "classID": 5})
+        self.item(99007, name="Healing Robe", stats={"ITEM_MOD_SPELL_HEALING_DONE_SHORT": 10},
+                  loc="INVTYPE_ROBE", **{"class": 4, "sub": 1})
+        self.assertEqual(self.w.hoverItem(99007), "")
+        self.w.spent = self.lua.table_from([0, 5, 0])
+        self.w.fire("ACTIVE_TALENT_GROUP_CHANGED")
+        self.assertEqual(self.w.hoverItem(99007), "Upgrade +10")
+
+    def test_worn_piece_still_loading_is_not_taken_for_nothing(self):
+        self.boot()
+        self.equip(s16=2140)
+        self.w.loaded[2140] = False
+        self.assertEqual(self.w.hoverItem(5191), "")  # not "Upgrade" over a knife that scores nothing yet
+        self.w.loaded[2140] = True
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 2140, True)
+        self.assertEqual(self.w.hoverItem(5191), "Upgrade +2 (+200%)")
+
+    # Character panel slots ---------------------------------------------
+
+    def test_learning_dual_wield_opens_the_off_hand_to_weapons(self):
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        # 872 is a real Deadmines drop, played here as a one-handed sword.
+        self.item(872, name="Rockslicer", req=15, stats={DPS: 15.0, AGI: 5}, loc="INVTYPE_WEAPON", **{"class": 2, "sub": 7})
+        self.equip(s16=5191)
+        self.assertEqual(self.w.hoverSlot(17), "")
+        self.w.dualWield = True
+        self.w.fire("SPELLS_CHANGED")
+        self.assertTrue(self.w.hoverSlot(17).startswith("Next upgrade: Rockslicer"))
+
+    def test_slot_skips_what_is_owned_or_has_an_unmet_requirement(self):
+        self.boot()
+        self.more_chests()
+        self.equip(s5=99001)
+        self.w.bags[10399] = 1  # the best chest is already in the bags
+        self.item(1156, name="Lavishly Jeweled Ring", req=15, stats={AGI: 9}, requires="Classes: Rogue",
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Rockslicer"))
+        self.w.bags[10399] = None
+        self.w.fire("BAG_UPDATE_DELAYED")
+        self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
+
+
+    def test_slot_names_the_next_upgrade_and_its_source(self):
+        self.boot()
+        self.equip(s16=2140, s5=99001)
+        self.assertEqual(self.w.hoverSlot(16), "Next upgrade: Cruel Barb|r +2 (+67%)\nDrop: Edwin VanCleef, Area1581")
+        self.assertEqual(self.w.hoverSlot(5),
+                         "Next upgrade: Blackened Defias Armor|r +9 (+300%)\nDrop: Edwin VanCleef, Area1581")
+
+    def test_slot_is_silent_when_nothing_known_is_better(self):
+        self.boot()
+        self.equip(s16=5191)
+        self.assertEqual(self.w.hoverSlot(16), "")
+
+    def test_quest_reward_until_the_quest_is_done(self):
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        self.item(1275, name="Deputy Chain Coat", req=19, stats={AGI: 40},
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 3})
+        quest_name = self.ns.quests[219].split("^")[0]
+        self.assertEqual(self.w.hoverSlot(5).split(",")[0], "Next upgrade: Deputy Chain Coat|r +70\nQuest: " + quest_name)
+        self.w.completed[219] = True
+        self.w.fire("QUEST_TURNED_IN")
+        self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
+
+    def test_other_factions_quest_is_not_offered(self):
+        self.boot(**{"class": "WARRIOR", "classID": 1, "faction": "Horde"})
+        self.item(1275, name="Deputy Chain Coat", req=19, stats={AGI: 40},
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 3})
+        self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
+
+    def test_slot_fills_in_once_items_load(self):
+        self.boot()
+        self.equip(s16=2140)
+        self.w.loaded[5191] = False
+        self.assertEqual(self.w.hoverSlot(16), "")
+        self.assertIn(5191, list(self.w.requests.values()))
+        self.w.loaded[5191] = True
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 5191, True)
+        self.assertTrue(self.w.runTimers().startswith("Next upgrade: Cruel Barb"))
+
+    def test_an_item_that_never_loads_does_not_keep_refreshing(self):
+        self.boot()
+        self.equip(s16=2140)
+        self.w.loaded[5191] = False
+        self.w.hoverSlot(16)
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 5191, False)
+        self.w.runTimers()
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 1, False)
+        self.assertEqual(len(self.w.timers), 0)
+
+    # Upgrades panel ----------------------------------------------------
+
+    def open_panel(self):
+        self.w.click("Upgrades")
+
+    def test_panel_opens_closed_and_lists_each_slots_upgrade(self):
+        self.boot()
+        self.equip(s16=2140, s5=99001)
+        panel = self.lua.globals().BetterGearUpgradesPanel
+        self.assertFalse(panel.shown)
+        self.open_panel()
+        self.assertTrue(panel.shown)
+        self.assertEqual(self.w.panelRows(), "\n".join([
+            "# Chest",
+            "Blackened Defias Armor | +9 (+300%) | Drop: Edwin VanCleef, Area1581",
+            "# Main Hand",
+            "Cruel Barb | +2 (+67%) | Drop: Edwin VanCleef, Area1581",
+        ]))
+
+    def test_panel_docks_past_tabs_on_the_frames_right_edge(self):
+        self.boot()
+        g = self.lua.globals()
+        self.lua.execute("""
+            CharacterFrame.GetRight = function() return 400 end
+            local function tab(left, right)
+                local t = world.newWidget()
+                t.GetLeft, t.GetRight = function() return left end, function() return right end
+                return t
+            end
+            CharacterFrameModeTab1 = tab(396, 440)  -- hangs off the right edge
+            CharacterFrameModeTab2 = tab(10, 90)    -- along the bottom
+        """)
+        self.open_panel()
+        self.assertEqual(list(g.BetterGearUpgradesPanel.calls.SetPoint.values())[3], 40)
+
+    def test_panel_row_shows_the_items_tooltip_and_links_it(self):
+        self.boot()
+        self.equip(s16=2140)
+        self.open_panel()
+        self.w.panelRows()
+        row = self.w.lastRow
+        row.scripts.OnEnter(row)
+        self.assertEqual(self.lua.globals().GameTooltip.shownItem, 5191)
+        row.scripts.OnClick(row)
+        self.assertEqual(self.w.clicked, self.w.link(5191))
+
+    def test_open_panel_follows_gear_changes(self):
+        self.boot()
+        self.equip(s16=2140, s5=99001)
+        self.open_panel()
+        self.equip(s16=5191)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertEqual(self.w.panelRows(),
+                         "# Chest\nBlackened Defias Armor | +9 (+180%) | Drop: Edwin VanCleef, Area1581")
+
+    def more_chests(self):
+        """Three more real Deadmines drops, played here as leather chests."""
+        for item_id, name, agility in ((1156, "Lavishly Jeweled Ring", 9), (872, "Rockslicer", 7),
+                                       (5194, "Taskmaster Axe", 5)):
+            self.item(item_id, name=name, req=15, stats={AGI: agility},
+                      loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+
+    def test_panel_lists_the_best_three_of_a_slot_best_first(self):
+        self.boot()
+        self.more_chests()
+        self.equip(s5=99001, s16=5191)
+        self.open_panel()
+        self.assertEqual(self.w.panelRows(), "\n".join([
+            "# Chest",
+            "Blackened Defias Armor | +9 (+180%) | Drop: Edwin VanCleef, Area1581",
+            "Lavishly Jeweled Ring | +7 (+140%) | Drop: Gilnid, Area1581",
+            "Rockslicer | +5 (+100%) | Drop: Rhahk'Zor, Area1581",
+        ]))
+        self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
+
+    def journal_search(self, text):
+        self.w.journalSearch.text = text
+        self.w.journalSearch.scripts.OnTextChanged(self.w.journalSearch)
+        self.w.runTimers()  # the search waits for the keys to pause
+
+    def journal_page(self):
+        """The journal's page as text, one entry to a line: name | gain | slot | source."""
+        journal = self.lua.globals().BetterGearUpgradesJournal
+        return [" | ".join((row.name.text, row.gain.text, row.slot.text, row.source.text))
+                for row in journal.rows.values() if row.shown]
+
+    def test_journal_browses_all_gear_upgrade_or_not(self):
+        self.boot()
+        self.more_chests()
+        # 1292 is a real level 20 drop from creature 3886, played here as a chest.
+        self.item(1292, name="Butcher's Vest", req=20, stats={AGI: 30},
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.item(99020, name="Odd Charm", stats={}, loc="INVTYPE_TRINKET", **{"class": 4, "sub": 0})
+        self.item(5202, name="Corsair's Charm", req=15, stats={}, loc="INVTYPE_TRINKET", **{"class": 4, "sub": 0})
+        self.equip(s5=10399, s13=99020, s14=99020)  # the best chest to be had now is on
+        name, area = self.ns.npcs[3886].split("^")[:2]
+        later = "Area" + area if int(area) > 0 else name
+        journal = self.lua.globals().BetterGearUpgradesJournal
+        self.assertFalse(journal.shown)
+        self.assertEqual(list(self.lua.globals().UISpecialFrames.values()), ["BetterGearUpgradesJournal"])
+        self.open_panel()
+        self.assertEqual(self.w.panelRows().split(" | ")[0], "# Main Hand\nCruel Barb")
+        self.w.click("Browse")
+        self.assertTrue(journal.shown)
+        # It opens beside the panel, clear of the button that opens it.
+        point = list(journal.calls.SetPoint.values())
+        self.assertEqual((point[0], point[2]), ("TOPLEFT", "TOPRIGHT"))
+        self.assertTrue(self.lua.eval("rawequal")(point[1], self.lua.globals().BetterGearUpgradesPanel))
+        # It opens on its first tab, Upgrades.
+        self.assertEqual([row.split(" | ")[0] for row in self.journal_page()], ["Butcher's Vest", "Cruel Barb"])
+        journal.tabs[2].scripts.OnClick(journal.tabs[2])  # All gear
+        chests = [
+            "Butcher's Vest | +19 (+173%) | Chest | Level 20 - Drop: " + name + ", " + later,
+            "Lavishly Jeweled Ring | -2 (-18%) | Chest | Drop: Gilnid, Area1581",
+            "Rockslicer | -4 (-36%) | Chest | Drop: Rhahk'Zor, Area1581",
+            "Taskmaster Axe | -6 (-55%) | Chest | Drop: Sneed, Area1581",
+        ]
+        # 5202 is a real Deadmines drop. A trinket that cannot be compared has no number.
+        self.assertEqual(self.journal_page(), chests + [
+            "Corsair's Charm |  | Trinket | Drop: Edwin VanCleef, Area1581",
+            "Cruel Barb | +3 (+27%) | Main Hand | Drop: Edwin VanCleef, Area1581",
+        ])
+        self.assertEqual(journal.pageText.text, "Page 1 / 1")
+        # The stand-in client names only these slots.
+        self.assertEqual(self.w.choose(self.w.journalSlots, "Chest"), "[All slots], Chest, Finger, Trinket, Main Hand")
+        self.assertEqual(self.journal_page(), chests)
+        # The tabs choose which of the gear to show.
+        journal.tabs[1].scripts.OnClick(journal.tabs[1])
+        self.assertEqual(self.journal_page(), chests[:1])
+        self.w.choose(self.w.journalSlots, "All slots")
+        self.assertEqual([row.split(" | ")[0] for row in self.journal_page()], ["Butcher's Vest", "Cruel Barb"])
+        journal.tabs[3].scripts.OnClick(journal.tabs[3])
+        self.assertEqual(self.journal_page(), chests[:1])
+        journal.tabs[2].scripts.OnClick(journal.tabs[2])
+        self.journal_search("SNEED")
+        self.assertEqual(self.journal_page(), chests[3:])
+        # Hovering an entry shows the item and, in full, where it comes from.
+        row = journal.rows[1]
+        row.scripts.OnEnter(row)
+        tip = self.lua.globals().GameTooltip
+        self.assertEqual((tip.shownItem, list(tip.lines.values())), (5194, ["Drop: Sneed, Area1581"]))
+        self.journal_search("defias armor")  # what is worn is not listed
+        self.assertEqual(self.journal_page(), [])
+        self.assertTrue(self.w.shows("Nothing found"))
+        self.journal_search("")
+        self.equip(s5=99001)  # an open journal follows gear changes
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertIn("Blackened Defias Armor | +9 (+450%) | Chest | Drop: Edwin VanCleef, Area1581",
+                      self.journal_page())
+        self.w.click("Browse")
+        self.assertFalse(journal.shown)
+
+    def test_journal_turns_pages_of_sixteen(self):
+        self.boot()
+        # Real level 17 gear, played here as chests.
+        ids = [int(entry.split(":")[0]) for entry in self.ns["items"][17].split(";")][:20]
+        for n, item_id in enumerate(ids):
+            self.item(item_id, name="Vest %02d" % n, req=10, stats={AGI: 40 - n},
+                      loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.equip(s5=10399, s16=5191)
+        self.open_panel()
+        self.w.click("Browse")
+        journal = self.lua.globals().BetterGearUpgradesJournal
+        names = [row.split(" | ")[0] for row in self.journal_page()]
+        self.assertEqual(len(names), 16)
+        self.assertEqual(names[0], "Vest 00")  # best first
+        self.assertEqual(journal.pageText.text, "Page 1 / 2")
+        self.assertEqual(journal.previous.calls.SetEnabled[1], False)
+        journal.following.scripts.OnClick(journal.following)
+        self.assertEqual(journal.pageText.text, "Page 2 / 2")
+        self.assertEqual([row.split(" | ")[0] for row in self.journal_page()],
+                         ["Vest 16", "Vest 17", "Vest 18", "Vest 19"])
+        self.assertEqual(journal.following.calls.SetEnabled[1], False)
+        journal.scripts.OnMouseWheel(journal, 1)  # the wheel turns pages too
+        self.assertEqual(journal.pageText.text, "Page 1 / 2")
+        journal.following.scripts.OnClick(journal.following)
+        self.journal_search("vest 0")  # a new search starts from the first page
+        self.assertEqual(journal.pageText.text, "Page 1 / 1")
+        # Keys in quick succession make one search, for the text as it stands at the pause.
+        search = self.w.journalSearch
+        for text in ("v", "ve", "vest 19"):
+            search.text = text
+            search.scripts.OnTextChanged(search)
+        self.assertEqual(len(self.journal_page()), 10)  # still "vest 0"
+        self.w.runTimers()
+        self.assertEqual([row.split(" | ")[0] for row in self.journal_page()], ["Vest 19"])
+
+    def test_quest_in_the_log_says_so_and_comes_first(self):
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        self.item(1275, name="Deputy Chain Coat", req=19, stats={AGI: 5},
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 3})
+        self.equip(s5=99001, s16=5191)
+        # Arms: the shirt is 3.52 and the barb 339.48, 343 worn. The coat is 8.8, the armor 19.36.
+        quest = self.ns.quests[219].split("^")[0]
+        self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
+        self.w.log[219] = "have"
+        self.w.fire("QUEST_ACCEPTED")
+        # Still the lesser piece, so not the slot's next upgrade, but the route goes by it first.
+        self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
+        self.open_panel()
+        self.w.choose(self.w.grouping, "Route")
+        self.assertEqual(self.w.panelRows().split("\n"), [
+            "# In your quest log (1)",
+            "Deputy Chain Coat | +5.3 (+1.5%) | Quest: " + quest + ", Area44 (in your log)",
+            "# Area1581 (1)",
+            "Blackened Defias Armor | +16 (+4.6%) | Drop: Edwin VanCleef, Area1581",
+            "# Total: +16 (+4.6%) in 2 locations",  # the slot's better piece is the one counted
+        ])
+        self.w.log[219] = "ready"
+        self.w.fire("QUEST_LOG_UPDATE")
+        self.w.runTimers()  # the log changes in bursts: the open list waits for it to settle
+        self.assertEqual(self.w.panelRows().split("\n")[:2], [
+            "# Ready to turn in (1)",
+            "Deputy Chain Coat | +5.3 (+1.5%) | Quest: " + quest + ", Area44 (ready to turn in)",
+        ])
+        for event in ("QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_LOG_UPDATE"):
+            self.assertTrue(self.w.events[event])
+
+    def test_a_quest_in_the_log_is_the_source_named(self):
+        self.boot()
+        # 2041 is a real reward of 166 The Defias Brotherhood. Here 219 gives it too, and is listed first.
+        self.ns["items"][14] = self.ns["items"][14].replace("2041:Q166", "2041:Q219,Q166")
+        self.item(2041, name="Tunic of Westfall", req=14, stats={AGI: 40},
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        first, second = (self.ns.quests[quest].split("^")[0] for quest in (219, 166))
+        self.assertIn("Quest: " + first, self.w.hoverSlot(5))
+        self.w.log[166] = "have"
+        self.w.fire("QUEST_ACCEPTED")
+        self.assertTrue(self.w.hoverSlot(5).endswith("Quest: " + second + ", Area1581 (in your log)"))
+
+    def test_rings_are_one_group_compared_with_the_weaker_ring(self):
+        self.boot()
+        self.item(1156, name="Lavishly Jeweled Ring", req=15, stats={AGI: 9},
+                  loc="INVTYPE_FINGER", **{"class": 4, "sub": 0})
+        self.equip(s11=99005, s12=99004, s16=5191, s5=10399)  # the weaker ring is in the second slot
+        self.open_panel()
+        self.assertEqual(self.w.panelRows(), "# Finger\nLavishly Jeweled Ring | +8 (+44%) | Drop: Gilnid, Area1581")
+
+    def test_panel_groups_by_place_with_the_place_worth_most_first(self):
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        self.more_chests()
+        self.item(1275, name="Deputy Chain Coat", req=19, stats={AGI: 40},
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 3})
+        self.equip(s5=99001, s16=2140)
+        quest_name, area = self.ns.quests[219].split("^")[:2]
+        quest_place = "Area" + area if int(area) > 0 else quest_name
+        self.open_panel()
+        self.assertEqual(self.w.choose(self.w.grouping, "By location"),
+                         "[By slot], By location, Best location, Route")
+        rows = self.w.panelRows().split("\n")
+        # The coat is the best chest, but the Deadmines has a chest and a
+        # weapon: it is worth more, and lists only its best chest.
+        self.assertEqual([row.split(" | ")[0] for row in rows], [
+            "# Area1581 (2)", "Blackened Defias Armor", "Cruel Barb",
+            "# " + quest_place + " (1)", "Deputy Chain Coat",
+        ])
+        self.assertEqual(self.w.choose(self.w.grouping, "Best location"),
+                         "By slot, [By location], Best location, Route")
+        rows = self.w.panelRows().split("\n")
+        self.assertEqual([row.split(" | ")[0] for row in rows[:-1]],
+                         ["# Area1581 (2)", "Blackened Defias Armor", "Cruel Barb"])
+        self.assertTrue(rows[-1].startswith("# Total: +") and rows[-1].endswith(" in 1 location"))
+        self.w.choose(self.w.grouping, "By slot")
+        self.assertTrue(self.w.panelRows().startswith("# Chest\nDeputy Chain Coat"))
+
+    def route(self):
+        self.open_panel()
+        self.w.choose(self.w.grouping, "Route")
+        return [row.split(" | ")[0] for row in self.w.panelRows().split("\n")]
+
+    def test_route_looks_ahead_goes_in_level_order_and_ends_with_the_total(self):
+        self.boot()
+        # 1292 is a real level 20 drop from creature 3886, played here as a chest.
+        self.item(1292, name="Butcher's Vest", req=20, stats={AGI: 30},
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.equip(s5=99001, s16=2140)
+        name, area = self.ns.npcs[3886].split("^")[:2]
+        later = "Area" + area if int(area) > 0 else name
+        self.open_panel()
+        self.assertNotIn("Butcher's Vest", self.w.panelRows())  # by slot stays at this level
+        self.w.click("Upgrades")  # closed again
+        # The chest a level on gains far more than the Deadmines one, so the
+        # Deadmines is a stop for the weapon alone. Worn: 3. Gained: 2 + 28.
+        self.assertEqual(self.route(), [
+            "# Area1581 (1)", "Cruel Barb",
+            "# " + later + " - Level 20 (1)", "Butcher's Vest",
+            "# Total: +30 (+1000%) in 2 locations",
+        ])
+
+    def test_route_keeps_to_one_place_when_its_piece_is_nearly_the_best(self):
+        self.boot()
+        self.item(1292, name="Butcher's Vest", req=20, stats={AGI: 12},
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.equip(s5=99001, s16=2140)
+        # The vest gains 10, the Deadmines chest 9: near enough to skip a stop.
+        self.assertEqual(self.route(), [
+            "# Area1581 (2)", "Blackened Defias Armor", "Cruel Barb", "# Total: +11 (+367%) in 1 location",
+        ])
+        self.equip(s16=5191)  # an open route follows gear changes
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertEqual(self.w.panelRows().split("\n")[-1], "# Total: +10 (+200%) in 1 location")
+
+    def test_quest_in_a_chain_says_how_long_and_how_much_is_left(self):
+        self.boot()
+        # 2041 is a real reward of 166 The Defias Brotherhood, the end of a chain.
+        self.item(2041, name="Tunic of Westfall", req=14, stats={AGI: 40},
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        name, area, _, _, _, before = self.ns.quests[166].split("^")
+        before = [int(quest) for quest in before.split(",")]
+        self.assertGreater(len(before), 2)
+        total = len(before) + 1
+        start = "Next upgrade: Tunic of Westfall|r +40\nQuest: %s, Area%s (chain of %d, " % (name, area, total)
+        self.assertEqual(self.w.hoverSlot(5), start + "%d left)" % total)
+        self.w.completed[before[0]], self.w.completed[before[1]] = True, True
+        self.w.fire("QUEST_TURNED_IN")
+        self.assertEqual(self.w.hoverSlot(5), start + "%d left)" % (total - 2))
+        # 219 Missing In Action has nothing before it: no note.
+        self.assertEqual(self.ns.quests[219].split("^")[5], "")
+
+    def test_lists_are_made_again_when_a_requirement_may_have_been_met(self):
+        self.boot()
+        self.item(872, name="Rockslicer", req=15, stats={AGI: 30}, requires="Requires Honored",
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
+        self.w["items"][872]["requires"] = None
+        self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))  # not asked again
+        self.w.fire("UPDATE_FACTION")
+        self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Rockslicer"))
+        for event in ("SKILL_LINES_CHANGED", "UPDATE_FACTION", "SPELLS_CHANGED"):
+            self.assertTrue(self.w.events[event])
+
+    def test_off_hand_is_offered_one_handers_but_not_the_main_hands_best(self):
+        self.boot(**{"class": "ROGUE", "classID": 4})
+        self.item(872, name="Rockslicer", req=15, stats={DPS: 15.0}, loc="INVTYPE_WEAPON", **{"class": 2, "sub": 7})
+        self.equip(s16=2140, s5=10399)
+        self.open_panel()
+        # The stand-in client has no name for the off hand slot.
+        self.assertEqual([row.split(" | ")[0] for row in self.w.panelRows().split("\n")],
+                         ["# Main Hand", "Cruel Barb", "Rockslicer", "# ", "Rockslicer"])
+
+    def weapons_on_the_route(self, shield_agility):
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        # 872 and 5194 are real Deadmines drops, played here as a two-hander and a shield.
+        self.item(872, name="Rockslicer", req=15, stats={DPS: 30.0}, loc="INVTYPE_2HWEAPON", **{"class": 2, "sub": 1})
+        self.item(5194, name="Taskmaster Axe", req=15, stats={AGI: shield_agility},
+                  loc="INVTYPE_SHIELD", **{"class": 4, "sub": 6})
+        self.equip(s16=2140, s5=10399)
+        return [name for name in self.route() if name in ("Rockslicer", "Cruel Barb", "Taskmaster Axe")]
+
+    def test_route_holds_weapons_one_way_or_the_other(self):
+        # Arms: the two-hander gains 416 over the knife; the barb 254. A shield of 50 agility gains 88.
+        self.assertEqual(self.weapons_on_the_route(50), ["Rockslicer"])
+        # A shield of 200 gains 352: with the barb that beats the two-hander.
+        self.assertEqual(self.weapons_on_the_route(200), ["Cruel Barb", "Taskmaster Axe"])
+
+    def test_events_that_come_in_bursts_redraw_the_open_panel_once(self):
+        self.boot()
+        self.equip(s16=2140, s5=99001)
+        self.open_panel()
+        before = self.w.panelRows()
+        self.equip(s16=5191)
+        for _ in range(5):
+            self.w.fire("BAG_UPDATE_DELAYED")
+            self.w.fire("UPDATE_FACTION")
+        self.assertEqual(self.w.panelRows(), before)  # not yet
+        self.assertEqual(len(self.w.timers), 1)
+        self.w.runTimers()
+        self.assertNotIn("Cruel Barb", self.w.panelRows())
+        self.assertTrue(self.w.hoverSlot(16) == "")  # but an answer asked for is never stale
+
+    def test_an_item_the_client_never_answers_for_stops_being_waited_on(self):
+        self.boot()
+        self.equip(s16=2140, s5=10399)
+        self.w.loaded[5191] = False
+        self.open_panel()
+        self.assertTrue(self.w.shows("Loading..."))
+        self.w.now = 11
+        self.w.runTimers()
+        self.assertTrue(self.w.shows("No known upgrades"))
+        self.assertFalse(self.w.shows("Loading..."))
+
+    def test_panel_says_so_when_there_is_nothing(self):
+        self.boot()
+        self.equip(s16=5191, s5=10399)
+        self.open_panel()
+        self.assertEqual(self.w.panelRows(), "")
+        self.assertTrue(self.w.shows("No known upgrades"))
+
+    def test_panel_fills_in_once_items_load(self):
+        self.boot()
+        self.equip(s16=2140, s5=10399)
+        self.w.loaded[5191] = False
+        self.open_panel()
+        self.assertTrue(self.w.shows("Loading..."))
+        self.w.loaded[5191] = True
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 5191, True)
+        self.w.runTimers()
+        self.assertTrue(self.w.panelRows().startswith("# Main Hand\nCruel Barb"))
+
+    # Data --------------------------------------------------------------
+
+    def test_every_source_in_the_data_resolves(self):
+        self.boot()
+        missing = self.lua.eval("""function(ns)
+            local kinds, missing, items = { Q = ns.quests, V = ns.npcs, D = ns.npcs, O = ns.objects }, 0, 0
+            for level, bucket in pairs(ns.items) do
+                assert(level >= 1 and level <= 60)
+                for _, sources in bucket:gmatch("(%d+):([^;]+)") do
+                    items = items + 1
+                    for code, id in sources:gmatch("(%a)(%d+)") do
+                        if not kinds[code][tonumber(id)] then missing = missing + 1 end
+                    end
+                end
+            end
+            assert(items > 1000)
+            return missing
+        end""")(self.ns)
+        self.assertEqual(missing, 0)
+        # No quest's chain has a quest of the other faction in it.
+        quests = {quest: row.split("^") for quest, row in self.ns.quests.items()}
+        crossed = [quest for quest, row in quests.items() if row[2]
+                   for before in filter(None, row[5].split(","))
+                   if int(before) in quests and quests[int(before)][2] not in ("", row[2])]
+        self.assertEqual(crossed, [])
+        # 117 Tough Jerky: food has a vendor too, but it is not gear.
+        self.assertNotRegex(self.ns["items"][1], r"(^|;)117:")
+
+
+if __name__ == "__main__":
+    unittest.main()
