@@ -38,7 +38,13 @@ Next upgrade: Cruel Barb +85 (+14%)
 Drop: Edwin VanCleef, The Deadmines
 ```
 
-If nothing known beats what you wear, the slot's tooltip stays as the game drew it.
+If a better piece is already in your bags, that comes first, since it only has to be put on:
+
+```
+In your bags: Lavishly Jeweled Ring +40 (+6%)
+```
+
+The next upgrade is then named only if it beats that one too. If nothing known beats what you wear, the slot's tooltip stays as the game drew it.
 
 ### The Upgrades panel
 
@@ -49,7 +55,9 @@ The **Upgrades** button in the character panel's title bar opens a list docked b
 - **Best location**: only the one location worth the most right now, and what it gains in all.
 - **Route**: every slot that can be improved now or within the next three levels, in as few locations as it takes, in the order to go. Gear to be had now comes first, then stops marked with the level they take, such as `Wailing Caverns - Level 21`. A location already on the route keeps a slot when its piece gains at least 80% of the best there is for that slot, so the route does not add a stop for a small difference.
 
-Best location and Route end with a total, such as `Total: +120 Attack Power (+18%) in 3 locations`. The two quest headings described under Quests count as locations.
+Best location and Route end with a total, such as `Total: +120 Attack Power (+18%) in 3 locations`. **In your bags** and the two quest headings described under Quests count as locations.
+
+A better piece you are already carrying is listed with the rest, with **In your bags** as its source, and is where a route starts. This covers any gear in your bags, including pieces the addon has no source for, such as world drops. The bank is not looked in.
 
 Hover a row for the item's tooltip. Shift-click links it in chat, and Ctrl-click previews it. The dropdown goes back to By slot each time you log in.
 
@@ -108,7 +116,7 @@ A piece is listed only if all of these hold:
 2. **It is near your level.** It first becomes obtainable between ten levels below yours and your own level. The route and the journal also look three levels ahead.
 3. **Your class can equip it.**
 4. **A source is open to you**: a quest for your faction and class that you have not done and are high enough level to take, a vendor for your faction, a creature no more than three levels above you, or an object such as a chest, which is always open.
-5. **You do not already have it**, worn or in your bags or bank.
+5. **You do not already have it**, worn or in your bags or bank. A better piece in your bags is advised in its own right, as above; the journal leaves it out.
 6. **It has no requirement you do not meet** other than level: a reputation, a PvP rank, a weapon skill you have not trained.
 
 ## Limits

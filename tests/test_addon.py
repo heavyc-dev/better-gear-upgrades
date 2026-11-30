@@ -88,7 +88,24 @@ local function tooltipData(id)
     end
     return { lines = lines }
 end
-C_TooltipInfo = { GetItemByID = tooltipData, GetHyperlink = function(link) return tooltipData(idOf(link)) end }
+-- The backpack holds what W.bags counts, in item order; the other bags are empty.
+local function inBackpack()
+    local ids = {}
+    for id, count in pairs(W.bags) do
+        if count and count > 0 then ids[#ids + 1] = id end
+    end
+    table.sort(ids)
+    return ids
+end
+C_Container = {
+    GetContainerNumSlots = function(bag) return bag == 0 and #inBackpack() or 0 end,
+    GetContainerItemLink = function(_, slot) return linkOf(inBackpack()[slot]) end,
+}
+C_TooltipInfo = {
+    GetItemByID = tooltipData,
+    GetHyperlink = function(link) return tooltipData(idOf(link)) end,
+    GetBagItem = function(_, slot) return tooltipData(inBackpack()[slot]) end,
+}
 C_ClassTalents = { GetActiveConfigID = function() return 1 end }
 C_Traits = {
     GetConfigInfo = function() return { treeIDs = { 10 } } end,
@@ -123,6 +140,7 @@ local function newTooltip()
     function tip:IsOwned(owner) return self.owner == owner end
     function tip:SetOwner(owner) self.owner = owner end
     function tip:SetItemByID(id) self.shownItem, self.lines = id, {} end
+    function tip:SetHyperlink(link) self.shownItem, self.lines = idOf(link), {} end
     function tip:SetText(text) self.lines = { text } end
     function tip:Hide() end
     return tip
@@ -622,18 +640,62 @@ class AddonTest(unittest.TestCase):
         self.w.fire("SPELLS_CHANGED")
         self.assertTrue(self.w.hoverSlot(17).startswith("Next upgrade: Rockslicer"))
 
-    def test_slot_skips_what_is_owned_or_has_an_unmet_requirement(self):
+    def test_slot_says_first_when_a_better_piece_is_already_in_the_bags(self):
         self.boot()
         self.more_chests()
         self.equip(s5=99001)
-        self.w.bags[10399] = 1  # the best chest is already in the bags
-        self.item(1156, name="Lavishly Jeweled Ring", req=15, stats={AGI: 9}, requires="Classes: Rogue",
-                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
-        self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Rockslicer"))
-        self.w.bags[10399] = None
+        self.w.bags[1156] = 1  # the second best chest, 9 agility, is in the bags
         self.w.fire("BAG_UPDATE_DELAYED")
-        self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
+        # It only has to be put on. The Deadmines chest is better still, so that is named as well.
+        self.assertEqual(self.w.hoverSlot(5), "\n".join([
+            "In your bags: Lavishly Jeweled Ring|r +7 (+350%)",
+            "Next upgrade: Blackened Defias Armor|r +9 (+450%)",
+            "Drop: Edwin VanCleef, Area1581",
+        ]))
+        self.w.bags[10399] = 1  # with the best one carried, there is nothing better to go and get
+        self.w.fire("BAG_UPDATE_DELAYED")
+        self.assertEqual(self.w.hoverSlot(5), "In your bags: Blackened Defias Armor|r +9 (+450%)")
+        # A piece in the bags that cannot be worn yet is not advised.
+        self.item(99022, name="Sergeant's Vest", stats={AGI: 30}, requires="Requires Sergeant",
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.w.bags[99022] = 1
+        self.w.fire("BAG_UPDATE_DELAYED")
+        self.assertEqual(self.w.hoverSlot(5), "In your bags: Blackened Defias Armor|r +9 (+450%)")
 
+    def test_slot_skips_gear_with_an_unmet_requirement(self):
+        self.boot()
+        self.more_chests()
+        self.equip(s5=99001)
+        self.item(10399, name="Blackened Defias Armor", req=17, stats={AGI: 11}, requires="Classes: Rogue",
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Lavishly Jeweled Ring"))
+
+    def test_panel_and_route_start_with_what_is_in_the_bags(self):
+        self.boot()
+        # 99060 is in no data: a world drop, say. Being carried is its only source.
+        self.item(99060, name="Wanderer's Jerkin", stats={AGI: 8}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.equip(s5=99001, s16=5191)
+        self.w.bags[99060] = 1
+        self.open_panel()
+        self.assertEqual(self.w.panelRows().split("\n"), [
+            "# Chest",
+            "Blackened Defias Armor | +9 (+180%) | Drop: Edwin VanCleef, Area1581",
+            "Wanderer's Jerkin | +6 (+120%) | In your bags",
+        ])
+        # Hovering the row shows that very piece, and a click links it.
+        self.w.lastRow.scripts.OnEnter(self.w.lastRow)
+        self.assertEqual(self.lua.globals().GameTooltip.shownItem, 99060)
+        self.w.lastRow.scripts.OnClick(self.w.lastRow)
+        self.assertEqual(self.w.clicked, self.w.link(99060))
+        self.w.choose(self.w.grouping, "Route")
+        self.assertEqual([row.split(" | ")[0] for row in self.w.panelRows().split("\n")], [
+            "# In your bags (1)", "Wanderer's Jerkin",
+            "# Area1581 (1)", "Blackened Defias Armor",
+            "# Total: +9 Agility (+180%) in 2 locations",  # one piece for the slot: the better
+        ])
+        # The journal is for gear to go and get: what is carried is not in it.
+        self.w.click("Browse")
+        self.assertNotIn("Wanderer's Jerkin", " ".join(self.journal_page()))
 
     def test_slot_names_the_next_upgrade_and_its_source(self):
         self.boot()

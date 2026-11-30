@@ -70,7 +70,12 @@ browse:SetScript("OnClick", function() ns.ToggleJournal() end)
 
 local function RowEnter(row)
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-    GameTooltip:SetItemByID(row.itemID)
+    -- A piece in the bags is that very piece, with its suffix and enchants.
+    if row.link then
+        GameTooltip:SetHyperlink(row.link)
+    else
+        GameTooltip:SetItemByID(row.itemID)
+    end
     GameTooltip:Show()
 end
 
@@ -82,7 +87,8 @@ end
 
 -- Shift-click links the item in chat and Ctrl-click previews it, as on any item.
 function ns.RowClick(row)
-    local _, link = C_Item.GetItemInfo(row.itemID)
+    local link = row.link
+    if not link then _, link = C_Item.GetItemInfo(row.itemID) end
     if link then HandleModifiedItemClick(link) end
 end
 
@@ -111,9 +117,9 @@ end
 local function FillRow(row, upgrade)
     if not row.icon then BuildRow(row) end
     local itemID, gain, source = upgrade[2], upgrade[3], upgrade[4]
-    local name, _, quality = C_Item.GetItemInfo(itemID)
+    local name, _, quality = C_Item.GetItemInfo(upgrade[10] or itemID)
     local color = ITEM_QUALITY_COLORS[quality]
-    row.itemID = itemID
+    row.itemID, row.link = itemID, upgrade[10]
     row.icon:SetTexture(C_Item.GetItemIconByID(itemID))
     -- A row is used again for other items: every part of it is set each time.
     row.name:SetText(name or upgrade[5])

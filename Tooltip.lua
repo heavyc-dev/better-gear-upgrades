@@ -40,18 +40,27 @@ local waitingSlot
 -- that come in bursts.
 local loadQueued, settleQueued
 
+-- "Next upgrade: Cruel Barb +85 (+14%)": what is advised, the piece in its
+-- quality's colour, and what it gains.
+local function Advice(label, upgrade)
+    local name, _, quality = C_Item.GetItemInfo(upgrade[9] or upgrade[1])
+    local color = ITEM_QUALITY_COLORS[quality]
+    return label .. ": " .. (color and color.hex or "|cffffffff") .. (name or upgrade[4]) .. "|r "
+        .. GREEN_FONT_COLOR:WrapTextInColorCode(upgrade[2])
+end
+
 hooksecurefunc("PaperDollItemSlotButton_OnEnter", function(button)
     local slot = button:GetID()
     if slot < 1 or slot > ns.LAST_GEAR_SLOT or not GameTooltip:IsOwned(button) then return end
-    local upgrade, loading = ns.NextUpgrade(slot)
+    local inBags, next, loading = ns.SlotAdvice(slot)
     waitingSlot = loading and button or nil
-    if not upgrade then return end
-    local name, _, quality = C_Item.GetItemInfo(upgrade[1])
-    local color = ITEM_QUALITY_COLORS[quality]
-    local text = NEXT_UPGRADE .. ": " .. (color and color.hex or "|cffffffff") .. (name or upgrade[4]) .. "|r"
-    text = text .. " " .. GREEN_FONT_COLOR:WrapTextInColorCode(upgrade[2])
-    GameTooltip:AddLine(text)
-    GameTooltip:AddLine(upgrade[3], HIGHLIGHT_FONT_COLOR:GetRGB())
+    if not inBags and not next then return end
+    -- A better piece already carried comes first: it only has to be put on.
+    if inBags then GameTooltip:AddLine(Advice(ns.IN_BAGS, inBags)) end
+    if next then
+        GameTooltip:AddLine(Advice(NEXT_UPGRADE, next))
+        GameTooltip:AddLine(next[3], HIGHLIGHT_FONT_COLOR:GetRGB())
+    end
     GameTooltip:Show()
 end)
 

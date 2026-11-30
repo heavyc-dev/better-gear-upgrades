@@ -19,11 +19,17 @@ local CHAIN = "chain of %d, %d left"
 local LOAD_TIMEOUT = 10
 local MAINHAND, OFFHAND, LAST_GEAR_SLOT = 16, 17, 18
 ns.LAST_GEAR_SLOT = LAST_GEAR_SLOT
--- A quest the player already has: how near its reward is, what is said after
--- its name, and the stop it makes on the way. Nearer is the smaller number.
-local READY, HELD = 1, 2
+-- Gear that is nearer than a trip: a piece already in the bags, and the
+-- reward of a quest the player already has. How near it is, what is said
+-- after a quest's name, and the stop it makes on the way. Nearer is the
+-- smaller number.
+local OWNED, READY, HELD = 0, 1, 2
 local NEAR_NOTE = { [READY] = "ready to turn in", [HELD] = "in your log" }
-local NEAR_PLACE = { [READY] = "Ready to turn in", [HELD] = "In your quest log" }
+local NEAR_PLACE = { [OWNED] = "In your bags", [READY] = "Ready to turn in", [HELD] = "In your quest log" }
+ns.IN_BAGS = NEAR_PLACE[OWNED]
+local NumSlots = C_Container and C_Container.GetContainerNumSlots or GetContainerNumSlots
+local BagLink = C_Container and C_Container.GetContainerItemLink or GetContainerItemLink
+local LAST_BAG = NUM_BAG_SLOTS or 4
 local IsOnQuest = C_QuestLog.IsOnQuest
 local IsComplete = C_QuestLog.IsComplete or C_QuestLog.ReadyForTurnIn
 
@@ -151,8 +157,45 @@ local function BetterFirst(a, b)
     return a[1] < b[1]
 end
 
+-- The gear in the bags: { { link, bag, bagSlot }, ... }, one for each
+-- different piece. Looked through once and kept until something changes.
+local carried
+
 local function ForgetResults()
     for _, cache in pairs(results) do wipe(cache) end
+    carried = nil
+end
+
+local function Carried()
+    if carried then return carried end
+    carried = {}
+    local seen = {}
+    for bag = 0, LAST_BAG do
+        for bagSlot = 1, NumSlots(bag) or 0 do
+            local link = BagLink(bag, bagSlot)
+            if link and not seen[link] and ns.SlotsFor(link) then
+                seen[link] = true
+                carried[#carried + 1] = { link, bag, bagSlot }
+            end
+        end
+    end
+    return carried
+end
+
+-- Add to `upgrades` the pieces in the bags that are an upgrade for a slot.
+-- They take no trip: the answer to what to get next may be to put one on.
+local function AddCarried(upgrades, slot)
+    for _, piece in ipairs(Carried()) do
+        local link, bag, bagSlot = piece[1], piece[2], piece[3]
+        local gain = ns.Compare(link, slot)
+        local tooltip = gain and (C_TooltipInfo.GetBagItem and C_TooltipInfo.GetBagItem(bag, bagSlot)
+            or C_TooltipInfo.GetHyperlink and C_TooltipInfo.GetHyperlink(link))
+        if gain and not ns.Unusable(tooltip) then
+            local id, name = C_Item.GetItemInfoInstant(link), C_Item.GetItemInfo(link)
+            upgrades[#upgrades + 1] = { id, ns.GainText(gain), NEAR_PLACE[OWNED], name, gain, NEAR_PLACE[OWNED],
+                nil, OWNED, link }
+        end
+    end
 end
 
 local function Worn(itemID)
@@ -164,12 +207,14 @@ end
 
 -- Every obtainable upgrade for an inventory slot, best first.
 --   upgrades, loading = ns.SlotUpgrades(slot [, scope])
--- Each is { itemID, gainText, sourceText, name, gain, place, level, near }. loading
+-- Each is { itemID, gainText, sourceText, name, gain, place, level, near,
+-- link }. loading
 -- is true while the client is still fetching items, so the list may grow: ask
 -- again after ITEM_DATA_LOAD_RESULT. With scope "ahead", gear the player can
 -- get within the next few levels counts too, and level is the level it takes;
--- level is nil for gear to be had now. near is set for the reward of a quest
--- the player already has; its place is then that, not where the quest is.
+-- level is nil for gear to be had now. near is set for a piece already in
+-- the bags, which also has its link, and for the reward of a quest the player
+-- already has; its place is then that, not where it first came from.
 -- With scope "all", gear that is no
 -- upgrade is listed as well: its gain is negative when it is worth less than
 -- what is worn, and 0 with no gainText when the two cannot be compared.
@@ -190,6 +235,8 @@ function ns.SlotUpgrades(slot, scope)
     -- Asked again while items load, only those still waiting are looked at:
     -- the rest keep the answer they had.
     local upgrades = state and state.upgrades or {}
+    -- A browse of gear to go and get has no use for what is already carried.
+    if not state and not all then AddCarried(upgrades, slot) end
     local waiting, now = {}, GetTime()
     for _, entry in ipairs(state and state.waiting or candidates[slot] or {}) do
         local id = entry[1]
@@ -244,11 +291,23 @@ function ns.SlotUpgrades(slot, scope)
     return upgrades, #waiting > 0
 end
 
--- The best obtainable upgrade for a slot, or nil when nothing known beats
--- what is worn.
-function ns.NextUpgrade(slot)
+-- What to do about a slot: the best upgrade already in the bags, and the
+-- best to go and get when that beats it. Either is nil when there is none.
+--   carried, next, loading = ns.SlotAdvice(slot)
+function ns.SlotAdvice(slot)
     local upgrades, loading = ns.SlotUpgrades(slot)
-    return upgrades[1], loading
+    local inBags, next
+    for _, upgrade in ipairs(upgrades) do
+        if upgrade[8] == OWNED then
+            inBags = inBags or upgrade
+        else
+            next = next or upgrade
+        end
+        if inBags and next then break end
+    end
+    -- Best first: a piece to go and get that comes after the one carried gains less.
+    if inBags and next and next[5] <= inBags[5] then next = nil end
+    return inBags, next, loading
 end
 
 -- Inventory slots in the order the character panel reads: down the left
@@ -261,7 +320,7 @@ ns.GEAR_SLOTS, ns.PAIRED = GEAR_SLOTS, PAIRED
 -- Upgrades across every slot, in panel order and best first within a slot.
 --   list, loading = ns.AllUpgrades(perSlot [, matches [, scope]])
 -- list holds { slot, itemID, gainText, sourceText, name, gain, place, level,
--- near }; level, near and scope as for ns.SlotUpgrades. At most perSlot
+-- near, link }; level, near, link and scope as for ns.SlotUpgrades. At most perSlot
 -- are taken from a slot. With matches(slot, upgrade), only upgrades it accepts
 -- are listed. Rings are listed once, against the weaker ring worn, and
 -- trinkets likewise. A weapon that fits either hand is listed for both, but
@@ -288,7 +347,7 @@ function ns.AllUpgrades(perSlot, matches, scope)
                 if slot == MAINHAND and taken == 0 then mainHandBest = id end
                 taken = taken + 1
                 list[#list + 1] = { slot, id, upgrade[2], upgrade[3], upgrade[4], upgrade[5], upgrade[6],
-                    upgrade[7], upgrade[8] }
+                    upgrade[7], upgrade[8], upgrade[9] }
             end
         end
     end
@@ -371,8 +430,8 @@ end
 -- the slots still open, where a place's piece counts only when it gains
 -- nearly as much as the best piece there is for the slot. The list is in the
 -- order to go: what can be had now first, then level by level; within a
--- level, rewards ready to turn in, then those of quests in the log, then the
--- place worth the most.
+-- level, what is in the bags, then rewards ready to turn in, then those of
+-- quests in the log, then the place worth the most.
 function ns.Route()
     local all, loading = ns.AllUpgrades(math.huge, nil, "ahead")
     all = OneWayToHoldWeapons(all)
@@ -419,9 +478,10 @@ function ns.Route()
             end
         end
     end
-    -- The reward of a quest the player already has is on the way whatever
-    -- else there is for its slot: it costs a turn-in, or what is left of a
-    -- quest under way. The best such for each slot, of each kind.
+    -- A piece in the bags, or the reward of a quest the player already has,
+    -- is on the way whatever else there is for its slot: it costs nothing, a
+    -- turn-in, or what is left of a quest under way. The best such for each
+    -- slot, of each kind.
     local kept = {}
     for _, upgrade in ipairs(all) do
         local key = upgrade[9] and (upgrade[9] .. ":" .. upgrade[1])
