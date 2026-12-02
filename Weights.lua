@@ -154,6 +154,30 @@ for unit, sets in pairs(UNIT) do
     for _, set in ipairs(sets) do unitOf[set] = unit end
 end
 
+-- What a level 60 character is worth before any gear, in points of the stat
+-- its scores are counted in: its own stats, its talents, the damage its
+-- spells and swings do with no gear behind them. A gain over this and the
+-- score of what is worn is the gain's true share of the character's damage.
+--
+-- Measured with the simulator, see pipeline/measure_worth.py: the DPS of its
+-- default build for the spec, unbuffed and with no consumables, over the DPS
+-- one more point of the stat adds, is what the whole character is worth in
+-- points; less this addon's score of that build's gear, this is left.
+-- Estimates, where the simulator has no build to measure: Arms as Fury, a
+-- healer as the casters come out on average, a tank from the health it has
+-- unclothed.
+local BASE = {
+    [ARMS] = 505, [FURY] = 505, [PROTECTION] = 300,
+    [HOLY_PALADIN] = 450, [PROTECTION_PALADIN] = 300, [RETRIBUTION] = 1145,
+    [HUNTER] = 530,
+    [ASSASSINATION] = 405, [COMBAT] = 405, [SUBTLETY] = 405,
+    [DISCIPLINE] = 450, [HOLY] = 450, [SHADOW] = 730,
+    [ELEMENTAL] = 495, [ENHANCEMENT] = 1275, [RESTORATION_SHAMAN] = 450,
+    [ARCANE_MAGE] = 655, [FIRE_MAGE] = 470, [FROST_MAGE] = 410,
+    [AFFLICTION] = 235, [DEMONOLOGY] = 345, [DESTRUCTION] = 330,
+    [BALANCE] = 340, [FERAL] = 1045,
+}
+
 -- Per class: one weight set per talent tree, in the talent window's tab order;
 -- `default`, the tree assumed until a talent point is spent; and the trees'
 -- names.
@@ -227,7 +251,8 @@ end
 
 -- The weights for one talent tree of a class as { [GetItemStats key] = weight,
 -- MDPS = weight, ODPS = weight, RDPS = weight, UNIT = the name of the stat
--- scores are counted in }, scaled so that a point of that stat is worth 1.
+-- scores are counted in, BASE = what the character is worth at level 60 with
+-- no gear }, scaled so that a point of that stat is worth 1.
 -- Nil for a class this addon does not know.
 local expanded = {}
 function ns.WeightsFor(class, tree)
@@ -237,7 +262,7 @@ function ns.WeightsFor(class, tree)
     local weights = expanded[short]
     if not weights then
         local unit = unitOf[short]
-        weights = { UNIT = UNIT_NAME[unit] }
+        weights = { UNIT = UNIT_NAME[unit], BASE = BASE[short] or 0 }
         for name, weight in pairs(short) do
             weight = weight / short[unit]
             if DPS_WEIGHTS[name] then

@@ -25,9 +25,11 @@ local ONE_HAND_BOTH = { MAINHAND, OFFHAND }
 local class = UnitClassBase("player")
 -- The weights in use and the talent tree they are for.
 local weights, tree
--- A piece that changes the score of everything worn by less than this share
+-- A piece that changes what the character is worth by less than this share
 -- is not worth changing for: it is neither an upgrade nor a downgrade.
 local NEGLIGIBLE = 0.005
+-- The level the weights, and what a character is worth with no gear, are for.
+local MAX_LEVEL = 60
 
 -- The talent tree with the most points, by the talent window's tab order.
 -- Nil until a point is spent. Forever keeps a class's three trees as the
@@ -253,6 +255,12 @@ local function WornScore()
     return total
 end
 
+-- Everything the character is worth: what is worn, and what the character is
+-- with nothing on, which grows with level.
+local function Whole()
+    return WornScore() + Weights().BASE * math.min(UnitLevel("player"), MAX_LEVEL) / MAX_LEVEL
+end
+
 -- How much better `item` is than what it would replace.
 --   gain, slot, choice = ns.Compare(item [, slot [, level [, either]]])
 -- gain is the score it adds, slot the slot it was compared in, and choice is
@@ -311,7 +319,7 @@ function ns.Compare(item, slot, level, either)
         end
     end
     if not best or (best < 0 and (unknown or not either)) then return nil end
-    if best == 0 or math.abs(best) < NEGLIGIBLE * WornScore() then return nil end
+    if best == 0 or math.abs(best) < NEGLIGIBLE * Whole() then return nil end
     return best, bestSlot, #slots > 1
 end
 
@@ -324,11 +332,11 @@ end
 
 -- A gain as text: "+22 (+3%)", or "-22 (-3%)" for a loss. The first number
 -- is score points: what the gain is worth in the stat scores are counted in.
--- The second is the share of the score of everything worn, and is left out
--- when nothing worn has a score. With `named` the stat is named, "+22 Attack
--- Power (+3%)", for where there is room to say it.
+-- The second is the share of everything the character is worth, which is the
+-- share of its damage, healing or health the gain is. With `named` the stat
+-- is named, "+22 Attack Power (+3%)", for where there is room to say it.
 function ns.GainText(gain, named)
-    local sign, size, total = gain < 0 and "-" or "+", math.abs(gain), WornScore()
+    local sign, size, total = gain < 0 and "-" or "+", math.abs(gain), Whole()
     local text = sign .. Rounded(size)
     if named then text = text .. " " .. Weights().UNIT end
     if total > 0 then text = text .. " (" .. sign .. Rounded(size / total * 100) .. "%)" end

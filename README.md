@@ -104,11 +104,11 @@ The weights are in `Weights.lua`:
 
 The first number is what the gain is worth, counted in one stat you already know: the piece is as good as 22 more attack power. Which stat depends on your talent tree: attack power for melee, agility for hunters, spell power for casters, healing for healers, and stamina for tanks. Lists and buttons leave the stat's name out to save room, `+22 (+3%)`; the panel's title says which it is.
 
-The second number is that gain as a share of the score of everything you are wearing.
+The second number is that gain as a share of everything your character is worth: the score of what you wear, and what the character is worth with nothing on, which is its own stats, its talents, and the damage its spells and swings do with no gear behind them. For a damage spec that makes it the share of your damage the piece adds: `+3%` is 3% more damage.
 
-The share is the one to read as how much better your gear got: a ring that doubles a poor ring is still a small part of the whole. Neither number is a promise of that much more damage, because your own stats and talents are not gear and are not counted.
+What a character is worth with nothing on is measured with the simulator, for each spec it has a build for: the damage of that build, unbuffed, over the damage one more point adds, less the score of the build's gear. It is measured at level 60 and taken to grow evenly with level below that.
 
-A difference of less than half a percent of everything you wear is treated as none: the piece is neither an upgrade nor a downgrade.
+A difference of less than half a percent of everything the character is worth is treated as none: the piece is neither an upgrade nor a downgrade.
 
 Rings and trinkets are compared with the weaker of the two worn. A two-hander is compared with both hands together. A one-hander that can go in either hand is compared with the hand it does best in; in the lists it is offered for both hands, except that the main hand's best is not offered for the off hand too.
 
@@ -126,6 +126,7 @@ A piece is listed only if all of these hold:
 ## Limits
 
 - **The weights are for level 60.** Below that, hit, crit, haste, and expertise are likely worth somewhat less than scored.
+- **The percent is truest at level 60, unbuffed, against a boss**, which is what was measured. With raid buffs and consumables a character is worth about a third more, so the same piece adds a smaller share than shown. Below 60 the share is an estimate. For healers, tanks and Arms warriors, which the simulator has no build to measure, it is an estimate at any level.
 - **Scores do not count** enchants, procs, or weapon speed.
 - **Only effects that are a stat are scored.** A "Use:" effect, a proc, a resistance, or attack power against one kind of creature counts for nothing, on a piece or as a set bonus, so a piece worth only such an effect, as most trinkets are, is never called an upgrade or a downgrade. The effects are known by their English wording: in another language they count for nothing.
 - **A set bonus you have is counted as lost with any piece of the set.** A tooltip does not say how many pieces that bonus takes, so replacing a set piece costs the set's last bonus even when the set has a piece to spare.
@@ -150,6 +151,8 @@ Nothing else is needed. If [QuestieDB](https://github.com/Questie/QuestieDB) is 
 ```
 python pipeline/build_data.py [path\to\QuestieDB_Forever.toc [path\to\db.json]]
 ```
+
+`pipeline/measure_worth.py` measures what a character is worth with no gear, for `BASE` in `Weights.lua`, by running the wowsims/forever simulator; how is at the top of the file. Run it again when the simulator or the weights change.
 
 `Live.lua` reads the same data from an installed QuestieDB in the game, by the same rules as the script: a change to one belongs in the other.
 
