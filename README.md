@@ -87,15 +87,15 @@ Your spec is the talent tree with the most points. Until you spend a point, the 
 
 A piece's score is each of its stats multiplied by a fixed weight for your spec, plus its weapon damage multiplied by a weight for the hand it goes in. Stats are read from the game client, so the numbers are always the client's own.
 
-An "Equip:" effect that is a stat said in words is counted as that stat: a chance to hit, to crit, to dodge, to parry or to block, attack power, spell damage and healing, mana every 5 seconds. A chance is counted as the rating that gives it at level 60, 10 for 1% to hit and 14 for 1% to crit.
+An "Equip:" effect that is a stat said in words is counted as that stat: a chance to hit, to crit, to dodge, to parry or to block, haste, attack power, spell damage and healing, damage to one school of magic, spell penetration, mana every 5 seconds. A chance is counted as the rating that gives it at level 60, 10 for 1% to hit and 14 for 1% to crit.
 
 A set's bonuses are counted the same way. A piece that would bring the next bonus of its set is worth that bonus more, a piece that takes the place of a set piece is worth less by the last bonus that set gives you, and the bonuses you have are part of the score of everything you wear.
 
 The weights are in `Weights.lua`:
 
-- **Damage weights** are the level 60 pre-raid weights published by the [wowsims/forever](https://github.com/wowsims/forever) simulator.
+- **Damage weights** are the level 60 pre-raid weights published by the [wowsims/forever](https://github.com/wowsims/forever) simulator. That includes damage to one school of magic, which is worth the share of your spec's damage that is of that school, and spell penetration, which is worth what it is against a boss.
 - **Stamina, armor, and a caster's mana stats** are set by hand, because a damage simulation cannot value staying alive or running out of mana.
-- **Mage, Warlock, Holy and Protection Paladin, and Restoration Druid and Shaman** have no published weights yet and follow the nearest spec that does.
+- **Mage, Warlock, Holy and Protection Paladin, and Restoration Druid and Shaman** have no published weights yet and follow the nearest spec that does. A mage's damage is taken to be of the school of the talent tree, an Affliction warlock's to be shadow, and the other two warlock trees' to be half shadow and half fire.
 - **All three Hunter trees** share one set of weights, the simulator's ranged build, and a wand's damage is given a weight by hand.
 
 ### The two numbers
@@ -127,7 +127,7 @@ A piece is listed only if all of these hold:
 
 - **The weights are for level 60.** Below that, hit, crit, haste, and expertise are likely worth somewhat less than scored.
 - **Scores do not count** enchants, procs, or weapon speed.
-- **Only effects that are a stat are scored.** A "Use:" effect, a proc, a resistance, or damage to one school of magic counts for nothing, on a piece or as a set bonus, so a piece worth only such an effect, as most trinkets are, is never called an upgrade or a downgrade. The effects are known by their English wording: in another language they count for nothing.
+- **Only effects that are a stat are scored.** A "Use:" effect, a proc, a resistance, or attack power against one kind of creature counts for nothing, on a piece or as a set bonus, so a piece worth only such an effect, as most trinkets are, is never called an upgrade or a downgrade. The effects are known by their English wording: in another language they count for nothing.
 - **A set bonus you have is counted as lost with any piece of the set.** A tooltip does not say how many pieces that bonus takes, so replacing a set piece costs the set's last bonus even when the set has a piece to spare.
 - **A Feral druid is scored as a cat**, not a bear.
 - **Quest rewards may be a choice.** The data does not say whether a reward is given or is one of several to pick from, so "ready to turn in" means the piece is on offer, not that it is yours.

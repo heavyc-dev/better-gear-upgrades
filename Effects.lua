@@ -86,6 +86,15 @@ local function Ends(rest)
     return rest == "" or rest:find("^%.") or rest:find("^ this effect")
 end
 
+-- Damage to one school of magic and spell penetration are stats of this
+-- addon's own naming, see Weights.lua.
+for _, school in ipairs({ "arcane", "fire", "frost", "holy", "nature", "shadow" }) do
+    table.insert(RULES, { "^increases damage done by " .. school .. " spells and effects by up to " .. N, nil,
+        "SCHOOL_" .. school:upper(), 1 })
+end
+table.insert(RULES, { "^your spells pierce " .. N .. " magical resistance", nil, "SPELL_PIERCING", 1 })
+table.insert(RULES, { "^decreases the magical resistances of your spell targets by " .. N, nil, "SPELL_PIERCING", 1 })
+
 -- Add to `stats` what an effect is worth in stats, when it is one that is
 -- known. `listed` holds the stats the client lists for the item.
 local function Add(stats, effect, listed)

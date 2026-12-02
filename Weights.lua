@@ -27,6 +27,12 @@ local STAT_KEYS = {
     BLOCK = { "ITEM_MOD_BLOCK_RATING_SHORT" },
     BV = { "ITEM_MOD_BLOCK_VALUE_SHORT" },
     ARMOR = { "RESISTANCE0_NAME" },
+    -- Damage to one school of magic, and resistance the player's spells get
+    -- through. The client has no stat of these that is known here: they are
+    -- read from the tooltip, see Effects.lua, under names of this addon's own.
+    ARCANE = { "SCHOOL_ARCANE" }, FIRE = { "SCHOOL_FIRE" }, FROST = { "SCHOOL_FROST" },
+    HOLY = { "SCHOOL_HOLY" }, NATURE = { "SCHOOL_NATURE" }, SHADOW = { "SCHOOL_SHADOW" },
+    PIERCE = { "SPELL_PIERCING" },
 }
 -- Weapon damage per second is worth a different amount in the main hand, the
 -- off hand and the ranged slot, so these stay as their own entries: ns.Score
@@ -46,6 +52,9 @@ ns.DPS_KEY = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT"
 --   RDPS on wand users: 1.
 -- Sets marked "estimate" are trees the simulator has no weights for; they
 -- follow its nearest spec.
+-- Damage to one school is worth the share of the spec's damage that is of
+-- that school, and PIERCE is spell penetration against the simulator's
+-- target, a boss: both are the simulator's too, except where marked.
 --
 -- The simulator's weights are used under its license:
 --   MIT License. Copyright (c) 2022 wowsims team.
@@ -71,27 +80,29 @@ local HOLY_PALADIN = { HEAL = 1, SCRIT = 0.5, HASTE = 0.3, INT = 0.35, SPI = 0.1
 local PROTECTION_PALADIN = { STA = 1.15, STR = 0.62, AGI = 0.66, AP = 0.27, INT = 0.2, DMG = 0.3, HIT = 0.04,
     CRIT = 0.43, HASTE = 0.17, EXP = 2.35, DEF = 0.53, DODGE = 0.29, PARRY = 0.26, BV = 0.76, ARMOR = 0.06,
     MDPS = 1.42 }
-local RETRIBUTION = { STR = 2.4, AGI = 1.91, INT = 1.48, AP = 1, DMG = 1.95, HIT = 7.76, CRIT = 2.74,
-    HASTE = 3.53, EXP = 5.45, MDPS = 14.14, STA = 0.6, ARMOR = 0.02 }
+local RETRIBUTION = { STR = 2.4, AGI = 1.91, INT = 1.48, AP = 1, DMG = 1.95, HOLY = 1.59, PIERCE = 0.66,
+    HIT = 7.76, CRIT = 2.74, HASTE = 3.53, EXP = 5.45, MDPS = 14.14, STA = 0.6, ARMOR = 0.02 }
 
 -- The simulator's ranged build, for all three trees.
 local HUNTER = { AGI = 1, INT = 0.64, RAP = 0.34, AP = 0.34, HIT = 1.26, CRIT = 0.87, HASTE = 0.75, MP5 = 0.41,
     RDPS = 3.29, STA = 0.2, ARMOR = 0.01 }
 
 local ASSASSINATION = { AGI = 2.06, STR = 1.1, AP = 1, HIT = 2.8, CRIT = 2.02, HASTE = 1.93, EXP = 2.77,
-    MDPS = 8.44, ODPS = 4.16, STA = 0.6, ARMOR = 0.02 }
+    PIERCE = 0.65, MDPS = 8.44, ODPS = 4.16, STA = 0.6, ARMOR = 0.02 }
 local COMBAT = { AGI = 1.96, STR = 1.1, AP = 1, HIT = 2.42, CRIT = 1.7, HASTE = 1.72, EXP = 2.55,
-    MDPS = 10.57, ODPS = 2.93, STA = 0.6, ARMOR = 0.02 }
+    PIERCE = 0.19, MDPS = 10.57, ODPS = 2.93, STA = 0.6, ARMOR = 0.02 }
 local SUBTLETY = { AGI = 1.93, STR = 1.1, AP = 1, HIT = 2.12, CRIT = 1.63, HASTE = 1.43, EXP = 2.42,
-    MDPS = 10.47, ODPS = 2.27, STA = 0.6, ARMOR = 0.02 }
+    PIERCE = 0.16, MDPS = 10.47, ODPS = 2.27, STA = 0.6, ARMOR = 0.02 }
 
 local DISCIPLINE = { HEAL = 1, SCRIT = 0.7, HASTE = 0.15, INT = 0.2, SPI = 0.15, MP5 = 0.4, STA = 0.3 }
 local HOLY = { HEAL = 1, SCRIT = 0.3, HASTE = 0.5, INT = 0.35, SPI = 0.3, MP5 = 0.6, STA = 0.3 }
-local SHADOW = { DMG = 1, SHIT = 1.2, SCRIT = 0.99, INT = 0.5, SPI = 0.2, MP5 = 0.5, STA = 0.3, RDPS = 1 }
+local SHADOW = { DMG = 1, SHADOW = 1, PIERCE = 2.49, SHIT = 1.2, SCRIT = 0.99, INT = 0.5, SPI = 0.2, MP5 = 0.5,
+    STA = 0.3, RDPS = 1 }
 
-local ELEMENTAL = { DMG = 1, SHIT = 1.18, SCRIT = 0.61, HASTE = 1.23, INT = 0.5, SPI = 0.2, MP5 = 0.5, STA = 0.3 }
-local ENHANCEMENT = { STR = 2.2, AGI = 1.32, INT = 1.99, AP = 1, DMG = 1.27, HIT = 5.2, CRIT = 2.42,
-    HASTE = 2.81, EXP = 3.5, MDPS = 14.18, STA = 0.6, ARMOR = 0.02 }
+local ELEMENTAL = { DMG = 1, FIRE = 0.31, NATURE = 0.69, PIERCE = 1.81, SHIT = 1.18, SCRIT = 0.61, HASTE = 1.23,
+    INT = 0.5, SPI = 0.2, MP5 = 0.5, STA = 0.3 }
+local ENHANCEMENT = { STR = 2.2, AGI = 1.32, INT = 1.99, AP = 1, DMG = 1.27, FIRE = 0.69, NATURE = 0.72,
+    PIERCE = 2.52, HIT = 5.2, CRIT = 2.42, HASTE = 2.81, EXP = 3.5, MDPS = 14.18, STA = 0.6, ARMOR = 0.02 }
 -- Estimate: Holy priest, with less use for spirit.
 local RESTORATION_SHAMAN = { HEAL = 1, SCRIT = 0.3, HASTE = 0.5, INT = 0.35, SPI = 0.1, MP5 = 0.8, STA = 0.3 }
 
@@ -100,7 +111,21 @@ local MAGE = { DMG = 1, SHIT = 1.18, SCRIT = 0.7, HASTE = 1, INT = 0.5, SPI = 0.
 -- Estimate: Shadow priest, with more stamina because health is a warlock's mana.
 local WARLOCK = { DMG = 1, SHIT = 1.2, SCRIT = 0.8, HASTE = 0.8, INT = 0.5, SPI = 0.2, STA = 0.5, RDPS = 1 }
 
-local BALANCE = { DMG = 1, SHIT = 1.15, SCRIT = 0.72, HASTE = 1, INT = 0.5, SPI = 0.2, MP5 = 0.5, STA = 0.3 }
+local BALANCE = { DMG = 1, ARCANE = 0.62, NATURE = 0.38, SHIT = 1.15, SCRIT = 0.72, HASTE = 1, INT = 0.5,
+    SPI = 0.2, MP5 = 0.5, STA = 0.3 }
+
+-- A set with more in it.
+local function With(set, more)
+    local copy = {}
+    for stat, weight in pairs(set) do copy[stat] = weight end
+    for stat, weight in pairs(more) do copy[stat] = weight end
+    return copy
+end
+-- Estimates: a mage's damage is of the school of the tree, an Affliction
+-- warlock's is shadow, and the other two trees cast both shadow and fire.
+local ARCANE_MAGE, FIRE_MAGE, FROST_MAGE = With(MAGE, { ARCANE = 1 }), With(MAGE, { FIRE = 1 }), With(MAGE, { FROST = 1 })
+local AFFLICTION = With(WARLOCK, { SHADOW = 1 })
+local DEMONOLOGY, DESTRUCTION = With(WARLOCK, { SHADOW = 0.5, FIRE = 0.5 }), With(WARLOCK, { SHADOW = 0.5, FIRE = 0.5 })
 -- Cat. A druid with most points in Feral is scored as a cat, not a bear.
 local FERAL = { STR = 0.59, AGI = 0.65, AP = 0.24, HIT = 0.52, CRIT = 0.51, HASTE = 0.39, EXP = 0.49,
     MDPS = 2.14, STA = 0.15, ARMOR = 0.005 }
@@ -113,7 +138,7 @@ local UNIT = {
     AP = { ARMS, FURY, RETRIBUTION, ASSASSINATION, COMBAT, SUBTLETY, ENHANCEMENT, FERAL },
     AGI = { HUNTER },
     STA = { PROTECTION, PROTECTION_PALADIN },
-    DMG = { SHADOW, ELEMENTAL, MAGE, WARLOCK, BALANCE },
+    DMG = { SHADOW, ELEMENTAL, ARCANE_MAGE, FIRE_MAGE, FROST_MAGE, AFFLICTION, DEMONOLOGY, DESTRUCTION, BALANCE },
     HEAL = { HOLY_PALADIN, DISCIPLINE, HOLY, RESTORATION_SHAMAN },
 }
 -- The client's own name for each of those stats, where it has one.
@@ -141,8 +166,9 @@ local CLASS_WEIGHTS = {
     PRIEST = { DISCIPLINE, HOLY, SHADOW, default = 3, names = { "Discipline", "Holy", "Shadow" } },
     SHAMAN = { ELEMENTAL, ENHANCEMENT, RESTORATION_SHAMAN, default = 2,
         names = { "Elemental", "Enhancement", "Restoration" } },
-    MAGE = { MAGE, MAGE, MAGE, default = 3, names = { "Arcane", "Fire", "Frost" } },
-    WARLOCK = { WARLOCK, WARLOCK, WARLOCK, default = 1, names = { "Affliction", "Demonology", "Destruction" } },
+    MAGE = { ARCANE_MAGE, FIRE_MAGE, FROST_MAGE, default = 3, names = { "Arcane", "Fire", "Frost" } },
+    WARLOCK = { AFFLICTION, DEMONOLOGY, DESTRUCTION, default = 1,
+        names = { "Affliction", "Demonology", "Destruction" } },
     -- Estimate for Restoration: Holy priest.
     DRUID = { BALANCE, FERAL, HOLY, default = 2, names = { "Balance", "Feral", "Restoration" } },
 }

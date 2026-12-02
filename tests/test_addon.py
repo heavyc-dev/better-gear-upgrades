@@ -707,6 +707,20 @@ class AddonTest(unittest.TestCase):
                   loc="INVTYPE_SHOULDER", **{"class": 4, "sub": 1})
         self.assertEqual(self.w.hoverItem(19050), "Upgrade +34 Spell Power")
 
+    def test_damage_to_one_school_is_worth_the_share_of_damage_done_in_it(self):
+        robe = {"loc": "INVTYPE_ROBE", "class": 4, "sub": 1}
+        effect = ["Increases damage done by Shadow spells and effects by up to 20."]
+        self.boot(**{"class": "PRIEST", "classID": 5})  # no points: Shadow, whose damage is all shadow
+        self.item(99220, name="Shadow Robe", stats={}, effects=effect, **robe)
+        self.assertEqual(self.w.hoverItem(99220), "Upgrade +20 Spell Power")
+        self.boot(**{"class": "DRUID", "classID": 11})
+        self.w.spent = self.lua.table_from([5, 0, 0])  # Balance casts no shadow, and 0.38 of its damage is nature
+        self.item(99220, name="Shadow Robe", stats={}, effects=effect, **robe)
+        self.item(99221, name="Nature Robe", stats={},
+                  effects=["Increases damage done by Nature spells and effects by up to 20."], **robe)
+        self.assertEqual(self.w.hoverItem(99220), "")
+        self.assertEqual(self.w.hoverItem(99221), "Upgrade +7.6 Spell Power")
+
     TRACKER = ("Tracker's Garb", 3, (2, "+20 Attack Power."), (3, "Your pet grows larger."))
 
     def set_pieces(self):
