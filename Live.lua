@@ -36,8 +36,12 @@ local MAX_SOURCES = 3
 -- A creature this many levels above the player is not a realistic kill.
 local DROP_LEVEL_SLACK = 3
 local GEAR = { [2] = true, [4] = true }  -- weapon, armor
--- How long, in milliseconds, a frame may spend reading items through.
-local FRAME_BUDGET = 4
+-- Reading the items through must never be felt. A frame spends no longer on
+-- it than this, in seconds, and reads no more items than that whatever the
+-- clock says; it waits for the game to have started, and stands back in a
+-- fight.
+local FRAME_BUDGET, FRAME_ITEMS = 0.002, 25
+local START_DELAY, FIGHT_DELAY = 10, 2
 
 -- Names are kept "^"-separated, so the separator cannot appear in one.
 local function Clean(name)
@@ -251,18 +255,23 @@ end
 local ids, at = Item.GetAllIds(), 0
 local Read
 
+-- A clock no other addon can set back. debugprofilestop is one any addon may
+-- restart, after which a frame's time never seems to run out.
+local Now = GetTimePreciseSec or GetTime
+
 -- Read on from where the last frame stopped. Returns true when every item is read.
 local function ReadSome()
-    local started = debugprofilestop()
-    while at < #ids do
+    local started, stop = Now(), math.min(at + FRAME_ITEMS, #ids)
+    while at < stop do
         at = at + 1
         AddItem(ids[at])
-        if debugprofilestop() - started > FRAME_BUDGET then return false end
+        if Now() - started > FRAME_BUDGET then break end
     end
-    return true
+    return at >= #ids
 end
 
 function Read()
+    if InCombatLockdown and InCombatLockdown() then return C_Timer.After(FIGHT_DELAY, Read) end
     local ok, done = pcall(ReadSome)
     -- QuestieDB could not be read: Data.lua's items stay.
     if not ok then return end
@@ -273,4 +282,4 @@ function Read()
     ns.ResetCandidates()
     ns.RefreshPanel()
 end
-C_Timer.After(0, Read)
+C_Timer.After(START_DELAY, Read)

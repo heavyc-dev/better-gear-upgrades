@@ -382,6 +382,8 @@ function W.item(id, def) W.items[id] = def; W.loaded[id] = true end
 QUESTIE = r"""
 local function entity(rows)
     local ids = {}
+    -- world.many: so many more rows with nothing in them.
+    for more = 1, world.many or 0 do rows[700000 + more] = {} end
     for id in pairs(rows) do ids[#ids + 1] = id end
     table.sort(ids)
     local function get(id, key)
@@ -417,8 +419,9 @@ C_AddOns = { GetAddOnMetadata = function(_, key)
     return key == "Version" and (world.questieVersion or "99.0.0") or key == "X-BUILD-COMMIT" and world.questieBuild
 end }
 -- Every look at the clock finds a frame's time used up: one item is read to a frame.
-debugprofilestop = function()
-    world.clock = (world.clock or 0) + 5
+-- With world.stuckClock it never moves, as a clock that another addon keeps setting back.
+GetTimePreciseSec = function()
+    world.clock = (world.clock or 0) + (world.stuckClock and 0 or 0.005)
     return world.clock
 end
 """
@@ -1402,6 +1405,12 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.ns.quests[90002], "The Last Vest^14^A^0^14^90000,90001")
         self.assertEqual(self.w.hoverSlot(5), "Next upgrade: Tailored Vest|r +18 (+11%)\n"
                          "Quest: The Last Vest, Area14 (chain of 3, 3 left)")
+
+    def test_reading_questiedb_through_is_spread_over_frames_whatever_the_clock_says(self):
+        # A clock that never moves must not let one frame read everything: that is a frozen game.
+        self.boot(questie=True, many=200, stuckClock=True)
+        self.assertGreater(self.read_questie(), 5)
+        self.assertEqual(self.ns["items"][17], "10399:D639")
 
     def test_the_data_is_used_when_questiedb_cannot_be(self):
         # One this was not written for, one that fails, and one older than the data was built from.
