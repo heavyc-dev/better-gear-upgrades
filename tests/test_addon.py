@@ -687,6 +687,13 @@ class AddonTest(unittest.TestCase):
         # An effect that is no stat counts for nothing.
         self.item(99202, name="Odd Vest", stats={AGI: 2}, effects=["Your pet grows larger."], **vest)
         self.assertEqual(self.w.hoverItem(99202), "Upgrade +2 Agility")
+        # Nor does a stat with a condition, though it begins as one that counts.
+        self.item(99203, name="Slayer's Vest", stats={AGI: 2}, effects=["+30 Attack Power against Undead."], **vest)
+        self.assertEqual(self.w.hoverItem(99203), "Upgrade +2 Agility")
+        # A sentence after it does not change what it is: 30 attack power at 0.34.
+        self.item(99204, name="Forester's Vest", stats={AGI: 2},
+                  effects=["+30 Attack Power. This effect is tripled in forest and grassland areas."], **vest)
+        self.assertEqual(self.w.hoverItem(99204), "Upgrade +12 Agility")
 
     def test_a_chance_to_crit_is_counted_as_the_rating_it_is(self):
         self.boot(**{"class": "DRUID", "classID": 11})

@@ -28,13 +28,16 @@ local DAMAGE, HEALING = "ITEM_MOD_SPELL_DAMAGE_DONE_SHORT", "ITEM_MOD_SPELL_HEAL
 -- The stats that are one thing said several ways. When the client lists any
 -- of them for an item, an effect that reads as one of them is that same
 -- stat, not more of it.
-local CRITS = { CRIT, SPELL_CRIT, "ITEM_MOD_CRIT_MELEE_RATING_SHORT", "ITEM_MOD_CRIT_RANGED_RATING_SHORT" }
-local HITS = { HIT, SPELL_HIT, "ITEM_MOD_HIT_MELEE_RATING_SHORT", "ITEM_MOD_HIT_RANGED_RATING_SHORT" }
+local MELEE_CRIT, RANGED_HIT = "ITEM_MOD_CRIT_MELEE_RATING_SHORT", "ITEM_MOD_HIT_RANGED_RATING_SHORT"
+local CRITS = { CRIT, SPELL_CRIT, MELEE_CRIT, "ITEM_MOD_CRIT_RANGED_RATING_SHORT" }
+local HITS = { HIT, SPELL_HIT, "ITEM_MOD_HIT_MELEE_RATING_SHORT", RANGED_HIT }
+local AP, EXPERTISE, HASTE = "ITEM_MOD_ATTACK_POWER_SHORT", "ITEM_MOD_EXPERTISE_RATING_SHORT", "ITEM_MOD_HASTE_RATING_SHORT"
 local SPELLS = { POWER, DAMAGE, HEALING }
 
 local N = "(%d+%.?%d*)"
--- { the effect in lower case, the stats it is one of, the stat it gives and
--- how much of it for each 1 it says, and the same for a second number }.
+-- { how the effect begins, in lower case, the stats it is one of, the stat it
+-- gives and how much of it for each 1 it says, and the same for a second
+-- number }. The wordings are those of the items on Wowhead's Forever pages.
 -- The weights are per point of rating, and an effect gives a chance in
 -- percent: the ratings to a percent at level 60 are the simulator's
 -- (wowsims/forever, sim/core/base_stats_auto_gen.go).
@@ -43,33 +46,54 @@ local RULES = {
     { "^improves your chance to get a critical strike with spells by " .. N .. "%%", CRITS, SPELL_CRIT, 14 },
     { "^improves your chance to hit by " .. N .. "%%", HITS, HIT, 10 },
     { "^improves your chance to hit with spells by " .. N .. "%%", HITS, SPELL_HIT, 10 },
+    { "^improves your chance to hit with ranged weapons by " .. N .. "%%", HITS, RANGED_HIT, 10 },
+    { "^improves your chance to get a critical strike with melee attacks by " .. N .. "%%", CRITS, MELEE_CRIT, 14 },
+    { "^improves your chance to get a critical strike with melee and ranged attacks by " .. N .. "%%", CRITS,
+        MELEE_CRIT, 14 },
+    { "^reduces chance to be dodged or parried by " .. N .. "%%", nil, EXPERTISE, 10 },
+    { "^reduces the chance for your melee attacks to be dodged or parried by " .. N .. "%%", nil, EXPERTISE, 10 },
+    { "^increases your attack speed and casting speed by " .. N .. "%%", nil, HASTE, 10 },
     { "^increases your chance to dodge an attack by " .. N .. "%%", nil, "ITEM_MOD_DODGE_RATING_SHORT", 12 },
     { "^increases your chance to parry an attack by " .. N .. "%%", nil, "ITEM_MOD_PARRY_RATING_SHORT", 15 },
     { "^increases your chance to block attacks with a shield by " .. N .. "%%", nil, "ITEM_MOD_BLOCK_RATING_SHORT", 5 },
     { "^increases the block value of your shield by " .. N, nil, "ITEM_MOD_BLOCK_VALUE_SHORT", 1 },
     { "^increased defense %+" .. N, nil, "ITEM_MOD_DEFENSE_SKILL_RATING_SHORT", 1 },
     { "^%+" .. N .. " ranged attack power", nil, "ITEM_MOD_RANGED_ATTACK_POWER_SHORT", 1 },
-    { "^%+" .. N .. " attack power", nil, "ITEM_MOD_ATTACK_POWER_SHORT", 1 },
+    { "^%+" .. N .. " attack power in cat, bear, and dire bear forms only", nil, AP, 1 },
+    { "^%+" .. N .. " attack power", nil, AP, 1 },
+    { "^increases attack power by " .. N .. " for both you and your pet", nil, AP, 1 },
     { "^restores " .. N .. " mana per 5 sec", nil, "ITEM_MOD_MANA_REGENERATION_SHORT", 1 },
     { "^increases damage and healing done by magical spells and effects by up to " .. N, SPELLS, POWER, 1 },
     { "^increases healing done by up to " .. N .. " and damage done by up to " .. N
         .. " for all magical spells and effects", SPELLS, HEALING, 1, DAMAGE, 1 },
     { "^increases healing done by spells and effects by up to " .. N, SPELLS, HEALING, 1 },
+    { "^increases healing done by magical spells and effects by up to " .. N, SPELLS, HEALING, 1 },
+    { "^increases damage done by magical spells and effects by up to " .. N, SPELLS, DAMAGE, 1 },
     { "^%+" .. N .. " strength", nil, "ITEM_MOD_STRENGTH_SHORT", 1 },
     { "^%+" .. N .. " agility", nil, "ITEM_MOD_AGILITY_SHORT", 1 },
     { "^%+" .. N .. " stamina", nil, "ITEM_MOD_STAMINA_SHORT", 1 },
     { "^%+" .. N .. " intellect", nil, "ITEM_MOD_INTELLECT_SHORT", 1 },
     { "^%+" .. N .. " spirit", nil, "ITEM_MOD_SPIRIT_SHORT", 1 },
+    { "^increased spirit %+" .. N, nil, "ITEM_MOD_SPIRIT_SHORT", 1 },
     { "^%+" .. N .. " armor", nil, "RESISTANCE0_NAME", 1 },
 }
+
+-- An effect is the stat it begins as when it ends there or goes on to a new
+-- sentence, "This effect is tripled in forests". One that goes on otherwise
+-- is the stat with a condition, "+30 Attack Power against Undead", and is
+-- not counted.
+local function Ends(rest)
+    return rest == "" or rest:find("^%.") or rest:find("^ this effect")
+end
 
 -- Add to `stats` what an effect is worth in stats, when it is one that is
 -- known. `listed` holds the stats the client lists for the item.
 local function Add(stats, effect, listed)
     effect = effect:lower()
     for _, rule in ipairs(RULES) do
-        local first, second = effect:match(rule[1])
-        if first then
+        local first, second, rest = effect:match(rule[1] .. "(.*)$")
+        if not rule[5] then second, rest = nil, second end
+        if first and Ends(rest) then
             for _, stat in ipairs(listed and (rule[2] or { rule[3] }) or {}) do
                 if listed[stat] then return end
             end
