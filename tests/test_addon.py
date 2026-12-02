@@ -11,7 +11,7 @@ from pathlib import Path
 from lupa import lua51
 
 ADDON = Path(__file__).resolve().parent.parent
-FILES = ["Data.lua", "Weights.lua", "Score.lua", "Upgrades.lua", "Tooltip.lua", "Panel.lua", "Journal.lua",
+FILES = ["Data.lua", "Live.lua", "Weights.lua", "Score.lua", "Upgrades.lua", "Tooltip.lua", "Panel.lua", "Journal.lua",
          "Offers.lua"]
 
 CLIENT = r"""
@@ -355,6 +355,49 @@ end
 function W.item(id, def) W.items[id] = def; W.loaded[id] = true end
 """
 
+# A small QuestieDB, as the addon finds it when it is installed: the entities
+# and calls of its API that the addon uses. world.contract is the version of
+# the API it offers; with world.broken its items cannot be read.
+QUESTIE = r"""
+local function entity(rows)
+    local ids = {}
+    for id in pairs(rows) do ids[#ids + 1] = id end
+    table.sort(ids)
+    local function get(id, key)
+        if world.broken then error("unreadable") end
+        return rows[id] and rows[id][key]
+    end
+    return { Get = get, GetRaw = get, Exists = function(id) return rows[id] ~= nil end,
+        GetAllIds = function() return ids end }
+end
+LibQuestieDB = {
+    RequireContract = function(version) return version <= (world.contract or 5) end,
+    Enum = { factionRaceMasks = { Alliance = 77 + 2 ^ 32, Horde = 178 + 2 ^ 33 } },
+    Item = entity({
+        [10399] = { class = 4, requiredLevel = 17, npcDrops = { 639 } },
+        -- An Alliance quest's reward at 14, and sold to the Horde at 12.
+        [99100] = { class = 4, requiredLevel = 12, questRewards = { 90002 }, vendors = { 90010 } },
+        [99101] = { class = 0, vendors = { 90010 } },  -- not gear
+    }),
+    Quest = entity({
+        [90000] = { name = "First", requiredLevel = 10 },
+        [90001] = { name = "Second", requiredLevel = 11, preQuestSingle = { 90000 } },
+        [90002] = { name = "The Last Vest", requiredLevel = 14, requiredRaces = 77, zoneOrSort = 0,
+            startedBy = { { 90010 } }, preQuestGroup = { 90001 } },
+    }),
+    Npc = entity({
+        [639] = { name = "Edwin der Echte", zoneID = 1581, minLevel = 20 },
+        [90010] = { name = "Tailor", zoneID = 14, minLevel = 30, friendlyToFaction = "H" },
+    }),
+    Object = entity({}),
+}
+-- Every look at the clock finds a frame's time used up: one item is read to a frame.
+debugprofilestop = function()
+    world.clock = (world.clock or 0) + 5
+    return world.clock
+end
+"""
+
 DAGGER = {"loc": "INVTYPE_WEAPON", "class": 2, "sub": 15}
 DAGGER_TYPE = {"class": 2, "sub": 15}
 AGI = "ITEM_MOD_AGILITY_SHORT"
@@ -362,13 +405,15 @@ DPS = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT"
 
 
 class AddonTest(unittest.TestCase):
-    def boot(self, **world):
+    def boot(self, questie=False, **world):
         """Start a client, set who the player is, add the test items, load the addon."""
         self.lua = lua51.LuaRuntime(unpack_returned_tuples=True)
         self.lua.execute(CLIENT)
         self.w = self.lua.globals().world
         for key, value in world.items():
             self.w[key] = value
+        if questie:
+            self.lua.execute(QUESTIE)
         # 2140 Carving Knife is the starting weapon in these tests. The rest
         # are real rows of Data.lua: 5191 Cruel Barb and 10399 Blackened Defias
         # Armor drop from Edwin VanCleef (639); 1275 Deputy Chain Coat is an
@@ -1177,3 +1222,41 @@ class AddonTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    # QuestieDB installed -------------------------------------------------
+
+    def read_questie(self):
+        """Let the frames pass in which QuestieDB's items are read through."""
+        frames = 0
+        while len(self.w.timers) > 0:
+            self.w.runTimers()
+            frames += 1
+        return frames
+
+    def test_questiedb_is_read_in_place_of_the_data_when_it_is_installed(self):
+        self.boot(questie=True)
+        self.item(99100, name="Tailored Vest", req=12, stats={AGI: 20}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.equip(s5=99001)
+        shipped = self.ns["items"]
+        # Until its items are read through, the gear is the data's, named as QuestieDB names it.
+        self.assertEqual(self.w.hoverSlot(5),
+                         "Next upgrade: Blackened Defias Armor|r +9 (+450%)\nDrop: Edwin der Echte, Area1581")
+        self.assertGreater(self.read_questie(), 2)  # over several frames, not in one
+        self.assertIsNot(self.ns["items"], shipped)
+        # An item is listed for the level each faction can first get it.
+        self.assertEqual(dict(self.ns["items"].items()),
+                         {12: "99100:Q90002,V90010", 14: "99100:Q90002,V90010", 17: "10399:D639"})
+        # A quest with no zone of its own is where it starts, and its chain is counted.
+        self.assertEqual(self.ns.quests[90002], "The Last Vest^14^A^0^14^90000,90001")
+        self.assertEqual(self.w.hoverSlot(5), "Next upgrade: Tailored Vest|r +18 (+900%)\n"
+                         "Quest: The Last Vest, Area14 (chain of 3, 3 left)")
+
+    def test_the_data_is_used_when_questiedb_cannot_be(self):
+        for world in ({"contract": 4}, {"broken": True}):  # one this was not written for, one that fails
+            self.boot(questie=True, **world)
+            self.equip(s5=99001)
+            shipped = self.ns["items"]
+            self.read_questie()
+            self.assertIs(self.ns["items"], shipped)
+            self.assertEqual(self.w.hoverSlot(5),
+                             "Next upgrade: Blackened Defias Armor|r +9 (+450%)\nDrop: Edwin VanCleef, Area1581")

@@ -128,19 +128,23 @@ A piece is listed only if all of these hold:
 - **Quest rewards may be a choice.** The data does not say whether a reward is given or is one of several to pick from, so "ready to turn in" means the piece is on offer, not that it is yours.
 - **Quest chains are counted, not checked.** The count comes from QuestieDB's prerequisites. A quest for the other faction is never counted, but the quests in a chain are not checked one by one for level, and where any one of several quests opens the next, the shortest way is the one counted even if you took another.
 - **A route does not know distance.** It orders stops by level and by what they gain, not by how far apart they are.
-- **Some text is English only.** The addon's own labels (the dropdown's choices, the journal's tabs, the names of talent trees, the notes after a quest) are English, and so are creature and object names. Item, zone, slot, and quest names come from the client in its own language.
+- **Some text is English only.** The addon's own labels (the dropdown's choices, the journal's tabs, the names of talent trees, the notes after a quest) are English, and so are creature and object names unless QuestieDB is installed and has them in your language. Item, zone, slot, and quest names come from the client in its own language.
 
 ## Install
 
 Download the zip from the [releases page](https://github.com/heavyc-dev/better-gear-upgrades/releases) and extract it into `World of Warcraft\_forever_\Interface\AddOns`, so that the folder there is named `BetterGearUpgrades`.
 
+Nothing else is needed. If [QuestieDB](https://github.com/Questie/QuestieDB) is installed as well, the addon reads where gear comes from out of it in place of its own copy, so the sources are as new as your QuestieDB. It does so in the background in the first moments after the game starts.
+
 ## Development
 
-The item data is built from [QuestieDB](https://github.com/Questie/QuestieDB). With QuestieDB installed in the game, rebuild the data after it updates:
+`Data.lua` is the copy of the item data that ships with the addon, for players without QuestieDB. It is built from [QuestieDB](https://github.com/Questie/QuestieDB). With QuestieDB installed in the game, rebuild it after QuestieDB updates:
 
 ```
 python pipeline/build_data.py [path\to\QuestieDB_Forever.toc]
 ```
+
+`Live.lua` reads the same data from an installed QuestieDB in the game, by the same rules as the script: a change to one belongs in the other.
 
 The tests run the addon's Lua in Lua 5.1 against a stand-in for the client (`pip install lupa`):
 

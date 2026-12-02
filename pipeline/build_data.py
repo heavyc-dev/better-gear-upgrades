@@ -9,6 +9,8 @@ tables the addon reads.
     python pipeline/build_data.py [path/to/QuestieDB_Forever.toc]
 
 Standard library only. Re-run when QuestieDB updates, i.e. when the game does.
+
+Live.lua reads an installed QuestieDB in the game by these same rules: change both.
 """
 import base64
 import re

@@ -1,0 +1,260 @@
+-- Reads where gear comes from out of QuestieDB when it is installed, in place
+-- of the copy of it in Data.lua. The installed one is the newer, has its
+-- corrections applied, and names creatures and objects in the client's
+-- language. Data.lua stays the answer without QuestieDB, for anything it does
+-- not know, and until its items have been read through.
+--
+-- pipeline/build_data.py makes Data.lua by these same rules: change both.
+local _, ns = ...
+
+-- The version of QuestieDB's API this is written against.
+local CONTRACT = 5
+local db = LibQuestieDB
+if not (db and db.RequireContract and db.RequireContract(CONTRACT)) then return end
+local Item, Quest, Npc, Object = db.Item, db.Quest, db.Npc, db.Object
+local sides = db.Enum and db.Enum.factionRaceMasks
+if not (Item and Quest and Npc and Object and sides) then return end
+
+local MAX_LEVEL = 60
+-- An item dropped by more creatures (or found in more objects) than this is a
+-- world drop: there is no one place to send the player, so it is left out.
+local MAX_DROPPERS = 3
+local MAX_SOURCES = 3
+-- A creature this many levels above the player is not a realistic kill.
+local DROP_LEVEL_SLACK = 3
+local GEAR = { [2] = true, [4] = true }  -- weapon, armor
+-- How long, in milliseconds, a frame may spend reading items through.
+local FRAME_BUDGET = 4
+
+-- Names are kept "^"-separated, so the separator cannot appear in one.
+local function Clean(name)
+    if type(name) ~= "string" then return nil end
+    name = name:gsub("%^", ""):match("^%s*(.-)%s*$")
+    return name ~= "" and name or nil
+end
+
+-- Whether two race masks share a race. The masks run past 32 bits, which is
+-- more than the client's bit library keeps.
+local function Overlap(a, b)
+    while a > 0 and b > 0 do
+        if a % 2 == 1 and b % 2 == 1 then return true end
+        a, b = math.floor(a / 2), math.floor(b / 2)
+    end
+    return false
+end
+
+-- The faction a quest is for: "A", "H", or "" for both.
+local function Side(questID)
+    local races = Quest.Get(questID, "requiredRaces") or 0
+    local alliance, horde = Overlap(races, sides.Alliance), Overlap(races, sides.Horde)
+    if alliance and not horde then return "A" end
+    if horde and not alliance then return "H" end
+    return ""
+end
+
+-- [npcID] = { name, areaID, friendly faction, level }, or false for none.
+local npcs = {}
+local function NpcInfo(id)
+    local info = npcs[id]
+    if info == nil then
+        local name = Clean(Npc.Get(id, "name"))
+        info = name and { name, Npc.Get(id, "zoneID") or 0, Npc.Get(id, "friendlyToFaction") or "",
+            Npc.Get(id, "minLevel") or 0 } or false
+        npcs[id] = info
+    end
+    return info
+end
+
+-- [questID] = { name, required level, faction }, or false for none.
+local quests = {}
+local function QuestInfo(id)
+    local info = quests[id]
+    if info == nil then
+        local name = Clean(Quest.Get(id, "name"))
+        info = name and { name, math.min(Quest.Get(id, "requiredLevel") or 0, 255), Side(id) } or false
+        quests[id] = info
+    end
+    return info
+end
+
+local function Sorted(set)
+    local list = {}
+    for id in pairs(set) do list[#list + 1] = id end
+    table.sort(list)
+    return list
+end
+
+-- Of two ways to a quest, the one with fewer quests in it.
+local function Shorter(a, b)
+    if #a ~= #b then return #a < #b end
+    for i = 1, #a do
+        if a[i] ~= b[i] then return a[i] < b[i] end
+    end
+    return false
+end
+
+-- The quests to finish before this one, as a set: all of a required group,
+-- and of quests where any one will do, the one with the shortest way to it.
+-- `side` is the faction of the quest the chain is counted for: a quest of the
+-- other faction is never on its way. `walking` holds the quests on the way
+-- down to this one, so that a loop in the data ends.
+local function Chain(id, walking, side)
+    local before = {}
+    if walking[id] or not Quest.Exists(id) then return before end
+    walking[id] = true
+    if side == "" then side = Side(id) end
+
+    local function Way(first)
+        if type(first) ~= "number" or first <= 0 or not Quest.Exists(first) then return nil end
+        local other = Side(first)
+        if side ~= "" and other ~= "" and side ~= other then return nil end
+        local way = Chain(first, walking, side ~= "" and side or other)
+        way[first] = true
+        return way
+    end
+
+    for _, first in ipairs(Quest.Get(id, "preQuestGroup") or {}) do
+        for quest in pairs(Way(first) or {}) do before[quest] = true end
+    end
+    local best, bestList
+    for _, first in ipairs(Quest.Get(id, "preQuestSingle") or {}) do
+        local way = Way(first)
+        local list = way and Sorted(way)
+        if list and (not best or Shorter(list, bestList)) then best, bestList = way, list end
+    end
+    for quest in pairs(best or {}) do before[quest] = true end
+    before[id] = nil
+    walking[id] = nil
+    return before
+end
+
+-- The rows Upgrades.lua reads, in Data.lua's own form.
+local function NpcRow(id)
+    local info = NpcInfo(id)
+    return info and table.concat(info, "^")
+end
+
+local function QuestRow(id)
+    local info = QuestInfo(id)
+    if not info then return nil end
+    local zone = Quest.Get(id, "zoneOrSort") or 0
+    if zone <= 0 then
+        -- A sort category, not a place: use where the quest starts.
+        local startedBy = Quest.Get(id, "startedBy")
+        local starter = startedBy and startedBy[1] and startedBy[1][1]
+        local npc = starter and NpcInfo(starter)
+        zone = npc and npc[2] or 0
+    end
+    return table.concat({ info[1], zone, info[3], Quest.Get(id, "requiredClasses") or 0, info[2],
+        table.concat(Sorted(Chain(id, {}, "")), ",") }, "^")
+end
+
+local function ObjectRow(id)
+    local name = Clean(Object.Get(id, "name"))
+    return name and (name .. "^" .. (Object.Get(id, "zoneID") or 0))
+end
+
+-- A table that answers from QuestieDB, and from Data.lua for a row QuestieDB
+-- cannot give. An answer is kept: it is asked for at every redraw.
+local function Live(shipped, row)
+    return setmetatable({}, { __index = function(self, id)
+        local ok, text = pcall(row, id)
+        text = ok and text or shipped[id]
+        self[id] = text
+        return text
+    end })
+end
+ns.npcs, ns.quests, ns.objects = Live(ns.npcs, NpcRow), Live(ns.quests, QuestRow), Live(ns.objects, ObjectRow)
+
+-- QuestieDB is kept by item, and the addon asks by level: which gear can a
+-- player of this level go and get. That takes one reading through of every
+-- item. Nothing of it is saved: it is read again each time the game starts.
+local buckets = {}
+
+-- File an item under the level each faction can first get it, when it is gear
+-- with somewhere to send a player for it.
+local function AddItem(id)
+    -- QuestieDB keeps every row read with Get, and most items are not gear:
+    -- the kind of item is read past that, so that only gear is kept.
+    if not GEAR[Item.GetRaw(id, "class")] then return end
+    local required = Item.Get(id, "requiredLevel") or 0
+    -- { code, id, level a player can first get it here, factions it is open to }
+    local sources = {}
+    local function Add(code, sourceID, level, open)
+        if level <= MAX_LEVEL and #sources < MAX_SOURCES then
+            sources[#sources + 1] = { code, sourceID, level, open }
+        end
+    end
+
+    for _, questID in ipairs(Item.Get(id, "questRewards") or {}) do
+        local quest = QuestInfo(questID)
+        if quest then Add("Q", questID, math.max(required, quest[2]), quest[3] ~= "" and quest[3] or "AH") end
+    end
+    -- One vendor per faction is enough to send anyone somewhere.
+    local sold = {}
+    for _, npcID in ipairs(Item.Get(id, "vendors") or {}) do
+        local npc = NpcInfo(npcID)
+        if npc and not sold[npc[3]] then
+            sold[npc[3]] = true
+            Add("V", npcID, required, npc[3] ~= "" and npc[3] or "AH")
+        end
+    end
+    local droppers = Item.Get(id, "npcDrops") or {}
+    if #droppers <= MAX_DROPPERS then
+        for _, npcID in ipairs(droppers) do
+            local npc = NpcInfo(npcID)
+            if npc then Add("D", npcID, math.max(required, npc[4] - DROP_LEVEL_SLACK), "AH") end
+        end
+    end
+    local objects = Item.Get(id, "objectDrops") or {}
+    if #objects <= MAX_DROPPERS then
+        for _, objectID in ipairs(objects) do
+            if Clean(Object.Get(objectID, "name")) then Add("O", objectID, required, "AH") end
+        end
+    end
+    if #sources == 0 then return end
+
+    local codes, first = {}, {}
+    for i, source in ipairs(sources) do
+        codes[i] = source[1] .. source[2]
+        for side in source[4]:gmatch(".") do
+            first[side] = math.max(1, math.min(first[side] or source[3], source[3]))
+        end
+    end
+    -- Where the factions differ the item goes in both buckets, so that neither
+    -- side finds it listed for a level long before a source of its own opens.
+    local entry = id .. ":" .. table.concat(codes, ",")
+    local function File(level)
+        buckets[level] = buckets[level] or {}
+        table.insert(buckets[level], entry)
+    end
+    if first.A then File(first.A) end
+    if first.H and first.H ~= first.A then File(first.H) end
+end
+
+local ids, at = Item.GetAllIds(), 0
+local Read
+
+-- Read on from where the last frame stopped. Returns true when every item is read.
+local function ReadSome()
+    local started = debugprofilestop()
+    while at < #ids do
+        at = at + 1
+        AddItem(ids[at])
+        if debugprofilestop() - started > FRAME_BUDGET then return false end
+    end
+    return true
+end
+
+function Read()
+    local ok, done = pcall(ReadSome)
+    -- QuestieDB could not be read: Data.lua's items stay.
+    if not ok then return end
+    if not done then return C_Timer.After(0, Read) end
+    local items = {}
+    for level, entries in pairs(buckets) do items[level] = table.concat(entries, ";") end
+    ns.items, buckets = items, nil
+    ns.ResetCandidates()
+    ns.RefreshPanel()
+end
+C_Timer.After(0, Read)

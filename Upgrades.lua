@@ -510,6 +510,11 @@ function ns.ResetUpgrades()
     ForgetResults()
 end
 
+-- ns.items itself changed: the gear to look through is gathered again.
+function ns.ResetCandidates()
+    candidatesFor = nil
+end
+
 function ns.ItemAnswered(itemID)
     answered[itemID] = true
 end
