@@ -134,7 +134,7 @@ A piece is listed only if all of these hold:
 
 Download the zip from the [releases page](https://github.com/heavyc-dev/better-gear-upgrades/releases) and extract it into `World of Warcraft\_forever_\Interface\AddOns`, so that the folder there is named `BetterGearUpgrades`.
 
-Nothing else is needed. If [QuestieDB](https://github.com/Questie/QuestieDB) is installed as well, the addon reads where gear comes from out of it in place of its own copy, so the sources are as new as your QuestieDB. It does so in the background in the first moments after the game starts.
+Nothing else is needed. If [QuestieDB](https://github.com/Questie/QuestieDB) is installed as well and is not older than the one the addon's own copy was made from, the addon reads where gear comes from out of it instead, so the sources are as new as your QuestieDB. When the two differ it reads QuestieDB's items through in the background in the first moments after the game starts.
 
 ## Development
 

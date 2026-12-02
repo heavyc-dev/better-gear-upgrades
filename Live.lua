@@ -1,8 +1,9 @@
 -- Reads where gear comes from out of QuestieDB when it is installed, in place
 -- of the copy of it in Data.lua. The installed one is the newer, has its
 -- corrections applied, and names creatures and objects in the client's
--- language. Data.lua stays the answer without QuestieDB, for anything it does
--- not know, and until its items have been read through.
+-- language. Data.lua stays the answer without QuestieDB or with an older one
+-- than it was built from, for anything QuestieDB does not know, and until its
+-- items have been read through.
 --
 -- pipeline/build_data.py makes Data.lua by these same rules: change both.
 local _, ns = ...
@@ -14,6 +15,18 @@ if not (db and db.RequireContract and db.RequireContract(CONTRACT)) then return 
 local Item, Quest, Npc, Object = db.Item, db.Quest, db.Npc, db.Object
 local sides = db.Enum and db.Enum.factionRaceMasks
 if not (Item and Quest and Npc and Object and sides) then return end
+
+-- "1.2.3" as a number that orders versions.
+local function Version(text)
+    local major, minor, patch = (text or ""):match("(%d+)%.(%d+)%.?(%d*)")
+    return major and major * 1e6 + minor * 1e3 + (tonumber(patch) or 0) or 0
+end
+
+-- Data.lua is the newer when the installed QuestieDB is older than the one it
+-- was built from: then there is nothing here to read.
+local GetMetadata = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+local addon = db.addonName or "QuestieDB"
+if Version(GetMetadata(addon, "Version")) < Version(ns.questieVersion) then return end
 
 local MAX_LEVEL = 60
 -- An item dropped by more creatures (or found in more objects) than this is a
@@ -165,6 +178,9 @@ local function Live(shipped, row)
     end })
 end
 ns.npcs, ns.quests, ns.objects = Live(ns.npcs, NpcRow), Live(ns.quests, QuestRow), Live(ns.objects, ObjectRow)
+
+-- Built from this very QuestieDB, Data.lua lists the same gear already.
+if GetMetadata(addon, "X-BUILD-COMMIT") == ns.questieBuild then return end
 
 -- QuestieDB is kept by item, and the addon asks by level: which gear can a
 -- player of this level go and get. That takes one reading through of every

@@ -391,6 +391,10 @@ LibQuestieDB = {
     }),
     Object = entity({}),
 }
+-- What its .toc says of it: newer than any the data was built from, unless a test says otherwise.
+C_AddOns = { GetAddOnMetadata = function(_, key)
+    return key == "Version" and (world.questieVersion or "99.0.0") or key == "X-BUILD-COMMIT" and world.questieBuild
+end }
 -- Every look at the clock finds a frame's time used up: one item is read to a frame.
 debugprofilestop = function()
     world.clock = (world.clock or 0) + 5
@@ -1220,9 +1224,6 @@ class AddonTest(unittest.TestCase):
         self.assertNotRegex(self.ns["items"][1], r"(^|;)117:")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     # QuestieDB installed -------------------------------------------------
 
     def read_questie(self):
@@ -1242,7 +1243,7 @@ if __name__ == "__main__":
         self.assertEqual(self.w.hoverSlot(5),
                          "Next upgrade: Blackened Defias Armor|r +9 (+450%)\nDrop: Edwin der Echte, Area1581")
         self.assertGreater(self.read_questie(), 2)  # over several frames, not in one
-        self.assertIsNot(self.ns["items"], shipped)
+        self.assertFalse(self.lua.eval("rawequal")(self.ns["items"], shipped))
         # An item is listed for the level each faction can first get it.
         self.assertEqual(dict(self.ns["items"].items()),
                          {12: "99100:Q90002,V90010", 14: "99100:Q90002,V90010", 17: "10399:D639"})
@@ -1252,11 +1253,27 @@ if __name__ == "__main__":
                          "Quest: The Last Vest, Area14 (chain of 3, 3 left)")
 
     def test_the_data_is_used_when_questiedb_cannot_be(self):
-        for world in ({"contract": 4}, {"broken": True}):  # one this was not written for, one that fails
+        # One this was not written for, one that fails, and one older than the data was built from.
+        for world in ({"contract": 4}, {"broken": True}, {"questieVersion": "0.9.0"}):
             self.boot(questie=True, **world)
             self.equip(s5=99001)
             shipped = self.ns["items"]
             self.read_questie()
-            self.assertIs(self.ns["items"], shipped)
+            self.assertTrue(self.lua.eval("rawequal")(self.ns["items"], shipped))
             self.assertEqual(self.w.hoverSlot(5),
                              "Next upgrade: Blackened Defias Armor|r +9 (+450%)\nDrop: Edwin VanCleef, Area1581")
+
+    def test_items_are_not_read_from_the_questiedb_the_data_was_built_from(self):
+        built_from = (ADDON / "Data.lua").read_text(encoding="utf-8").split('ns.questieBuild = ')[1].split('"')[3]
+        self.boot(questie=True, questieBuild=built_from)
+        self.equip(s5=99001)
+        shipped = self.ns["items"]
+        self.assertEqual(self.read_questie(), 0)  # nothing to wait for
+        self.assertTrue(self.lua.eval("rawequal")(self.ns["items"], shipped))
+        # Its names are still the ones shown: they are in the client's language.
+        self.assertEqual(self.w.hoverSlot(5),
+                         "Next upgrade: Blackened Defias Armor|r +9 (+450%)\nDrop: Edwin der Echte, Area1581")
+
+
+if __name__ == "__main__":
+    unittest.main()

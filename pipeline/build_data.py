@@ -95,7 +95,7 @@ class QuestieDB:
         self.meta = {}
         with open(toc_path, encoding="utf-8") as f:
             for line in f:
-                m = re.match(r"## (X-[^:]+): (.*)", line.rstrip("\n"))
+                m = re.match(r"## (X-[^:]+|Version): (.*)", line.rstrip("\n"))
                 if m:
                     self.meta[m.group(1)] = m.group(2)
         if self.meta.get("X-Flavor") != "Forever":
@@ -290,6 +290,10 @@ def build(db):
         "-- Item sources derived from QuestieDB (https://github.com/Questie/QuestieDB),",
         f"-- build {db.meta.get('X-BUILD-COMMIT', 'unknown')}. See LICENSE.",
         "local _, ns = ...",
+        "",
+        "-- The QuestieDB this was built from. An installed one that is not older is read in its place.",
+        f"ns.questieVersion, ns.questieBuild = {lua_string(db.meta.get('Version', ''))}, "
+        f"{lua_string(db.meta.get('X-BUILD-COMMIT', ''))}",
         "",
         "-- [level a player can first get it] = \"itemID:source,source;...\"",
         "-- source = Q<questID> | V<vendor npcID> | D<dropping npcID> | O<objectID>",
