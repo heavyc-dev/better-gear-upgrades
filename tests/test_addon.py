@@ -895,6 +895,24 @@ class AddonTest(unittest.TestCase):
         self.w.fire("ITEM_DATA_LOAD_RESULT", 5191, True)
         self.assertTrue(self.w.runTimers().startswith("Next upgrade: Cruel Barb"))
 
+    def test_items_are_asked_for_a_few_at_a_time(self):
+        self.boot()
+        # Sixty real pieces of the levels a hunter of 19 looks through, played here as chests not yet loaded.
+        ids = [int(entry.split(":")[0]) for level in range(9, 20) for entry in self.ns["items"][level].split(";")]
+        ids = [item_id for item_id in dict.fromkeys(ids) if item_id not in (5191, 10399, 1275)][:60]
+        for n, item_id in enumerate(ids):
+            self.item(item_id, name="Vest %02d" % n, req=10, stats={AGI: 3},
+                      loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+            self.w.loaded[item_id] = False
+        self.w.hoverSlot(5)
+        asked = list(self.w.requests.values())
+        self.assertEqual(len(asked), 40)  # not all sixty at once
+        for item_id in asked:
+            self.w.loaded[item_id] = True
+            self.w.fire("ITEM_DATA_LOAD_RESULT", item_id, True)
+        self.w.runTimers()  # as they arrive, the rest are asked for
+        self.assertEqual(sorted(self.w.requests.values()), sorted(ids))
+
     def test_an_item_that_never_loads_does_not_keep_refreshing(self):
         self.boot()
         self.equip(s16=2140)

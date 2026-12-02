@@ -70,6 +70,21 @@ local results = { now = {}, ahead = {}, all = {} }
 -- [itemID] = when it was asked for, and whether the client has answered.
 local requested, answered = {}, {}
 local timeoutQueued
+-- The client is asked for this many items at a time and for the next as those
+-- arrive. A character at 60 has some thousands of pieces to look through:
+-- asked for all at once, the game stops while they load.
+local MAX_LOADING = 40
+-- [itemID] = when it was asked for, for an item not answered for yet.
+local loading = {}
+
+-- How many more items the client can be asked for now.
+local function RoomToLoad(now)
+    local room = MAX_LOADING
+    for id, since in pairs(loading) do
+        if now - since >= LOAD_TIMEOUT then loading[id] = nil else room = room - 1 end
+    end
+    return room
+end
 
 -- [itemID] = true for gear of content the game has yet to release, and
 -- [areaID] = true for the zones of it.
@@ -300,14 +315,15 @@ function ns.SlotUpgrades(slot, scope)
     -- A browse of gear to go and get has no use for what is already carried.
     if not state and not all then AddCarried(upgrades, slot) end
     local waiting, now = {}, GetTime()
+    local room = RoomToLoad(now)
     for _, entry in ipairs(state and state.waiting or candidates[slot] or {}) do
         local id = entry[1]
         local name, link, _, _, minLevel = C_Item.GetItemInfo(id)
         if not ahead and entry[3] > level then
             -- Gear for a later level: only a route looks at it.
         elseif not link then
-            if not requested[id] then
-                requested[id] = now
+            if not requested[id] and room > 0 then
+                requested[id], loading[id], room = now, now, room - 1
                 C_Item.RequestLoadItemDataByID(id)
                 -- An item the client never answers for must not keep a list
                 -- waiting: look once more when its time is up.
@@ -319,7 +335,11 @@ function ns.SlotUpgrades(slot, scope)
                     end)
                 end
             end
-            if not answered[id] and now - requested[id] < LOAD_TIMEOUT then waiting[#waiting + 1] = entry end
+            -- Waited for: one yet to be asked for, and one asked for that
+            -- has neither been answered nor run out of time.
+            if not requested[id] or (not answered[id] and now - requested[id] < LOAD_TIMEOUT) then
+                waiting[#waiting + 1] = entry
+            end
         else
             local source, place, at, near
             local gain = ns.Compare(link, slot, ahead and math.max(level, entry[3]) or nil, all)
@@ -578,5 +598,5 @@ function ns.ResetCandidates()
 end
 
 function ns.ItemAnswered(itemID)
-    answered[itemID] = true
+    answered[itemID], loading[itemID] = true, nil
 end

@@ -82,14 +82,17 @@ function ns.ResetWeights()
 end
 
 -- [item] = { stats = what the client lists for it and what its effects add,
--- set = its set, see ns.Effects }. A set's bonuses turn on what is worn, so
--- this is kept only until gear changes.
+-- set = its set, see ns.Effects }. An item's stats do not change, and its
+-- tooltip takes time to read, so they are kept. A set's bonuses turn on what
+-- is worn: a piece of a set is kept only until gear changes.
 local read = {}
 
 -- Gear changed: what is worn has a new score.
 function ns.ResetWorn()
     worn, pending = nil, false
-    wipe(read)
+    for item, entry in pairs(read) do
+        if entry.set then read[item] = nil end
+    end
 end
 
 -- Whether an answer given since the last reset left out a worn piece that had
