@@ -11,6 +11,7 @@
 Data.lua
 Live.lua
 Weights.lua
+Effects.lua
 Score.lua
 Upgrades.lua
 Tooltip.lua

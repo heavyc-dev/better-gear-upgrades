@@ -79,9 +79,15 @@ function ns.ResetWeights()
     weights, worn = nil, nil
 end
 
+-- [item] = { stats = what the client lists for it and what its effects add,
+-- set = its set, see ns.Effects }. A set's bonuses turn on what is worn, so
+-- this is kept only until gear changes.
+local read = {}
+
 -- Gear changed: what is worn has a new score.
 function ns.ResetWorn()
     worn, pending = nil, false
+    wipe(read)
 end
 
 -- Whether an answer given since the last reset left out a worn piece that had
@@ -112,13 +118,27 @@ function ns.SlotsFor(item, level)
     return slots, equipLoc
 end
 
--- An item's worth to this player in an inventory slot. Nil while the client
--- has not loaded it. The slot matters for a weapon: its damage is worth less
--- in the off hand.
-local function Score(item, slot)
+-- An item's stats and its set. Nil while the client has not loaded it.
+local function Read(item)
+    local entry = read[item]
+    if entry then return entry end
+    local listed = GetItemStats(item)
+    if not listed then return nil end
+    local tooltip = C_TooltipInfo.GetHyperlink and C_TooltipInfo.GetHyperlink(item)
+        or C_TooltipInfo.GetItemByID(GetItemInfoInstant(item))
+    local effects, set = ns.Effects(tooltip, listed)
+    local stats = {}
+    for stat, value in pairs(listed) do stats[stat] = value end
+    for stat, value in pairs(effects) do stats[stat] = (stats[stat] or 0) + value end
+    entry = { stats = stats, set = set }
+    read[item] = entry
+    return entry
+end
+
+-- What stats are worth to this player in an inventory slot. The slot matters
+-- for a weapon: its damage is worth less in the off hand.
+local function Worth(stats, slot)
     local w = Weights()
-    local stats = w and GetItemStats(item)
-    if not stats then return nil end
     local score = 0
     for stat, value in pairs(stats) do
         local weight = w[stat]
@@ -137,6 +157,38 @@ local function Score(item, slot)
         if weight then score = score + weight * dps end
     end
     return score
+end
+
+-- An item's worth to this player in an inventory slot. Nil while the client
+-- has not loaded it.
+local function Score(item, slot)
+    local entry = Weights() and Read(item)
+    return entry and Worth(entry.stats, slot)
+end
+
+local function SetOf(item)
+    local entry = item and Read(item)
+    return entry and entry.set
+end
+
+-- What set bonuses are gained and lost when `item` goes on in place of the
+-- worn pieces given: the bonuses one more piece of its set brings, less the
+-- last bonus of a set a piece is taken from. A tooltip does not say how many
+-- pieces a bonus the player has takes, so it is counted as lost even where
+-- the set has a piece to spare.
+local function SetChange(item, ...)
+    local mine, change, same, taken = SetOf(item), 0, false, {}
+    for i = 1, select("#", ...) do
+        local theirs = SetOf((select(i, ...)))
+        if theirs and mine and theirs.name == mine.name then
+            same = true
+        elseif theirs and theirs.last and not taken[theirs.name] then
+            taken[theirs.name] = true
+            change = change - Worth(theirs.last)
+        end
+    end
+    if mine and not same then change = change + Worth(mine.next) end
+    return change
 end
 
 -- The client's "Requires Level %d" line, as a pattern. Some languages number
@@ -181,15 +233,20 @@ local function Piece(item)
         .. (item:match("item:%d+:[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:(%-?%d*)") or "")
 end
 
--- The score of everything worn, shirt and tabard aside. Kept once every
--- piece has loaded.
+-- The score of everything worn, shirt and tabard aside, with the set bonuses
+-- the player has. Kept once every piece has loaded.
 local function WornScore()
     if worn then return worn end
-    local total, complete = 0, true
+    local total, complete, sets = 0, true, {}
     for slot = 1, RANGED do
         if slot ~= SHIRT then
             local score = EquippedScore(slot)
             total, complete = total + (score or 0), complete and score ~= nil
+            local set = score and SetOf(GetInventoryItemLink("player", slot))
+            if set and not sets[set.name] then
+                sets[set.name] = true
+                total = total + Worth(set.active)
+            end
         end
     end
     if complete then worn = total end
@@ -238,6 +295,10 @@ function ns.Compare(item, slot, level, either)
                 -- to score. Against a worn trinket that scores nothing,
                 -- nothing can be claimed.
                 if replaced == 0 and TRINKET[s] and GetInventoryItemID("player", s) then replaced = nil end
+            end
+            if replaced then
+                new = new + SetChange(item, GetInventoryItemLink("player", s),
+                    equipLoc == "INVTYPE_2HWEAPON" and GetInventoryItemLink("player", OFFHAND) or nil)
             end
             if not replaced then
                 unknown = unknown or known

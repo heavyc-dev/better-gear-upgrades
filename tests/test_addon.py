@@ -11,7 +11,7 @@ from pathlib import Path
 from lupa import lua51
 
 ADDON = Path(__file__).resolve().parent.parent
-FILES = ["Data.lua", "Live.lua", "Weights.lua", "Score.lua", "Upgrades.lua", "Tooltip.lua", "Panel.lua", "Journal.lua",
+FILES = ["Data.lua", "Live.lua", "Weights.lua", "Effects.lua", "Score.lua", "Upgrades.lua", "Tooltip.lua", "Panel.lua", "Journal.lua",
          "Offers.lua"]
 
 CLIENT = r"""
@@ -85,6 +85,24 @@ local function tooltipData(id)
     if it.requires then lines[#lines + 1] = { leftText = it.requires, leftColor = RED } end
     if it.untrained then
         lines[#lines + 1] = { leftText = "Two-Hand", leftColor = WHITE, rightText = it.untrained, rightColor = RED }
+    end
+    for _, effect in ipairs(it.effects or {}) do
+        lines[#lines + 1] = { leftText = "Equip: " .. effect, leftColor = WHITE }
+    end
+    -- it.set is { name, pieces in it, { pieces a bonus takes, the bonus }, ... }. The client says how
+    -- many are worn, and prints a bonus the player has without the number of pieces it takes.
+    if it.set then
+        local worn = 0
+        for _, wornID in pairs(W.equipped) do
+            local other = W.items[wornID]
+            if other and other.set and other.set[1] == it.set[1] then worn = worn + 1 end
+        end
+        lines[#lines + 1] = { leftText = it.set[1] .. " (" .. worn .. "/" .. it.set[2] .. ")", leftColor = WHITE }
+        for i = 3, #it.set do
+            local pieces, bonus = it.set[i][1], it.set[i][2]
+            lines[#lines + 1] = { leftText = pieces <= worn and ("Set: " .. bonus) or ("(" .. pieces .. ") Set: " .. bonus),
+                leftColor = WHITE }
+        end
     end
     return { lines = lines }
 end
@@ -445,6 +463,12 @@ class AddonTest(unittest.TestCase):
     def item(self, item_id, **definition):
         if "stats" in definition:
             definition["stats"] = self.lua.table_from(definition["stats"])
+        if "effects" in definition:
+            definition["effects"] = self.lua.table_from(definition["effects"])
+        if "set" in definition:
+            name, pieces, *bonuses = definition["set"]
+            definition["set"] = self.lua.table_from(
+                [name, pieces] + [self.lua.table_from(list(bonus)) for bonus in bonuses])
         self.w.item(item_id, self.lua.table_from(definition))
 
     def equip(self, **slots):
@@ -647,6 +671,58 @@ class AddonTest(unittest.TestCase):
         self.equip(s5=99051)
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
         self.assertEqual(self.w.hoverItem(99001), "")  # one worse
+
+    # Effects and set bonuses ---------------------------------------------
+
+    def test_an_effect_worth_a_stat_is_counted_once(self):
+        self.boot()
+        vest = {"loc": "INVTYPE_CHEST", "class": 4, "sub": 2}
+        # Hunter: 1 per agility, 1.26 per point of hit rating, and 1% to hit is 10 of those.
+        self.item(99200, name="Marksman's Vest", stats={AGI: 2}, effects=["Improves your chance to hit by 1%."], **vest)
+        self.assertEqual(self.w.hoverItem(99200), "Upgrade +15 Agility")
+        # Where the client lists the stat as well, the effect is that stat said again.
+        self.item(99201, name="Listed Vest", stats={AGI: 2, "ITEM_MOD_HIT_RATING_SHORT": 10},
+                  effects=["Improves your chance to hit by 1%."], **vest)
+        self.assertEqual(self.w.hoverItem(99201), "Upgrade +15 Agility")
+        # An effect that is no stat counts for nothing.
+        self.item(99202, name="Odd Vest", stats={AGI: 2}, effects=["Your pet grows larger."], **vest)
+        self.assertEqual(self.w.hoverItem(99202), "Upgrade +2 Agility")
+
+    def test_a_chance_to_crit_is_counted_as_the_rating_it_is(self):
+        self.boot(**{"class": "DRUID", "classID": 11})
+        self.w.spent = self.lua.table_from([5, 0, 0])  # Balance
+        # Mantle of the Timbermaw, as its tooltip reads. The client lists the intellect and the
+        # spell power; the crit is an effect. 17 + 13 at 0.5 + 1% crit, 14 rating at 0.72.
+        self.item(19050, name="Mantle of the Timbermaw", stats={"ITEM_MOD_INTELLECT_SHORT": 13,
+                                                                 "ITEM_MOD_SPELL_POWER_SHORT": 17},
+                  effects=["Improves your chance to get a critical strike by 1.0%.",
+                           "Increases damage and healing done by magical spells and effects by up to 17."],
+                  loc="INVTYPE_SHOULDER", **{"class": 4, "sub": 1})
+        self.assertEqual(self.w.hoverItem(19050), "Upgrade +34 Spell Power")
+
+    TRACKER = ("Tracker's Garb", 3, (2, "+20 Attack Power."), (3, "Your pet grows larger."))
+
+    def set_pieces(self):
+        leather = {"class": 4, "sub": 2}
+        self.item(99210, name="Tracker's Cap", stats={AGI: 5}, set=self.TRACKER, loc="INVTYPE_HEAD", **leather)
+        self.item(99211, name="Tracker's Vest", stats={AGI: 5}, set=self.TRACKER, loc="INVTYPE_CHEST", **leather)
+
+    def test_a_set_bonus_is_gained_with_the_piece_that_brings_it(self):
+        self.boot()
+        self.set_pieces()
+        self.equip(s1=99210, s5=99001)  # the cap and a shirt worth 2: 7 worn
+        # 3 more agility, and the second piece brings 20 attack power at 0.34 each.
+        self.assertEqual(self.w.hoverItem(99211), "Upgrade +9.8 Agility (+140%)")
+
+    def test_a_set_bonus_is_lost_with_a_piece_taken_from_the_set(self):
+        self.boot()
+        self.set_pieces()
+        self.item(99212, name="Fine Vest", stats={AGI: 20}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.equip(s1=99210, s5=99211)  # 5 and 5, and the bonus they have is worth 6.8: 16.8 worn
+        # 6 more agility does not make up for the bonus; 15 more does.
+        self.w.bags[10399] = 1
+        self.assertEqual(self.w.hoverItem(10399), "Downgrade -0.8 Agility (-4.8%)")
+        self.assertEqual(self.w.hoverItem(99212), "Upgrade +8.2 Agility (+49%)")
 
     # Quest rewards and loot rolls ---------------------------------------
 
