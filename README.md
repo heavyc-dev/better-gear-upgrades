@@ -94,7 +94,7 @@ A set's bonuses are counted the same way. A piece that would bring the next bonu
 The weights are in `Weights.lua`:
 
 - **Damage weights** are the level 60 pre-raid weights published by the [wowsims/forever](https://github.com/wowsims/forever) simulator. That includes damage to one school of magic, which is worth the share of your spec's damage that is of that school, and spell penetration, which is worth what it is against a boss.
-- **Stamina, armor, and a caster's mana stats** are set by hand, because a damage simulation cannot value staying alive or running out of mana.
+- **Stamina and armor** on a damage spec are set by hand, because a damage simulation cannot value staying alive. A caster's intellect, spirit and mana regeneration are worth what the simulator finds them to add to damage, which is little.
 - **Mage, Warlock, Holy and Protection Paladin, and Restoration Druid and Shaman** have no published weights yet and follow the nearest spec that does. A mage's damage is taken to be of the school of the talent tree, an Affliction warlock's to be shadow, and the other two warlock trees' to be half shadow and half fire.
 - **All three Hunter trees** share one set of weights, the simulator's ranged build, and a wand's damage is given a weight by hand.
 

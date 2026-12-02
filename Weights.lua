@@ -43,12 +43,11 @@ ns.DPS_KEY = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT"
 -- Damage weights are the level 60 pre-raid weights published by the
 -- wowsims/forever simulator (MIT, https://github.com/wowsims/forever), in its
 -- own scale for each spec. Hit, crit, haste and the like are per point of
--- rating, which is the unit the client reports them in (1% crit is 14). A simulation of damage cannot value staying alive
--- or running out of mana, so these are set by hand:
+-- rating, which is the unit the client reports them in (1% crit is 14). A simulation of damage cannot value staying alive,
+-- so these are set by hand, and a caster's mana stats are worth only what the
+-- simulator finds them to add to damage:
 --   STA and ARMOR on damage specs: 0.6 and 0.02 of an attack power point, or
 --       0.3 of a spell damage point.
---   INT, SPI and MP5 on casters: raised to at least 0.5, 0.2 and 0.5 of a
---       spell damage point, because leveling runs on mana.
 --   RDPS on wand users: 1.
 -- Sets marked "estimate" are trees the simulator has no weights for; they
 -- follow its nearest spec.
@@ -96,23 +95,24 @@ local SUBTLETY = { AGI = 1.93, STR = 1.1, AP = 1, HIT = 2.12, CRIT = 1.63, HASTE
 
 local DISCIPLINE = { HEAL = 1, SCRIT = 0.7, HASTE = 0.15, INT = 0.2, SPI = 0.15, MP5 = 0.4, STA = 0.3 }
 local HOLY = { HEAL = 1, SCRIT = 0.3, HASTE = 0.5, INT = 0.35, SPI = 0.3, MP5 = 0.6, STA = 0.3 }
-local SHADOW = { DMG = 1, SHADOW = 1, PIERCE = 2.49, SHIT = 1.2, SCRIT = 0.99, INT = 0.5, SPI = 0.2, MP5 = 0.5,
+local SHADOW = { DMG = 1, SHADOW = 1, PIERCE = 2.49, SHIT = 1.2, SCRIT = 0.99, INT = 0.26, MP5 = 0.01,
     STA = 0.3, RDPS = 1 }
 
 local ELEMENTAL = { DMG = 1, FIRE = 0.31, NATURE = 0.69, PIERCE = 1.81, SHIT = 1.18, SCRIT = 0.61, HASTE = 1.23,
-    INT = 0.5, SPI = 0.2, MP5 = 0.5, STA = 0.3 }
+    INT = 0.19, SPI = 0.02, MP5 = 0.04, STA = 0.3 }
 local ENHANCEMENT = { STR = 2.2, AGI = 1.32, INT = 1.99, AP = 1, DMG = 1.27, FIRE = 0.69, NATURE = 0.72,
     PIERCE = 2.52, HIT = 5.2, CRIT = 2.42, HASTE = 2.81, EXP = 3.5, MDPS = 14.18, STA = 0.6, ARMOR = 0.02 }
 -- Estimate: Holy priest, with less use for spirit.
 local RESTORATION_SHAMAN = { HEAL = 1, SCRIT = 0.3, HASTE = 0.5, INT = 0.35, SPI = 0.1, MP5 = 0.8, STA = 0.3 }
 
 -- Estimate: Elemental shaman.
-local MAGE = { DMG = 1, SHIT = 1.18, SCRIT = 0.7, HASTE = 1, INT = 0.5, SPI = 0.2, MP5 = 0.5, STA = 0.3, RDPS = 1 }
+local MAGE = { DMG = 1, SHIT = 1.18, SCRIT = 0.7, HASTE = 1, INT = 0.19, SPI = 0.02, MP5 = 0.04, STA = 0.3,
+    RDPS = 1 }
 -- Estimate: Shadow priest, with more stamina because health is a warlock's mana.
-local WARLOCK = { DMG = 1, SHIT = 1.2, SCRIT = 0.8, HASTE = 0.8, INT = 0.5, SPI = 0.2, STA = 0.5, RDPS = 1 }
+local WARLOCK = { DMG = 1, SHIT = 1.2, SCRIT = 0.8, HASTE = 0.8, INT = 0.26, STA = 0.5, RDPS = 1 }
 
-local BALANCE = { DMG = 1, ARCANE = 0.62, NATURE = 0.38, SHIT = 1.15, SCRIT = 0.72, HASTE = 1, INT = 0.5,
-    SPI = 0.2, MP5 = 0.5, STA = 0.3 }
+local BALANCE = { DMG = 1, ARCANE = 0.62, NATURE = 0.38, SHIT = 1.15, SCRIT = 0.72, HASTE = 1, INT = 0.23,
+    SPI = 0.02, MP5 = 0.08, STA = 0.3 }
 
 -- A set with more in it.
 local function With(set, more)

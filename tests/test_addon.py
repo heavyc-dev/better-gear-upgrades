@@ -702,13 +702,13 @@ class AddonTest(unittest.TestCase):
         self.boot(**{"class": "DRUID", "classID": 11})
         self.w.spent = self.lua.table_from([5, 0, 0])  # Balance
         # Mantle of the Timbermaw, as its tooltip reads. The client lists the intellect and the
-        # spell power; the crit is an effect. 17 + 13 at 0.5 + 1% crit, 14 rating at 0.72.
+        # spell power; the crit is an effect. 17 + 13 at 0.23 + 1% crit, 14 rating at 0.72.
         self.item(19050, name="Mantle of the Timbermaw", stats={"ITEM_MOD_INTELLECT_SHORT": 13,
                                                                  "ITEM_MOD_SPELL_POWER_SHORT": 17},
                   effects=["Improves your chance to get a critical strike by 1.0%.",
                            "Increases damage and healing done by magical spells and effects by up to 17."],
                   loc="INVTYPE_SHOULDER", **{"class": 4, "sub": 1})
-        self.assertEqual(self.w.hoverItem(19050), "Upgrade +34 Spell Power")
+        self.assertEqual(self.w.hoverItem(19050), "Upgrade +30 Spell Power")
 
     def test_damage_to_one_school_is_worth_the_share_of_damage_done_in_it(self):
         robe = {"loc": "INVTYPE_ROBE", "class": 4, "sub": 1}
