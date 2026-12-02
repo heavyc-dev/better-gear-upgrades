@@ -132,6 +132,7 @@ A piece is listed only if all of these hold:
 - **A Feral druid is scored as a cat**, not a bear.
 - **Quest rewards may be a choice.** The data does not say whether a reward is given or is one of several to pick from, so "ready to turn in" means the piece is on offer, not that it is yours.
 - **Quest chains are counted, not checked.** The count comes from QuestieDB's prerequisites. A quest for the other faction is never counted, but the quests in a chain are not checked one by one for level, and where any one of several quests opens the next, the shortest way is the one counted even if you took another.
+- **Gear of unreleased content is left out** by the simulator's list of what is in the game, as of the addon's last release. A raid that opens after that is offered from the next release.
 - **Crafted gear is offered by profession, not by recipe.** A piece made with a profession is offered when you have that profession, whether or not you know the recipe or have the skill for it, and to anyone when it binds on equip, as something to buy or have made. Where it is sold or what it costs is not known.
 - **A route does not know distance.** It orders stops by level and by what they gain, not by how far apart they are.
 - **Some text is English only.** The addon's own labels (the dropdown's choices, the journal's tabs, the names of talent trees, the notes after a quest) are English, and so are creature and object names unless QuestieDB is installed and has them in your language. Item, zone, slot, and quest names come from the client in its own language.

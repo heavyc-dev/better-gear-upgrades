@@ -6,9 +6,10 @@ that file, keeps equippable items that have a place a player can go to get
 them (quest, vendor, a few named creatures or objects), and writes the compact
 tables the addon reads.
 
-QuestieDB does not know what is made with a profession. That comes from the
-item database of the wowsims/forever simulator, which is downloaded unless a
-copy of its db.json is named.
+QuestieDB does not know what is made with a profession, nor which gear is
+of content the game has yet to release. Both come from the item database of
+the wowsims/forever simulator, which is downloaded unless a copy of its
+db.json is named.
 
     python pipeline/build_data.py [path/to/QuestieDB_Forever.toc [path/to/db.json]]
 
@@ -155,14 +156,20 @@ def faction_of_races(mask):
     return ""
 
 
-def crafted(sim_db):
+RELEASED = 1  # the simulator's phase for an item that is in the game; any other is yet to be
+
+
+def sim_items(sim_db):
+    """The simulator's items, from a copy of its db.json or from its repository."""
+    if sim_db:
+        return json.loads(Path(sim_db).read_text(encoding="utf-8"))["items"]
+    with urllib.request.urlopen(SIM_DB) as response:
+        return json.load(response)["items"]
+
+
+def crafted(items):
     """Gear made with a profession: {level it can first be worn: ["itemID:C<profession>", ...]}.
     The profession is the simulator's number for it, which Upgrades.lua knows."""
-    if sim_db:
-        items = json.loads(Path(sim_db).read_text(encoding="utf-8"))["items"]
-    else:
-        with urllib.request.urlopen(SIM_DB) as response:
-            items = json.load(response)["items"]
     buckets = {}
     for item in sorted(items, key=lambda item: item["id"]):
         professions = sorted({source["crafted"]["profession"] for source in item.get("sources", ())
@@ -176,7 +183,18 @@ def crafted(sim_db):
 
 def build(db, sim_db=None):
     npc_cache, quest_cache, object_cache, chain_cache = {}, {}, {}, {}
-    crafts = crafted(sim_db)
+    sim = sim_items(sim_db)
+    crafts = crafted(sim)
+    unreleased = sorted(item["id"] for item in sim if item.get("phase") != RELEASED)
+    # The simulator does not have every piece of a raid. A zone whose drops it does have are all
+    # yet to be released is a raid that is: nothing in it is a source.
+    drops = {}
+    for item in sim:
+        for source in item.get("sources", ()):
+            zone = source.get("drop", {}).get("zoneId")
+            if zone:
+                drops.setdefault(zone, set()).add(item.get("phase") == RELEASED)
+    closed = sorted(zone for zone, released in drops.items() if released == {False})
 
     def npc(npc_id):
         if npc_id not in npc_cache:
@@ -361,7 +379,15 @@ def build(db, sim_db=None):
     ]
     for level in sorted(crafts):
         out.append(f"[{level}]={lua_string(';'.join(crafts[level]))},")
-    out += ["}", ""]
+    out += [
+        "}",
+        "",
+        "-- Gear of raids and other content the game has yet to release: never offered.",
+        f"ns.unreleased = {lua_string(','.join(map(str, unreleased)))}",
+        "-- The zones of that content, by areaID: nothing in them is a source.",
+        f"ns.unreleasedZones = {lua_string(','.join(map(str, closed)))}",
+        "",
+    ]
 
     OUT.write_text("\n".join(out), encoding="utf-8", newline="\n")
     items = len({entry.split(":")[0] for b in buckets.values() for entry in b})
@@ -369,7 +395,7 @@ def build(db, sim_db=None):
     print(f"sources: {counts}  npcs {len(used['N'])}  quests {len(used['Q'])}  objects {len(used['O'])}")
     chained = [len(quest_cache[q]["chain"]) for q in used["Q"] if quest_cache[q]["chain"]]
     print(f"quests in a chain: {len(chained)}, longest {max(chained, default=0) + 1}")
-    print(f"made with a profession: {sum(map(len, crafts.values()))}")
+    print(f"made with a profession: {sum(map(len, crafts.values()))}  yet to be released: {len(unreleased)}, in zones {closed}")
 
 
 if __name__ == "__main__":

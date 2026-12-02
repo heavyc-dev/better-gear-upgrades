@@ -71,9 +71,16 @@ local results = { now = {}, ahead = {}, all = {} }
 local requested, answered = {}, {}
 local timeoutQueued
 
+-- [itemID] = true for gear of content the game has yet to release, and
+-- [areaID] = true for the zones of it.
+local unreleased, closed = {}, {}
+for id in (ns.unreleased or ""):gmatch("%d+") do unreleased[tonumber(id)] = true end
+for area in (ns.unreleasedZones or ""):gmatch("%d+") do closed[tonumber(area)] = true end
+
 local function BuildCandidates(level)
     candidates = {}
-    -- [itemID] = its entry, or false for gear that is not this player's to wear.
+    -- [itemID] = its entry, or false for gear that is not this player's to
+    -- wear or is not in the game yet.
     local entries = {}
     -- Gear to go and get, then gear made with a profession.
     for _, data in ipairs({ ns.items, ns.crafts }) do
@@ -82,7 +89,7 @@ local function BuildCandidates(level)
                 id = tonumber(id)
                 local entry = entries[id]
                 if entry == nil then
-                    local slots = ns.SlotsFor(id, math.max(level, bucketLevel))
+                    local slots = not unreleased[id] and ns.SlotsFor(id, math.max(level, bucketLevel))
                     entry = slots and { id, sources, bucketLevel } or false
                     entries[id] = entry
                     for _, slot in ipairs(slots or {}) do
@@ -177,16 +184,20 @@ local function SourceText(sources, level, itemID)
     local text, place, near
     for code, id in sources:gmatch("(%a)(%d+)") do
         id = tonumber(id)
-        local sourceText, sourcePlace, sourceNear
+        -- sourceArea: where a creature or an object is, to leave out one in
+        -- a zone that is not open yet.
+        local sourceText, sourcePlace, sourceNear, sourceArea
         if code == "Q" then
             sourceText, sourcePlace, sourceNear = QuestSource(id, level)
         elseif code == "C" then
             sourceText, sourcePlace = CraftSource(id, itemID)
         elseif code == "O" then
             local name, area = strsplit("^", ns.objects[id])
-            sourceText, sourcePlace = Place(LABEL.O, name, area)
+            sourceText, sourcePlace, sourceArea = Place(LABEL.O, name, area)
+            sourceArea = tonumber(area)
         else
             local name, area, friendly, npcLevel = strsplit("^", ns.npcs[id])
+            sourceArea = tonumber(area)
             if code == "V" then
                 if friendly == "" or friendly:find(faction, 1, true) then
                     sourceText, sourcePlace = Place(LABEL.V, name, area)
@@ -195,7 +206,7 @@ local function SourceText(sources, level, itemID)
                 sourceText, sourcePlace = Place(LABEL.D, name, area)
             end
         end
-        if sourceText and (not text or (sourceNear and (not near or sourceNear < near))) then
+        if sourceText and not closed[sourceArea] and (not text or (sourceNear and (not near or sourceNear < near))) then
             text, place, near = sourceText, sourcePlace, sourceNear
         end
     end

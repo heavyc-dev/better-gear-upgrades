@@ -463,6 +463,12 @@ class AddonTest(unittest.TestCase):
             chunk("BetterGearUpgrades", ns)
         self.ns = ns
 
+    def reload(self, name):
+        """Load one of the addon's files again, as when the data it reads at load has changed."""
+        chunk = self.lua.eval("function(src, name) return assert(loadstring(src, name)) end")(
+            (ADDON / name).read_text(encoding="utf-8"), "@" + name)
+        chunk("BetterGearUpgrades", self.ns)
+
     def item(self, item_id, **definition):
         if "stats" in definition:
             definition["stats"] = self.lua.table_from(definition["stats"])
@@ -1323,6 +1329,25 @@ class AddonTest(unittest.TestCase):
         # 117 Tough Jerky: food has a vendor too, but it is not gear.
         self.assertNotRegex(self.ns["items"][1], r"(^|;)117:")
 
+
+    def test_gear_of_content_yet_to_be_released_is_not_offered(self):
+        self.boot()
+        self.equip(s16=2140)
+        self.assertTrue(self.w.hoverSlot(16).startswith("Next upgrade: Cruel Barb"))
+        # The data names raid gear among the unreleased, 22416 Dreadnaught Breastplate of Naxxramas,
+        # and the raids themselves: 2717 is Molten Core.
+        self.assertIn("22416", self.ns.unreleased.split(","))
+        self.assertIn("2717", self.ns.unreleasedZones.split(","))
+        # Were the barb one of them, it would not be offered.
+        self.ns.unreleased = self.ns.unreleased + ",5191"
+        self.reload("Upgrades.lua")
+        self.assertEqual(self.w.hoverSlot(16), "")
+        # Nor is it while the Deadmines, 1581, where it drops, is not open.
+        self.boot()
+        self.ns.unreleasedZones = self.ns.unreleasedZones + ",1581"
+        self.reload("Upgrades.lua")
+        self.equip(s16=2140)
+        self.assertEqual(self.w.hoverSlot(16), "")
 
     # Gear made with a profession -------------------------------------------
 
