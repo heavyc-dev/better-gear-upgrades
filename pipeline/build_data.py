@@ -1,21 +1,27 @@
 #!/usr/bin/env python3
-"""Build Data.lua from an installed QuestieDB (Forever).
+"""Build Data.lua from an installed QuestieDB (Forever) and the wowsims/forever item database.
 
 QuestieDB ships its database as base64 CBOR rows in TOC metadata. This reads
 that file, keeps equippable items that have a place a player can go to get
 them (quest, vendor, a few named creatures or objects), and writes the compact
 tables the addon reads.
 
-    python pipeline/build_data.py [path/to/QuestieDB_Forever.toc]
+QuestieDB does not know what is made with a profession. That comes from the
+item database of the wowsims/forever simulator, which is downloaded unless a
+copy of its db.json is named.
+
+    python pipeline/build_data.py [path/to/QuestieDB_Forever.toc [path/to/db.json]]
 
 Standard library only. Re-run when QuestieDB updates, i.e. when the game does.
 
 Live.lua reads an installed QuestieDB in the game by these same rules: change both.
 """
 import base64
+import json
 import re
 import struct
 import sys
+import urllib.request
 import zlib
 from pathlib import Path
 
@@ -24,6 +30,7 @@ DEFAULT_TOC = Path(
     r"\QuestieDB\QuestieDB_Forever.toc"
 )
 OUT = Path(__file__).resolve().parent.parent / "Data.lua"
+SIM_DB = "https://raw.githubusercontent.com/wowsims/forever/master/assets/database/db.json"
 
 MAX_LEVEL = 60
 # An item dropped by more creatures (or found in more objects) than this is a
@@ -148,8 +155,28 @@ def faction_of_races(mask):
     return ""
 
 
-def build(db):
+def crafted(sim_db):
+    """Gear made with a profession: {level it can first be worn: ["itemID:C<profession>", ...]}.
+    The profession is the simulator's number for it, which Upgrades.lua knows."""
+    if sim_db:
+        items = json.loads(Path(sim_db).read_text(encoding="utf-8"))["items"]
+    else:
+        with urllib.request.urlopen(SIM_DB) as response:
+            items = json.load(response)["items"]
+    buckets = {}
+    for item in sorted(items, key=lambda item: item["id"]):
+        professions = sorted({source["crafted"]["profession"] for source in item.get("sources", ())
+                              if source.get("crafted", {}).get("profession")})
+        level = max(1, item.get("reqLvl") or 0)
+        if professions and level <= MAX_LEVEL:
+            buckets.setdefault(level, []).append(
+                f"{item['id']}:" + ",".join(f"C{profession}" for profession in professions))
+    return buckets
+
+
+def build(db, sim_db=None):
     npc_cache, quest_cache, object_cache, chain_cache = {}, {}, {}, {}
+    crafts = crafted(sim_db)
 
     def npc(npc_id):
         if npc_id not in npc_cache:
@@ -289,6 +316,8 @@ def build(db):
         "--",
         "-- Item sources derived from QuestieDB (https://github.com/Questie/QuestieDB),",
         f"-- build {db.meta.get('X-BUILD-COMMIT', 'unknown')}. See LICENSE.",
+        "-- Gear made with a profession is from the item database of the wowsims/forever",
+        "-- simulator (https://github.com/wowsims/forever), used under its MIT license.",
         "local _, ns = ...",
         "",
         "-- The QuestieDB this was built from. An installed one that is not older is read in its place.",
@@ -323,6 +352,15 @@ def build(db):
     for object_id in sorted(used["O"]):
         o = object_cache[object_id]
         out.append(f"[{object_id}]={lua_string('^'.join((o['name'], str(o['zone']))))},")
+    out += [
+        "}",
+        "",
+        "-- [level it can first be worn] = \"itemID:source;...\", for gear made with a profession",
+        "-- source = C<profession, by the simulator's number for it>",
+        "ns.crafts = {",
+    ]
+    for level in sorted(crafts):
+        out.append(f"[{level}]={lua_string(';'.join(crafts[level]))},")
     out += ["}", ""]
 
     OUT.write_text("\n".join(out), encoding="utf-8", newline="\n")
@@ -331,7 +369,8 @@ def build(db):
     print(f"sources: {counts}  npcs {len(used['N'])}  quests {len(used['Q'])}  objects {len(used['O'])}")
     chained = [len(quest_cache[q]["chain"]) for q in used["Q"] if quest_cache[q]["chain"]]
     print(f"quests in a chain: {len(chained)}, longest {max(chained, default=0) + 1}")
+    print(f"made with a profession: {sum(map(len, crafts.values()))}")
 
 
 if __name__ == "__main__":
-    build(QuestieDB(sys.argv[1] if len(sys.argv) > 1 else DEFAULT_TOC))
+    build(QuestieDB(sys.argv[1] if len(sys.argv) > 1 else DEFAULT_TOC), sys.argv[2] if len(sys.argv) > 2 else None)

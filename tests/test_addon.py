@@ -49,7 +49,9 @@ UnitLevel = function() return W.level end
 W.now = 0
 GetTime = function() return W.now end
 UnitFactionGroup = function() return W.faction end
-IsPlayerSpell = function(id) return id == 674 and W.dualWield end
+W.known, W.spellNames = {}, { [3908] = "Tailoring" }
+IsPlayerSpell = function(id) return (id == 674 and W.dualWield) or W.known[id] or false end
+GetSpellInfo = function(id) return W.spellNames[id] or ("Spell " .. id) end
 GetInventoryItemLink = function(_, slot) return W.equipped[slot] and linkOf(W.equipped[slot]) or nil end
 GetInventoryItemID = function(_, slot) return W.equipped[slot] end
 
@@ -69,7 +71,8 @@ C_Item = {
         local id = idOf(item)
         local it = W.items[id]
         if not it or not W.loaded[id] then return nil end
-        return it.name, linkOf(id), it.quality or 2, it.ilvl or 1, it.req or 1
+        return it.name, linkOf(id), it.quality or 2, it.ilvl or 1, it.req or 1, nil, nil, nil, nil, nil, nil,
+            nil, nil, it.bind or 1
     end,
     RequestLoadItemDataByID = function(id) W.requests[#W.requests + 1] = id end,
     GetItemCount = function(id) return W.bags[id] or 0 end,
@@ -1320,6 +1323,30 @@ class AddonTest(unittest.TestCase):
         # 117 Tough Jerky: food has a vendor too, but it is not gear.
         self.assertNotRegex(self.ns["items"][1], r"(^|;)117:")
 
+
+    # Gear made with a profession -------------------------------------------
+
+    def test_crafted_gear_is_offered_to_its_makers_and_to_anyone_when_it_can_be_traded(self):
+        # 14139 Mooncloth Shoulders: in the data as made with tailoring, to wear at 56.
+        self.assertIn("14139:C11", self.boot_ns_crafts()[56])
+        shoulders = dict(name="Mooncloth Shoulders", req=56, stats={AGI: 30}, loc="INVTYPE_SHOULDER",
+                         **{"class": 4, "sub": 1})
+        self.boot(level=58)
+        self.item(14139, bind=2, **shoulders)
+        self.assertEqual(self.w.hoverSlot(3),
+                         "Next upgrade: Mooncloth Shoulders|r +30\nCrafted: Tailoring (Binds when equipped)")
+        # One that binds when picked up is for a tailor alone.
+        self.boot(level=58)
+        self.item(14139, bind=1, **shoulders)
+        self.assertEqual(self.w.hoverSlot(3), "")
+        self.w.known[3910] = True
+        self.w.fire("SKILL_LINES_CHANGED")
+        self.w.runTimers()
+        self.assertEqual(self.w.hoverSlot(3), "Next upgrade: Mooncloth Shoulders|r +30\nCrafted: Tailoring")
+
+    def boot_ns_crafts(self):
+        self.boot()
+        return dict(self.ns["crafts"].items())
 
     # QuestieDB installed -------------------------------------------------
 

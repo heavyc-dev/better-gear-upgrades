@@ -43,7 +43,20 @@ local LABEL = {
     V = BATTLE_PET_SOURCE_3 or "Vendor",
     D = BATTLE_PET_SOURCE_1 or "Drop",
     O = BATTLE_PET_SOURCE_1 or "Drop",
+    C = "Crafted",
 }
+-- The professions that make gear, by the number the data has for each, with
+-- the spell of each of its ranks: Apprentice to Artisan.
+local PROFESSION = {
+    [1] = { 2259, 3101, 3464, 11611 },    -- Alchemy
+    [2] = { 2018, 3100, 3538, 9785 },     -- Blacksmithing
+    [3] = { 7411, 7412, 7413, 13920 },    -- Enchanting
+    [4] = { 4036, 4037, 4038, 12656 },    -- Engineering
+    [8] = { 2108, 3104, 3811, 10662 },    -- Leatherworking
+    [11] = { 3908, 3909, 3910, 12180 },   -- Tailoring
+}
+local BIND_ON_PICKUP, BIND_ON_EQUIP = 1, 2
+local SpellName = C_Spell and C_Spell.GetSpellName or GetSpellInfo
 
 -- [slot] = { { itemID, "Q12,D34", level first obtainable }, ... }, and what
 -- they were gathered for: the player's level and whether an off hand weapon
@@ -60,22 +73,28 @@ local timeoutQueued
 
 local function BuildCandidates(level)
     candidates = {}
-    local seen = {}
-    for bucketLevel = math.max(1, level - LEVEL_WINDOW), level + LOOK_AHEAD do
-        local bucket = ns.items[bucketLevel]
-        if bucket then
-            for id, sources in bucket:gmatch("(%d+):([^;]+)") do
+    -- [itemID] = its entry, or false for gear that is not this player's to wear.
+    local entries = {}
+    -- Gear to go and get, then gear made with a profession.
+    for _, data in ipairs({ ns.items, ns.crafts }) do
+        for bucketLevel = math.max(1, level - LEVEL_WINDOW), level + LOOK_AHEAD do
+            for id, sources in (data[bucketLevel] or ""):gmatch("(%d+):([^;]+)") do
                 id = tonumber(id)
-                -- An item with a different first level for each faction is
-                -- in the data once for each: the lower is the one kept.
-                local slots = not seen[id] and ns.SlotsFor(id, math.max(level, bucketLevel))
-                seen[id] = true
-                if slots then
-                    local entry = { id, sources, bucketLevel }
-                    for _, slot in ipairs(slots) do
+                local entry = entries[id]
+                if entry == nil then
+                    local slots = ns.SlotsFor(id, math.max(level, bucketLevel))
+                    entry = slots and { id, sources, bucketLevel } or false
+                    entries[id] = entry
+                    for _, slot in ipairs(slots or {}) do
                         candidates[slot] = candidates[slot] or {}
                         table.insert(candidates[slot], entry)
                     end
+                elseif entry and not entry[2]:find(sources, 1, true) then
+                    -- Seen before with other sources: a piece that is made
+                    -- as well as found. An item with a different first level
+                    -- for each faction is in the data once for each, with
+                    -- the same sources, and the lower level is the one kept.
+                    entry[2] = entry[2] .. "," .. sources
                 end
             end
         end
@@ -121,17 +140,48 @@ local function QuestSource(id, level)
     return Place(LABEL.Q, title, area, ChainNote(chain))
 end
 
+-- [profession] = whether the player has it. Kept until something changes.
+local practised = {}
+
+local function Practises(profession)
+    if practised[profession] == nil then
+        local ranks, has = PROFESSION[profession], false
+        for _, spell in ipairs(ranks) do has = has or IsPlayerSpell(spell) end
+        -- The list of skills names a profession as its spell is named.
+        local name = SpellName(ranks[1])
+        for line = 1, not has and GetNumSkillLines and GetNumSkillLines() or 0 do
+            has = has or GetSkillLineInfo(line) == name
+        end
+        practised[profession] = has or false
+    end
+    return practised[profession]
+end
+
+-- A profession as a source of a piece: for a player who has it, and for
+-- anyone when the piece can be traded, which one that binds when picked up
+-- cannot. The place to go for it is the profession.
+local function CraftSource(profession, itemID)
+    local name = PROFESSION[profession] and SpellName(PROFESSION[profession][1])
+    if not name then return nil end
+    if Practises(profession) then return Place(LABEL.C, name) end
+    local bind = select(14, C_Item.GetItemInfo(itemID))
+    if not bind or bind == BIND_ON_PICKUP then return nil end
+    return Place(LABEL.C, name, nil, bind == BIND_ON_EQUIP and (ITEM_BIND_ON_EQUIP or "Binds when equipped") or nil)
+end
+
 -- The source of an item to send this character to, as tooltip text, with the
 -- place to go for it and, for a quest the player has, how near its reward
 -- is. A quest the player has comes before any other source, and otherwise
 -- the first source open to the character is the one.
-local function SourceText(sources, level)
+local function SourceText(sources, level, itemID)
     local text, place, near
     for code, id in sources:gmatch("(%a)(%d+)") do
         id = tonumber(id)
         local sourceText, sourcePlace, sourceNear
         if code == "Q" then
             sourceText, sourcePlace, sourceNear = QuestSource(id, level)
+        elseif code == "C" then
+            sourceText, sourcePlace = CraftSource(id, itemID)
         elseif code == "O" then
             local name, area = strsplit("^", ns.objects[id])
             sourceText, sourcePlace = Place(LABEL.O, name, area)
@@ -163,6 +213,7 @@ local carried
 
 local function ForgetResults()
     for _, cache in pairs(results) do wipe(cache) end
+    wipe(practised)
     carried = nil
 end
 
@@ -269,14 +320,14 @@ function ns.SlotUpgrades(slot, scope)
                 -- The first level at which the piece can be worn and one of
                 -- its sources is open.
                 for later = math.max(level, minLevel or 1), level + LOOK_AHEAD do
-                    source, place, near = SourceText(entry[2], later)
+                    source, place, near = SourceText(entry[2], later, id)
                     if source then
                         at = later > level and later or nil
                         break
                     end
                 end
             elseif gain then
-                source, place, near = SourceText(entry[2], level)
+                source, place, near = SourceText(entry[2], level, id)
             end
             -- Not a piece already in the bags or bank, and not one whose
             -- requirements this character does not meet.

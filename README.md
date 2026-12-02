@@ -132,6 +132,7 @@ A piece is listed only if all of these hold:
 - **A Feral druid is scored as a cat**, not a bear.
 - **Quest rewards may be a choice.** The data does not say whether a reward is given or is one of several to pick from, so "ready to turn in" means the piece is on offer, not that it is yours.
 - **Quest chains are counted, not checked.** The count comes from QuestieDB's prerequisites. A quest for the other faction is never counted, but the quests in a chain are not checked one by one for level, and where any one of several quests opens the next, the shortest way is the one counted even if you took another.
+- **Crafted gear is offered by profession, not by recipe.** A piece made with a profession is offered when you have that profession, whether or not you know the recipe or have the skill for it, and to anyone when it binds on equip, as something to buy or have made. Where it is sold or what it costs is not known.
 - **A route does not know distance.** It orders stops by level and by what they gain, not by how far apart they are.
 - **Some text is English only.** The addon's own labels (the dropdown's choices, the journal's tabs, the names of talent trees, the notes after a quest) are English, and so are creature and object names unless QuestieDB is installed and has them in your language. Item, zone, slot, and quest names come from the client in its own language.
 
@@ -146,7 +147,7 @@ Nothing else is needed. If [QuestieDB](https://github.com/Questie/QuestieDB) is 
 `Data.lua` is the copy of the item data that ships with the addon, for players without QuestieDB. It is built from [QuestieDB](https://github.com/Questie/QuestieDB). With QuestieDB installed in the game, rebuild it after QuestieDB updates:
 
 ```
-python pipeline/build_data.py [path\to\QuestieDB_Forever.toc]
+python pipeline/build_data.py [path\to\QuestieDB_Forever.toc [path\to\db.json]]
 ```
 
 `Live.lua` reads the same data from an installed QuestieDB in the game, by the same rules as the script: a change to one belongs in the other.
@@ -161,7 +162,7 @@ The addon's files, in load order:
 
 | File | What it holds |
 | --- | --- |
-| `Data.lua` | Generated. Items by level with their sources, and the quests, creatures, and objects those name. |
+| `Data.lua` | Generated. Items by level with their sources, the quests, creatures, and objects those name, and the gear made with a profession. |
 | `Weights.lua` | What each class can equip, and the stat weights for each talent tree. |
 | `Effects.lua` | Reads the "Equip:" effects and set bonuses on a tooltip that are worth a stat. |
 | `Score.lua` | Scores a piece and compares it with what is worn. |
@@ -175,5 +176,5 @@ The addon's files, in load order:
 
 GPL-3.0-or-later, see `LICENSE`.
 
-- `Data.lua` is derived from QuestieDB, which the Questie team offers under GPLv3 terms; see QuestieDB's `LICENSE.md` for the status of its historic contributions.
+- `Data.lua` is derived from QuestieDB, which the Questie team offers under GPLv3 terms; see QuestieDB's `LICENSE.md` for the status of its historic contributions. Its list of gear made with a profession is from the item database of wowsims/forever, under the MIT license.
 - The stat weights in `Weights.lua` come from wowsims/forever under the MIT license; its notice is in that file.
