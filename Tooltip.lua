@@ -56,7 +56,7 @@ local loadQueued, settleQueued
 local function Advice(label, upgrade)
     local name, _, quality = C_Item.GetItemInfo(upgrade[9] or upgrade[1])
     local color = ITEM_QUALITY_COLORS[quality]
-    return label .. ": " .. (color and color.hex or "|cffffffff") .. (name or upgrade[4]) .. "|r "
+    return label .. ": " .. (color and color.hex or "|cffffffff") .. (upgrade.pair or name or upgrade[4]) .. "|r "
         .. GREEN_FONT_COLOR:WrapTextInColorCode(upgrade[2])
 end
 

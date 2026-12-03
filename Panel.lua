@@ -122,7 +122,8 @@ local function FillRow(row, upgrade)
     row.itemID, row.link = itemID, upgrade[10]
     row.icon:SetTexture(C_Item.GetItemIconByID(itemID))
     -- A row is used again for other items: every part of it is set each time.
-    row.name:SetText(name or upgrade[5])
+    -- Two pieces for the two hands are named together.
+    row.name:SetText(upgrade.pair or name or upgrade[5])
     if color then
         row.name:SetTextColor(color.r, color.g, color.b)
     else
@@ -242,7 +243,7 @@ local function Refresh()
     elseif shown == BY_PLACE then
         list, loading = ns.UpgradesByPlace()
     else
-        list, loading = ns.AllUpgrades(TOP_PER_SLOT)
+        list, loading = ns.AllUpgrades(TOP_PER_SLOT, nil, nil, true)
     end
     if shown == BY_SLOT then
         ShowBySlot(list)

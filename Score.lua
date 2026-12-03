@@ -359,6 +359,60 @@ local function CapChange(item, ...)
     return change
 end
 
+-- What set bonuses and capped stats change by when `items` go on together in
+-- place of the worn pieces given. As SetChange and CapChange, for more than
+-- one piece: two of one set bring the bonus that takes one more piece and the
+-- one that takes two.
+local function PairChange(items, ...)
+    local added, removed, sets = {}, {}, {}
+    local function Of(set)
+        sets[set.name] = sets[set.name] or { pieces = 0 }
+        return sets[set.name]
+    end
+    for _, item in ipairs(items) do
+        local entry = Read(item)
+        added[#added + 1] = entry.stats
+        if entry.set then
+            local set = Of(entry.set)
+            set.new, set.pieces = entry.set, set.pieces + 1
+        end
+    end
+    for i = 1, select("#", ...) do
+        local link = select(i, ...)
+        local entry = link and Read(link)
+        if entry then
+            removed[#removed + 1] = entry.stats
+            if entry.set then
+                local set = Of(entry.set)
+                set.old, set.pieces = entry.set, set.pieces - 1
+            end
+        end
+    end
+    local change = 0
+    for _, set in pairs(sets) do
+        local bonuses, sign = {}, 1
+        if set.pieces > 0 then
+            bonuses[1] = set.new.next
+            if set.pieces > 1 then bonuses[2] = set.new.later[set.new.worn + 2] end
+        elseif set.pieces < 0 then
+            bonuses[1], sign = set.old.last, -1
+        end
+        for _, bonus in pairs(bonuses) do
+            change = change + sign * Worth(bonus)
+            local side = sign > 0 and added or removed
+            side[#side + 1] = bonus
+        end
+    end
+    WornScore()
+    for i, cap in ipairs(Weights().CAPS) do
+        local after = wornCapped[i]
+        for _, stats in ipairs(added) do after = after + Amount(stats, cap) end
+        for _, stats in ipairs(removed) do after = after - Amount(stats, cap) end
+        change = change + Value(cap, after) - Value(cap, wornCapped[i])
+    end
+    return change
+end
+
 -- Everything the character is worth: what is worn, and what the character is
 -- with nothing on, which grows with level.
 local function Whole()
@@ -431,6 +485,26 @@ function ns.Compare(item, slot, level, either)
     local wornEntry = GetInventoryItemLink("player", bestSlot) and Read(GetInventoryItemLink("player", bestSlot))
     local lost = wornEntry and wornEntry.enchant and not Read(item).enchant and Worth(wornEntry.enchant) or 0
     return best, bestSlot, #slots > 1, lost > 0 and lost or nil
+end
+
+-- What a piece is worth in a hand, to rank the pieces to try together. Nil
+-- while the client has not loaded it.
+function ns.HandScore(item, slot)
+    return Score(item, slot)
+end
+
+-- How much better two pieces are in the two hands than what is in them now.
+--   gain = ns.ComparePair(mainHand, offHand)
+-- Either may be the piece already in that hand. Nil while a piece has not
+-- loaded, and for a difference too small to be worth changing for.
+function ns.ComparePair(main, off)
+    local mainScore, offScore = Score(main, MAINHAND), Score(off, OFFHAND)
+    local wornMain, wornOff = EquippedScore(MAINHAND), EquippedScore(OFFHAND)
+    if not (mainScore and offScore and wornMain and wornOff) then return nil end
+    local gain = mainScore + offScore - wornMain - wornOff
+        + PairChange({ main, off }, GetInventoryItemLink("player", MAINHAND), GetInventoryItemLink("player", OFFHAND))
+    if math.abs(gain) < NEGLIGIBLE * Whole() then return nil end
+    return gain
 end
 
 -- One decimal under ten, none above: 0.4, 3.5, 22.

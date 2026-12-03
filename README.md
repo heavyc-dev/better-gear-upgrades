@@ -115,6 +115,8 @@ What a character is worth with nothing on is measured with the simulator, for ea
 
 A difference of less than half a percent of everything the character is worth is treated as none: the piece is neither an upgrade nor a downgrade.
 
+Where two pieces for the two hands gain more together than the best change to either hand does alone, they are offered as one: a one-hander and an off-hand piece that beat your two-hander, which neither does by itself, or two weapons of a set whose bonus takes both. The pieces tried are the best few for each hand among what is in your hands, in your bags, and to be had now.
+
 Rings and trinkets are compared with the weaker of the two worn. A two-hander is compared with both hands together. A one-hander that can go in either hand is compared with the hand it does best in; in the lists it is offered for both hands, except that the main hand's best is not offered for the off hand too.
 
 ### What gear is considered

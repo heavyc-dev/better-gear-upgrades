@@ -378,6 +378,9 @@ end
 --   carried, next, loading = ns.SlotAdvice(slot)
 function ns.SlotAdvice(slot)
     local upgrades, loading = ns.SlotUpgrades(slot)
+    -- For a hand, two pieces together may be the thing to get.
+    local pair = (slot == MAINHAND or slot == OFFHAND) and ns.HandPair()
+    if pair then return nil, pair, loading end
     local inBags, next
     for _, upgrade in ipairs(upgrades) do
         if upgrade[8] == OWNED then
@@ -392,6 +395,79 @@ function ns.SlotAdvice(slot)
     return inBags, next, loading
 end
 
+-- How many of the best pieces for each hand are tried with one another.
+local PAIR_DEPTH = 6
+
+-- The best pieces to be had now for a hand, best first: the one in it, those
+-- carried, and those to go and get. Two-handers are left out: they pair with
+-- nothing. Each is { link = , score = , worn = true for the one in the hand,
+-- or source, place, near and id as an upgrade has them }.
+local function HandPieces(slot)
+    local pieces, seen = {}, {}
+    local function Add(link, piece)
+        if seen[link] or select(4, C_Item.GetItemInfoInstant(link)) == "INVTYPE_2HWEAPON" then return end
+        seen[link] = true
+        piece.link, piece.score = link, ns.HandScore(link, slot)
+        if piece.score then pieces[#pieces + 1] = piece end
+    end
+    local worn = GetInventoryItemLink("player", slot)
+    if worn then Add(worn, { worn = true }) end
+    for _, piece in ipairs(Carried()) do
+        local link = piece[1]
+        for _, fits in ipairs(ns.SlotsFor(link) or {}) do
+            local tooltip = fits == slot and C_TooltipInfo.GetHyperlink and C_TooltipInfo.GetHyperlink(link)
+            if fits == slot and not ns.Unusable(tooltip) then
+                Add(link, { source = NEAR_PLACE[OWNED], place = NEAR_PLACE[OWNED], near = OWNED })
+            end
+        end
+    end
+    for _, upgrade in ipairs((ns.SlotUpgrades(slot, "all"))) do
+        local _, link = C_Item.GetItemInfo(upgrade[1])
+        -- upgrade[7] is the level it takes, when that is not yet the player's.
+        if link and not upgrade[7] then
+            Add(link, { id = upgrade[1], source = upgrade[3], place = upgrade[6], near = upgrade[8] })
+        end
+    end
+    table.sort(pieces, function(a, b) return a.score > b.score end)
+    for i = #pieces, PAIR_DEPTH + 1, -1 do pieces[i] = nil end
+    return pieces
+end
+
+-- The two pieces that are best in the two hands together, as one upgrade,
+-- when they gain more than the best change to each hand by itself does: a
+-- one-hander and an off hand piece that beat a two-hander, which neither
+-- does alone, or two pieces of a set whose bonus takes both. Nil when there
+-- is none. The upgrade is as ns.SlotUpgrades gives them, for the piece of
+-- the two to go and get, with `pair` the two pieces' names.
+function ns.HandPair()
+    local best, bestMain, bestOff
+    local offs = HandPieces(OFFHAND)
+    for _, main in ipairs(HandPieces(MAINHAND)) do
+        for _, off in ipairs(offs) do
+            local gain = main.link ~= off.link and not (main.worn and off.worn) and ns.ComparePair(main.link, off.link)
+            if gain and (not best or gain > best) then best, bestMain, bestOff = gain, main, off end
+        end
+    end
+    -- What the hands gain by the best single change to each.
+    local alone = 0
+    for _, slot in ipairs({ MAINHAND, OFFHAND }) do
+        local top = ns.SlotUpgrades(slot)[1]
+        alone = alone + (top and top[5] or 0)
+    end
+    if not best or best <= alone + 0.01 then return nil end
+    local names, sources, lead = {}, {}, nil
+    for _, piece in ipairs({ bestMain, bestOff }) do
+        names[#names + 1] = C_Item.GetItemInfo(piece.link)
+        if not piece.worn then
+            sources[#sources + 1] = piece.source
+            -- The piece to go and get, before one that is already carried.
+            if not lead or (lead.near == OWNED and piece.near ~= OWNED) then lead = piece end
+        end
+    end
+    return { lead.id or C_Item.GetItemInfoInstant(lead.link), ns.GainText(best), table.concat(sources, " + "),
+        names[1], best, lead.place, nil, lead.near, lead.link, pair = table.concat(names, " + ") }
+end
+
 -- Inventory slots in the order the character panel reads: down the left
 -- column, down the right, then the weapons. The two rings are one entry, and
 -- so are the two trinkets: see PAIRED.
@@ -400,7 +476,9 @@ local PAIRED = { [11] = 12, [13] = 14 }
 ns.GEAR_SLOTS, ns.PAIRED = GEAR_SLOTS, PAIRED
 
 -- Upgrades across every slot, in panel order and best first within a slot.
---   list, loading = ns.AllUpgrades(perSlot [, matches [, scope]])
+--   list, loading = ns.AllUpgrades(perSlot [, matches [, scope [, paired]]])
+-- With `paired`, the main hand's upgrades start with ns.HandPair's, when
+-- there is one: an entry with `pair`, the names of its two pieces.
 -- list holds { slot, itemID, gainText, sourceText, name, gain, place, level,
 -- near, link }; level, near, link and scope as for ns.SlotUpgrades. At most perSlot
 -- are taken from a slot. With matches(slot, upgrade), only upgrades it accepts
@@ -408,10 +486,15 @@ ns.GEAR_SLOTS, ns.PAIRED = GEAR_SLOTS, PAIRED
 -- trinkets likewise. A weapon that fits either hand is listed for both, but
 -- the main hand's best is not offered to the off hand as well: it cannot be
 -- in two hands.
-function ns.AllUpgrades(perSlot, matches, scope)
+function ns.AllUpgrades(perSlot, matches, scope, paired)
     local list, loading, mainHandBest = {}, false, nil
     for _, slot in ipairs(GEAR_SLOTS) do
         local upgrades, slotLoading = ns.SlotUpgrades(slot, scope)
+        local pair = paired and slot == MAINHAND and ns.HandPair()
+        if pair then
+            list[#list + 1] = { slot, pair[1], pair[2], pair[3], pair[4], pair[5], pair[6], pair[7], pair[8], pair[9],
+                pair = pair.pair }
+        end
         if PAIRED[slot] then
             local other, otherLoading = ns.SlotUpgrades(PAIRED[slot], scope)
             slotLoading = slotLoading or otherLoading

@@ -976,6 +976,29 @@ class AddonTest(unittest.TestCase):
         self.w.fire("ITEM_DATA_LOAD_RESULT", 1, False)
         self.assertEqual(len(self.w.timers), 0)
 
+    def test_two_pieces_for_the_hands_are_offered_as_one_when_only_together_they_gain(self):
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        self.item(99003, name="Buckler", stats={AGI: 150}, loc="INVTYPE_SHIELD", **{"class": 4, "sub": 6})
+        self.equip(s16=99002)  # Big Sword, a two-hander: 30 dps at 16.71, 501.3
+        self.w.bags[99003] = 1
+        # Arms: the barb is 339.48 in the main hand and the buckler 264. Neither beats the sword
+        # alone, and nothing goes in the off hand beside it. Together they are 102.18 more.
+        self.assertEqual(self.w.hoverItem(5191), "")
+        self.assertEqual(self.w.hoverSlot(16).split("|r")[0], "Next upgrade: Cruel Barb + Buckler")
+        self.open_panel()
+        self.assertEqual(self.w.panelRows().split("\n")[-2:], [
+            "# Main Hand",
+            "Cruel Barb + Buckler | +102 (+18%) | Drop: Edwin VanCleef, Area1581 + In your bags",
+        ])
+        # The row is the piece of the two to go and get: its tooltip, and its link on a click.
+        self.w.lastRow.scripts.OnEnter(self.w.lastRow)
+        self.assertEqual(self.lua.globals().GameTooltip.shownItem, 5191)
+        # With the buckler gone there is no pair, and no one-hander worth the sword.
+        self.w.bags[99003] = 0
+        self.w.fire("BAG_UPDATE_DELAYED")
+        self.w.runTimers()
+        self.assertNotIn("Cruel Barb", self.w.panelRows())
+
     # Upgrades panel ----------------------------------------------------
 
     def open_panel(self):
