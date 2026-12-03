@@ -118,11 +118,15 @@ local RETRIBUTION = { AP = 1, STR = 2.2, AGI = 2.16, INT = 2.07, DMG = 2.17, HOL
 
 -- Each tree on the simulator's site's build for it, all three ranged. Attack
 -- power on gear is ranged attack power too, and is worth what that is.
-local HUNTER_BM = { AGI = 1, INT = 0.87, RAP = 0.36, AP = 0.36, HIT = 1.29, CRIT = 1, HASTE = 0.47, MP5 = 0.48, RDPS = 2.96,
+-- Intellect and mana regeneration are as measured alone, not the mean with a
+-- raid: a hunter with no one's buffs is out of mana inside a minute, and with
+-- the mean a change of gear came to a quarter to a half more than was said.
+-- They are measured on a gain. A loss costs more, by up to half again.
+local HUNTER_BM = { AGI = 1, INT = 1.43, RAP = 0.36, AP = 0.36, HIT = 1.29, CRIT = 1, HASTE = 0.47, MP5 = 1, RDPS = 2.96,
     STA = 0.2, ARMOR = 0.01 }
-local HUNTER_MM = { AGI = 1, INT = 1.17, RAP = 0.38, AP = 0.38, HIT = 1.17, CRIT = 0.87, HASTE = 0.57, MP5 = 0.72, RDPS = 3.5,
+local HUNTER_MM = { AGI = 1, INT = 2, RAP = 0.38, AP = 0.38, HIT = 1.17, CRIT = 0.87, HASTE = 0.57, MP5 = 1.42, RDPS = 3.5,
     STA = 0.2, ARMOR = 0.01 }
-local HUNTER_SV = { AGI = 1, INT = 0.96, RAP = 0.34, AP = 0.34, HIT = 1, CRIT = 0.76, HASTE = 0.57, MP5 = 0.6, RDPS = 3.13,
+local HUNTER_SV = { AGI = 1, INT = 1.62, RAP = 0.34, AP = 0.34, HIT = 1, CRIT = 0.76, HASTE = 0.57, MP5 = 1.22, RDPS = 3.13,
     STA = 0.2, ARMOR = 0.01 }
 
 -- Each tree on the simulator's site's build for it: Mutilate, Sinister Strike with a slow main hand, Hemorrhage.
@@ -213,7 +217,7 @@ end
 local BASE = {
     [ARMS] = 435, [FURY] = 620, [PROTECTION] = 125,
     [HOLY_PALADIN] = 1075, [PROTECTION_PALADIN] = 130, [RETRIBUTION] = 1410,
-    [HUNTER_BM] = 680, [HUNTER_MM] = 440, [HUNTER_SV] = 405,
+    [HUNTER_BM] = 635, [HUNTER_MM] = 375, [HUNTER_SV] = 350,
     [ASSASSINATION] = 1090, [COMBAT] = 560, [SUBTLETY] = 700,
     [DISCIPLINE] = 945, [HOLY] = 665, [SHADOW] = 645,
     [ELEMENTAL] = 355, [ENHANCEMENT] = 1440, [RESTORATION_SHAMAN] = 1040,
