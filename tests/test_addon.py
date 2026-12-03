@@ -560,7 +560,7 @@ class AddonTest(unittest.TestCase):
         self.boot(**{"class": "WARRIOR", "classID": 1})
         self.equip(s16=2140, s17=99003)
         # Arms: 16.71 per dps, 1.76 per agility. Knife 85.31 + Buckler 88; Sword 501.3.
-        self.assertEqual(self.w.hoverItem(99002), "Upgrade +328 Attack Power (+98%)")
+        self.assertEqual(self.w.hoverItem(99002), "Upgrade +328 Attack Power (+116%)")
 
     def test_rating_stats_are_weighed_per_point(self):
         self.boot(**{"class": "WARRIOR", "classID": 1})
@@ -570,7 +570,7 @@ class AddonTest(unittest.TestCase):
                   loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
         self.equip(s5=99010)
         # Arms: 10 strength is 22. 14 crit rating (1%) at 2.32 each is 32.48.
-        self.assertEqual(self.w.hoverItem(99011), "Upgrade +10 Attack Power (+5.8%)")
+        self.assertEqual(self.w.hoverItem(99011), "Upgrade +10 Attack Power (+8%)")
 
     def test_weapon_damage_is_worth_less_in_the_off_hand(self):
         self.boot(**{"class": "ROGUE", "classID": 4})
@@ -599,7 +599,7 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.hoverItem(99007), "")  # no points: Shadow
         self.w.spent = self.lua.table_from([5, 0, 0])
         self.w.fire("TRAIT_CONFIG_UPDATED")
-        self.assertEqual(self.w.hoverItem(99007), "Upgrade +10 Healing (+7%)")
+        self.assertEqual(self.w.hoverItem(99007), "Upgrade +10 Healing (+7.8%)")
 
     def test_no_line_against_a_worn_trinket_it_cannot_score(self):
         self.boot()
@@ -649,7 +649,7 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.hoverItem(99007), "")
         self.w.spent = self.lua.table_from([0, 5, 0])
         self.w.fire("ACTIVE_TALENT_GROUP_CHANGED")
-        self.assertEqual(self.w.hoverItem(99007), "Upgrade +10 Healing (+7%)")
+        self.assertEqual(self.w.hoverItem(99007), "Upgrade +10 Healing (+7.8%)")
 
     def test_worn_piece_still_loading_is_not_taken_for_nothing(self):
         self.boot()
@@ -908,7 +908,7 @@ class AddonTest(unittest.TestCase):
         self.item(1275, name="Deputy Chain Coat", req=19, stats={AGI: 40},
                   loc="INVTYPE_CHEST", **{"class": 4, "sub": 3})
         quest_name = self.ns.quests[219].split("^")[0]
-        self.assertEqual(self.w.hoverSlot(5).split(",")[0], "Next upgrade: Deputy Chain Coat|r +70 (+44%)\nQuest: " + quest_name)
+        self.assertEqual(self.w.hoverSlot(5).split(",")[0], "Next upgrade: Deputy Chain Coat|r +70 (+64%)\nQuest: " + quest_name)
         self.w.completed[219] = True
         self.w.fire("QUEST_TURNED_IN")
         self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
@@ -1162,17 +1162,17 @@ class AddonTest(unittest.TestCase):
         self.w.choose(self.w.grouping, "Route")
         self.assertEqual(self.w.panelRows().split("\n"), [
             "# In your quest log (1)",
-            "Deputy Chain Coat | +5.3 (+1%) | Quest: " + quest + ", Area44 (in your log)",
+            "Deputy Chain Coat | +5.3 (+1.2%) | Quest: " + quest + ", Area44 (in your log)",
             "# Area1581 (1)",
-            "Blackened Defias Armor | +16 (+3.1%) | Drop: Edwin VanCleef, Area1581",
-            "# Total: +16 Attack Power (+3.1%) in 2 locations",  # the slot's better piece is the one counted
+            "Blackened Defias Armor | +16 (+3.5%) | Drop: Edwin VanCleef, Area1581",
+            "# Total: +16 Attack Power (+3.5%) in 2 locations",  # the slot's better piece is the one counted
         ])
         self.w.log[219] = "ready"
         self.w.fire("QUEST_LOG_UPDATE")
         self.w.runTimers()  # the log changes in bursts: the open list waits for it to settle
         self.assertEqual(self.w.panelRows().split("\n")[:2], [
             "# Ready to turn in (1)",
-            "Deputy Chain Coat | +5.3 (+1%) | Quest: " + quest + ", Area44 (ready to turn in)",
+            "Deputy Chain Coat | +5.3 (+1.2%) | Quest: " + quest + ", Area44 (ready to turn in)",
         ])
         for event in ("QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_LOG_UPDATE"):
             self.assertTrue(self.w.events[event])

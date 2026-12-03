@@ -97,7 +97,8 @@ The weights are in `Weights.lua`:
 
 - **Damage weights** are the level 60 pre-raid weights published by the [wowsims/forever](https://github.com/wowsims/forever) simulator. That includes damage to one school of magic, which is worth the share of your spec's damage that is of that school, and spell penetration, which is worth what it is against a boss.
 - **Stamina and armor** on a damage spec are set by hand, because a damage simulation cannot value staying alive. A caster's intellect, spirit and mana regeneration are worth what the simulator finds them to add to damage, which is little.
-- **Mage, Warlock, Holy and Protection Paladin, and Restoration Druid and Shaman** have no published weights yet and follow the nearest spec that does. A mage's damage is taken to be of the school of the talent tree, an Affliction warlock's to be shadow, and the other two warlock trees' to be half shadow and half fire.
+- **Mage and Warlock** have no published weights: theirs are measured here with the simulator, on its default build for each talent tree, the same way it measures its own.
+- **Holy and Protection Paladin, and Restoration Druid and Shaman** have neither, and follow the nearest spec that does.
 - **All three Hunter trees** share one set of weights, the simulator's ranged build, and a wand's damage is given a weight by hand.
 
 ### The two numbers
@@ -129,7 +130,7 @@ A piece is listed only if all of these hold:
 
 - **The weights are for level 60.** Below that, hit, crit, haste, and expertise are likely worth somewhat less than scored.
 - **Hit and expertise are capped by what your gear carries**, at the rating the simulator finds they stop helping its build for your spec against a boss. Hit or expertise from talents the build does not have, or lacks, moves your own cap from that. Crit, haste and armor are worth the same to the last point.
-- **The percent is truest at level 60, unbuffed, against a boss**, which is what was measured. With raid buffs and consumables a character is worth about a third more, so the same piece adds a smaller share than shown. Below 60 the share is an estimate. For healers, tanks and Arms warriors, which the simulator has no build to measure, it is an estimate at any level.
+- **The percent is truest at level 60, unbuffed, against a boss**, which is what was measured. With raid buffs and consumables a character is worth about a third more, so the same piece adds a smaller share than shown. Below 60 the share is an estimate. For healers and tanks, which the simulator has no damage build to measure, it is an estimate at any level.
 - **Scores do not count** enchants, procs, or weapon speed.
 - **Only effects that are a stat are scored.** A "Use:" effect, a proc, a resistance, or attack power against one kind of creature counts for nothing, on a piece or as a set bonus, so a piece worth only such an effect, as most trinkets are, is never called an upgrade or a downgrade. The effects are known by their English wording: in another language they count for nothing.
 - **A set bonus you have is counted as lost with any piece of the set.** A tooltip does not say how many pieces that bonus takes, so replacing a set piece costs the set's last bonus even when the set has a piece to spare.

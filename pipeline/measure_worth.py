@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Measure what a character is worth with no gear, for BASE in Weights.lua.
+"""Measure with the simulator what Weights.lua cannot take from its published weights.
+
+With --weights: the stat weights of the mage and warlock builds, which it
+publishes none for, as the DPS a point of each stat adds to the build as it
+stands over the DPS a point of spell damage adds.
+
+Otherwise: what a character is worth with no gear, for BASE.
 
 A gain shown as a percent is the gain over everything the character is worth:
 the score of its gear, and what it is worth with nothing on. The second part
@@ -21,6 +27,7 @@ To run it, with Go and protoc on the path:
     python path/to/measure_worth.py --patch .       # the test runner writes each default request out
     BGU_DUMP=/some/dir go test --tags=with_db ./sim/... -count=1
     python path/to/measure_worth.py . /some/dir
+    python path/to/measure_worth.py --weights . /some/dir
 
 Needs `lupa` (pip install lupa), to score gear with Weights.lua itself.
 """
@@ -39,6 +46,7 @@ MAIN_HAND, OFF_HAND, RANGED = 14, 15, 16
 
 # The simulator's build -> the addon's class and talent tree, and the stat its scores are counted in.
 SPEC = {
+    "Arms": ("WARRIOR", 1, ATTACK_POWER),
     "Affliction": ("WARLOCK", 1, SPELL_DAMAGE), "AfflictionWrack": ("WARLOCK", 1, SPELL_DAMAGE),
     "DemonologyFireBrand": ("WARLOCK", 2, SPELL_DAMAGE), "DemonologyShadowBrand": ("WARLOCK", 2, SPELL_DAMAGE),
     "Destruction": ("WARLOCK", 3, SPELL_DAMAGE), "Arcane": ("MAGE", 1, SPELL_DAMAGE), "Fire": ("MAGE", 2, SPELL_DAMAGE),
@@ -60,6 +68,37 @@ KEY = {
     25: "ITEM_MOD_DODGE_RATING_SHORT", 26: "ITEM_MOD_PARRY_RATING_SHORT", 27: "RESISTANCE0_NAME",
     31: "ITEM_MOD_MANA_REGENERATION_SHORT",
 }
+
+
+# For --weights: the simulator's number for a stat -> its name in Weights.lua, and how much is added.
+CASTER = {5: ("DMG", 40), 6: ("ARCANE", 40), 7: ("FIRE", 40), 8: ("FROST", 40), 11: ("SHADOW", 40),
+          12: ("PIERCE", 20), 17: ("SHIT", 20), 18: ("SCRIT", 40), 19: ("HASTE", 40), 3: ("INT", 100),
+          13: ("SPI", 100), 31: ("MP5", 60)}
+UNPUBLISHED = ("Arcane", "Fire", "Frost", "Affliction", "AfflictionWrack", "DemonologyFireBrand",
+               "DemonologyShadowBrand", "Destruction")
+
+
+def arms(sim, requests):
+    """An Arms request, which the simulator's tests do not write out: the Fury one with the Arms gear,
+    talents and rotation of its site."""
+    request = json.loads((requests / "TestDpsWarrior-Average-Default.json").read_text(encoding="utf-8"))
+    player = request["raid"]["parties"][0]["players"][0]
+    site = sim / "ui" / "specs" / "warrior" / "dps"
+    player["equipment"] = json.loads((site / "gear_sets" / "prebis_arms.gear.json").read_text(encoding="utf-8"))
+    player["rotation"] = json.loads((site / "apls" / "arms.apl.json").read_text(encoding="utf-8"))
+    player["talentsString"] = "30303213132215201-55050000002-2"
+    player["dpsWarrior"]["options"]["classOptions"]["defaultStance"] = "WarriorStanceBattle"
+    (requests / "TestArms-Average-Default.json").write_text(json.dumps(request), encoding="utf-8")
+
+
+def measure_weights(sim, requests):
+    cli = next(path for path in (sim / "bin" / "wowsimcli.exe", sim / "bin" / "wowsimcli") if path.exists())
+    for name in UNPUBLISHED:
+        request = json.loads((requests / f"Test{name}-Average-Default.json").read_text(encoding="utf-8"))
+        plain = dps(cli, request)
+        gains = {stat: (dps(cli, request, {stat: step}) - plain) / step for stat, (_, step) in CASTER.items()}
+        print(f"{name:22} " + "  ".join(f"{CASTER[stat][0]} {gain / gains[SPELL_DAMAGE]:.2f}"
+                                         for stat, gain in gains.items()))
 
 
 def patch(sim):
@@ -153,6 +192,7 @@ def measure(sim, requests):
     items = {item["id"]: item for item in db["items"]}
     suffixes = {suffix["id"]: suffix for suffix in db["randomSuffixes"]}
     cli = next(path for path in (sim / "bin" / "wowsimcli.exe", sim / "bin" / "wowsimcli") if path.exists())
+    arms(sim, requests)
 
     print(f"{'build':22} {'class':8} tree  gear   worth solo / raid   base solo / raid")
     for name, (cls, tree, unit) in SPEC.items():
@@ -169,6 +209,8 @@ def measure(sim, requests):
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--patch":
         patch(Path(sys.argv[2]))
+    elif len(sys.argv) == 4 and sys.argv[1] == "--weights":
+        measure_weights(Path(sys.argv[2]), Path(sys.argv[3]))
     elif len(sys.argv) == 3:
         measure(Path(sys.argv[1]), Path(sys.argv[2]))
     else:

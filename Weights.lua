@@ -105,27 +105,28 @@ local ENHANCEMENT = { STR = 2.2, AGI = 1.32, INT = 1.99, AP = 1, DMG = 1.27, FIR
 -- Estimate: Holy priest, with less use for spirit.
 local RESTORATION_SHAMAN = { HEAL = 1, SCRIT = 0.3, HASTE = 0.5, INT = 0.35, SPI = 0.1, MP5 = 0.8, STA = 0.3 }
 
--- Estimate: Elemental shaman.
-local MAGE = { DMG = 1, SHIT = 1.18, SCRIT = 0.7, HASTE = 1, INT = 0.19, SPI = 0.02, MP5 = 0.04, STA = 0.3,
-    RDPS = 1 }
--- Estimate: Shadow priest, with more stamina because health is a warlock's mana.
-local WARLOCK = { DMG = 1, SHIT = 1.2, SCRIT = 0.8, HASTE = 0.8, INT = 0.26, STA = 0.5, RDPS = 1 }
+-- The simulator publishes no weights for mages and warlocks. These are
+-- measured on its default build for each tree as it measures its own, see
+-- pipeline/measure_worth.py: the DPS a point of the stat adds over the DPS a
+-- point of spell damage adds. Affliction and Demonology have two builds
+-- each, which differ most in the school they cast: theirs are the mean.
+local ARCANE_MAGE = { DMG = 1, ARCANE = 0.9, FIRE = 0.1, PIERCE = 2.6, SHIT = 1.48, SCRIT = 0.71, HASTE = 0.96,
+    INT = 0.99, SPI = 0.28, MP5 = 0.29, STA = 0.3, RDPS = 1 }
+local FIRE_MAGE = { DMG = 1, ARCANE = 0.12, FIRE = 0.88, PIERCE = 2.25, SHIT = 1.52, SCRIT = 0.75, HASTE = 0.28,
+    INT = 0.38, SPI = 0.08, MP5 = 0.13, STA = 0.3, RDPS = 1 }
+local FROST_MAGE = { DMG = 1, FROST = 1, PIERCE = 2.13, SHIT = 1.49, SCRIT = 0.6, HASTE = 1, INT = 0.5, SPI = 0.28,
+    MP5 = 0.65, STA = 0.3, RDPS = 1 }
+-- More stamina than other casters by hand: health is a warlock's mana.
+local AFFLICTION = { DMG = 1, SHADOW = 0.96, FIRE = 0.05, PIERCE = 0.7, SHIT = 0.84, SCRIT = 0.78, HASTE = 0.6,
+    INT = 0.3, SPI = 0.06, MP5 = 0.21, STA = 0.5, RDPS = 1 }
+local DEMONOLOGY = { DMG = 1, SHADOW = 0.55, FIRE = 0.49, PIERCE = 1.33, SHIT = 1.36, SCRIT = 0.68, HASTE = 0.68,
+    INT = 0.36, SPI = 0.08, MP5 = 0.3, STA = 0.5, RDPS = 1 }
+local DESTRUCTION = { DMG = 1, SHADOW = 0.35, FIRE = 0.67, PIERCE = 1.43, SHIT = 1.11, SCRIT = 0.73, HASTE = 0.53,
+    INT = 0.32, SPI = 0.11, MP5 = 0.28, STA = 0.5, RDPS = 1 }
 
 local BALANCE = { DMG = 1, ARCANE = 0.62, NATURE = 0.38, SHIT = 1.15, SCRIT = 0.72, HASTE = 1, INT = 0.23,
     SPI = 0.02, MP5 = 0.08, STA = 0.3 }
 
--- A set with more in it.
-local function With(set, more)
-    local copy = {}
-    for stat, weight in pairs(set) do copy[stat] = weight end
-    for stat, weight in pairs(more) do copy[stat] = weight end
-    return copy
-end
--- Estimates: a mage's damage is of the school of the tree, an Affliction
--- warlock's is shadow, and the other two trees cast both shadow and fire.
-local ARCANE_MAGE, FIRE_MAGE, FROST_MAGE = With(MAGE, { ARCANE = 1 }), With(MAGE, { FIRE = 1 }), With(MAGE, { FROST = 1 })
-local AFFLICTION = With(WARLOCK, { SHADOW = 1 })
-local DEMONOLOGY, DESTRUCTION = With(WARLOCK, { SHADOW = 0.5, FIRE = 0.5 }), With(WARLOCK, { SHADOW = 0.5, FIRE = 0.5 })
 -- Cat. A druid with most points in Feral is scored as a cat, not a bear.
 local FERAL = { STR = 0.59, AGI = 0.65, AP = 0.24, HIT = 0.52, CRIT = 0.51, HASTE = 0.39, EXP = 0.49,
     MDPS = 2.14, STA = 0.15, ARMOR = 0.005 }
@@ -163,18 +164,17 @@ end
 -- default build for the spec, unbuffed and with no consumables, over the DPS
 -- one more point of the stat adds, is what the whole character is worth in
 -- points; less this addon's score of that build's gear, this is left.
--- Estimates, where the simulator has no build to measure: Arms as Fury, a
--- healer as the casters come out on average, a tank from the health it has
--- unclothed.
+-- Estimates, where the simulator has no build to measure: a healer as the
+-- casters come out on average, a tank from the health it has unclothed.
 local BASE = {
-    [ARMS] = 505, [FURY] = 505, [PROTECTION] = 300,
-    [HOLY_PALADIN] = 450, [PROTECTION_PALADIN] = 300, [RETRIBUTION] = 1145,
+    [ARMS] = 345, [FURY] = 505, [PROTECTION] = 300,
+    [HOLY_PALADIN] = 405, [PROTECTION_PALADIN] = 300, [RETRIBUTION] = 1145,
     [HUNTER] = 530,
     [ASSASSINATION] = 295, [COMBAT] = 295, [SUBTLETY] = 295,
-    [DISCIPLINE] = 450, [HOLY] = 450, [SHADOW] = 730,
-    [ELEMENTAL] = 495, [ENHANCEMENT] = 1275, [RESTORATION_SHAMAN] = 450,
-    [ARCANE_MAGE] = 655, [FIRE_MAGE] = 470, [FROST_MAGE] = 410,
-    [AFFLICTION] = 235, [DEMONOLOGY] = 345, [DESTRUCTION] = 330,
+    [DISCIPLINE] = 405, [HOLY] = 405, [SHADOW] = 730,
+    [ELEMENTAL] = 495, [ENHANCEMENT] = 1275, [RESTORATION_SHAMAN] = 405,
+    [ARCANE_MAGE] = 470, [FIRE_MAGE] = 395, [FROST_MAGE] = 315,
+    [AFFLICTION] = 245, [DEMONOLOGY] = 325, [DESTRUCTION] = 330,
     [BALANCE] = 340, [FERAL] = 1045,
 }
 
@@ -190,12 +190,11 @@ local BASE = {
 -- at 65. The ratings are what gear must carry given the build's talents: a
 -- character with fewer talents for hit than the build has, or more, meets
 -- the cap later or sooner than this says.
--- Estimates, with no build to measure: Arms, as Fury's first stretch, since
--- a two-hander's swings miss no more than its specials do; a tank's expertise.
+-- Estimate, with no build to measure: a tank's expertise.
 local EXPERTISE_CAP = { { 65, 1 } }
 local ROGUE_HIT = { { 50, 1.9 }, { 235, 1 } }
 local CAPS = {
-    [ARMS] = { HIT = { { 80, 1 } }, EXP = EXPERTISE_CAP },
+    [ARMS] = { HIT = { { 60, 1 } }, EXP = EXPERTISE_CAP },
     [FURY] = { HIT = { { 80, 1 }, { 170, 0.68 }, { math.huge, 0.35 } }, EXP = EXPERTISE_CAP },
     [PROTECTION] = { EXP = EXPERTISE_CAP }, [PROTECTION_PALADIN] = { EXP = EXPERTISE_CAP },
     [RETRIBUTION] = { HIT = { { 70, 1 }, { 160, 0.1 } }, EXP = EXPERTISE_CAP },
