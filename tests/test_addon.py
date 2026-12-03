@@ -614,8 +614,8 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.hoverItem(99007), "")  # no points: Shadow
         self.w.spent = self.lua.table_from([5, 0, 0])
         self.w.fire("TRAIT_CONFIG_UPDATED")
-        # A Discipline priest is worth 390 at 60 with nothing on, so 123.5 at 19.
-        self.assertEqual(self.w.hoverItem(99007), "Upgrade +10 Healing (+8.1%)")
+        # A Discipline priest is worth 945 at 60 with nothing on, so 299 at 19.
+        self.assertEqual(self.w.hoverItem(99007), "Upgrade +10 Healing (+3.3%)")
 
     def test_no_line_against_a_worn_trinket_it_cannot_score(self):
         self.boot()
@@ -665,8 +665,8 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.hoverItem(99007), "")
         self.w.spent = self.lua.table_from([0, 5, 0])
         self.w.fire("ACTIVE_TALENT_GROUP_CHANGED")
-        # A Holy priest is worth 255 at 60 with nothing on, so 80.75 at 19.
-        self.assertEqual(self.w.hoverItem(99007), "Upgrade +10 Healing (+12%)")
+        # A Holy priest is worth 665 at 60 with nothing on, so 211 at 19.
+        self.assertEqual(self.w.hoverItem(99007), "Upgrade +10 Healing (+4.7%)")
 
     def test_worn_piece_still_loading_is_not_taken_for_nothing(self):
         self.boot()

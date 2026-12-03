@@ -25,16 +25,17 @@ Otherwise: what the character is worth with no gear, for BASE.
 With --healers: the weights of the healers, and their worth. A healer casting
 without pause is out of mana well inside a fight, and one who never ran out
 would have no use for mana, so neither run alone says what a stat is worth.
-Each stat is measured in two parts over a fight of three minutes:
+A healer is worth the mean of the two, over a fight of three minutes:
 
-    throughput = the healing a point adds with mana that never runs out
-    mana       = the mana a point adds: to the pool, to what is regenerated
-                 while casting, less what it makes the same casts cost
-    value      = throughput + HALF of (mana x healing done per mana spent)
+    unbound = the healing done with mana that never runs out
+    bound   = the healing the mana there is pays for: the pool and what is
+              regenerated while casting, times healing done per mana spent
+    worth   = HALF of unbound + HALF of bound
 
-Half, between the healer who never runs dry and the one who always does. The
-simulator regenerates mana as the game does, less within five seconds of a
-cast, so spirit counts for what it gives while casting.
+and a weight is what a point adds to that worth, over what a point of healing
+adds. Haste adds to the first half only, mana to the second only, healing and
+crit to both. The simulator regenerates mana as the game does, less within
+five seconds of a cast, so spirit counts for what it gives while casting.
 
 The priests are the simulator's builds. It has no rotation for a Holy paladin,
 and neither build nor gear for a Restoration shaman or druid: those three cast
@@ -217,15 +218,20 @@ def one_heal(cli, request, extra, seconds):
     return {"healing": player["hps"]["avg"] * seconds, "gained": gained, "spent": spent}
 
 
+def healer_mix(free, pool):
+    """A healer's worth, in healing over the fight: the mean of what they heal with mana that never
+    runs out and what the mana they have pays for."""
+    bound = free["healing"] / free["spent"] * (pool + free["gained"])
+    return (1 - MANA_SHARE) * free["healing"] + MANA_SHARE * bound
+
+
 def healer_worth(cli, request):
-    """What the healer is worth as they stand, in healing over the fight: what they heal with mana
-    that never runs out, less the share of it that the mana they lack would have bought."""
+    """What the healer is worth as they stand."""
     with ThreadPoolExecutor(2) as pool:
         free = pool.submit(one_heal, cli, request, {MANA: BOTTOMLESS}, HEALER_FIGHT)
         dry = pool.submit(one_heal, cli, request, {}, DRY_FIGHT)
         free, dry = free.result(), dry.result()
-    return free["healing"] + MANA_SHARE * free["healing"] / free["spent"] * (
-        dry["spent"] - dry["gained"] + free["gained"] - free["spent"])
+    return healer_mix(free, dry["spent"] - dry["gained"])
 
 
 def healer_values(cli, request):
@@ -239,15 +245,12 @@ def healer_values(cli, request):
     base = free[0]
     if not base["spent"] or not base["healing"]:
         return None, None
-    per_mana = base["healing"] / base["spent"]
     pools = [run["spent"] - run["gained"] for run in dry]
+    whole = healer_mix(base, pools[0])
     values = {}
     for (stat, (key, step)), run in zip(HEALER.items(), free[1:]):
-        mana = ((run["gained"] - base["gained"]) - (run["spent"] - base["spent"])) / step
-        if stat == INTELLECT:
-            mana += (pools[1] - pools[0]) / POOL_STEP
-        values[key] = (run["healing"] - base["healing"]) / step + MANA_SHARE * per_mana * mana
-    whole = base["healing"] + MANA_SHARE * per_mana * (pools[0] + base["gained"] - base["spent"])
+        pool = pools[0] + ((pools[1] - pools[0]) / POOL_STEP * step if stat == INTELLECT else 0)
+        values[key] = (healer_mix(run, pool) - whole) / step
     return values, whole
 
 

@@ -65,11 +65,12 @@ ns.DPS_KEY = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT"
 --
 -- Healers are measured with the simulator too, another way. One casting
 -- without pause is out of mana well inside a fight, and one who never ran out
--- would have no use for mana, so a stat is weighed in two parts over a fight
--- of three minutes: the healing a point adds with mana that never runs out,
--- and the mana a point adds, to the pool or regenerated while casting, less
--- what it makes the same casts cost, as haste does. Mana counts for half the
--- healing it would buy, between the two healers. The priests are the
+-- would have no use for mana, so a healer is worth the mean of the two over
+-- a fight of three minutes: the healing done with mana that never runs out,
+-- and the healing the mana there is pays for, the pool and what is
+-- regenerated while casting. A weight is what a point adds to that, over
+-- what a point of healing adds: haste adds to the first half only, mana to
+-- the second only, healing and crit to both. The priests are the
 -- simulator's builds. The paladin, the shaman and the druid cast a rotation
 -- written for this, the last two in the priest's gear, and the druid's heals
 -- are ours, pipeline/sim/druid_heals.go: the simulator has none.
@@ -107,7 +108,7 @@ local PROTECTION = { STA = 1, STR = 0.34, AGI = 0.47, AP = 0.16, HIT = 0.52, CRI
     DEF = 0.6, DODGE = 0.42, PARRY = 0.34, BV = 0.48, ARMOR = 0.04, MDPS = 0.68 }
 
 -- A crit gives a paladin mana back and Holy Shock again sooner.
-local HOLY_PALADIN = { HEAL = 1, SCRIT = 1.67, HASTE = 0.82, INT = 0.82, SPI = 0.18, MP5 = 0.86, STA = 0.3 }
+local HOLY_PALADIN = { HEAL = 1, SCRIT = 1.94, HASTE = 1.15, INT = 1.14, SPI = 0.28, MP5 = 1.38, STA = 0.3 }
 -- A paladin's threat is Holy Shield's as much as the weapon's: block more, and mana to keep casting.
 local PROTECTION_PALADIN = { STA = 1, STR = 0.13, AGI = 0.39, AP = 0.06, INT = 0.55, DMG = 0.32, MP5 = 0.9, HIT = 0.55,
     CRIT = 0.11, HASTE = 0.1, EXP = 0.79, DEF = 0.81, DODGE = 0.36, PARRY = 0.3, BLOCK = 0.73, BV = 0.12, ARMOR = 0.03,
@@ -132,8 +133,8 @@ local COMBAT = { AP = 1, STR = 1, AGI = 1.62, HIT = 1.22, CRIT = 1.28, HASTE = 0
 local SUBTLETY = { AP = 1, STR = 1, AGI = 1.59, HIT = 0.96, CRIT = 1.22, HASTE = 0.56, EXP = 1.33, MDPS = 7.78,
     ODPS = 2.38, STA = 0.6, ARMOR = 0.02 }
 
-local DISCIPLINE = { HEAL = 1, SCRIT = 0.48, HASTE = 0.68, INT = 0.56, SPI = 0.3, MP5 = 0.96, STA = 0.3 }
-local HOLY = { HEAL = 1, SCRIT = 0.46, HASTE = 0.46, INT = 0.52, SPI = 0.52, MP5 = 0.86, STA = 0.3 }
+local DISCIPLINE = { HEAL = 1, SCRIT = 0.48, HASTE = 1, INT = 0.83, SPI = 0.48, MP5 = 1.53, STA = 0.3 }
+local HOLY = { HEAL = 1, SCRIT = 0.46, HASTE = 0.75, INT = 0.72, SPI = 0.66, MP5 = 1.29, STA = 0.3 }
 local SHADOW = { DMG = 1, SHADOW = 1, PIERCE = 2.03, SHIT = 1, SCRIT = 0.84, INT = 0.4, SPI = 0.14, MP5 = 0.28,
     STA = 0.3, RDPS = 1 }
 
@@ -141,7 +142,7 @@ local ELEMENTAL = { DMG = 1, FIRE = 0.12, NATURE = 0.88, PIERCE = 1.75, SHIT = 1
     INT = 0.62, SPI = 0.19, MP5 = 0.54, STA = 0.3 }
 local ENHANCEMENT = { AP = 1, STR = 2, AGI = 1.32, INT = 3.42, DMG = 1.42, FIRE = 0.62, NATURE = 0.8, PIERCE = 2.43,
     HIT = 5.95, CRIT = 2.7, HASTE = 1.72, EXP = 3.87, MDPS = 13.98, STA = 0.6, ARMOR = 0.02 }
-local RESTORATION_SHAMAN = { HEAL = 1, SCRIT = 0.58, HASTE = 0.84, INT = 0.56, SPI = 0.28, MP5 = 0.91, STA = 0.3 }
+local RESTORATION_SHAMAN = { HEAL = 1, SCRIT = 0.58, HASTE = 1.42, INT = 0.83, SPI = 0.47, MP5 = 1.51, STA = 0.3 }
 
 local ARCANE_MAGE = { DMG = 1, ARCANE = 0.89, FIRE = 0.11, PIERCE = 2.08, SHIT = 0.74, SCRIT = 0.58, HASTE = 0.42,
     INT = 1.13, SPI = 0.34, MP5 = 0.4, STA = 0.3, RDPS = 1 }
@@ -175,7 +176,7 @@ local BALANCE = { DMG = 1, ARCANE = 0.62, NATURE = 0.38, PIERCE = 1.44, SHIT = 0
 -- Cat. A druid with most points in Feral is scored as a cat, not a bear.
 local FERAL = { AP = 1, STR = 2.2, AGI = 2.34, HIT = 1.3, CRIT = 1.91, HASTE = 0.67, EXP = 1.25, MDPS = 7.37,
     STA = 0.6, ARMOR = 0.02 }
-local RESTORATION_DRUID = { HEAL = 1, SCRIT = 0.85, HASTE = 1.2, INT = 0.72, SPI = 0.4, MP5 = 1.1, STA = 0.3 }
+local RESTORATION_DRUID = { HEAL = 1, SCRIT = 0.85, HASTE = 2.19, INT = 1.09, SPI = 0.69, MP5 = 1.89, STA = 0.3 }
 
 -- The stat each set's scores are counted in, so that a score reads as so
 -- much of something the player knows: a point is worth one point of that
@@ -217,14 +218,14 @@ end
 -- of stamina adds.
 local BASE = {
     [ARMS] = 435, [FURY] = 620, [PROTECTION] = 125,
-    [HOLY_PALADIN] = 550, [PROTECTION_PALADIN] = 130, [RETRIBUTION] = 1410,
+    [HOLY_PALADIN] = 1075, [PROTECTION_PALADIN] = 130, [RETRIBUTION] = 1410,
     [HUNTER_BM] = 680, [HUNTER_MM] = 440, [HUNTER_SV] = 405,
     [ASSASSINATION] = 1090, [COMBAT] = 560, [SUBTLETY] = 700,
-    [DISCIPLINE] = 390, [HOLY] = 255, [SHADOW] = 645,
-    [ELEMENTAL] = 355, [ENHANCEMENT] = 1440, [RESTORATION_SHAMAN] = 410,
+    [DISCIPLINE] = 945, [HOLY] = 665, [SHADOW] = 645,
+    [ELEMENTAL] = 355, [ENHANCEMENT] = 1440, [RESTORATION_SHAMAN] = 1040,
     [ARCANE_MAGE] = 435, [FIRE_MAGE] = 410, [FROSTFIRE_MAGE] = 260, [FROST_MAGE] = 345,
     [AFFLICTION] = 155, [AFFLICTION_WRACK] = 150, [DEMONOLOGY] = 235, [DEMONOLOGY_FIRE] = 270, [DEMONOLOGY_SHADOW] = 205, [DESTRUCTION] = 200,
-    [BALANCE] = 270, [FERAL] = 1170, [RESTORATION_DRUID] = 870,
+    [BALANCE] = 270, [FERAL] = 1170, [RESTORATION_DRUID] = 1885,
 }
 
 -- Where more of a stat stops being worth what it was: hit and expertise,
