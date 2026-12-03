@@ -20,6 +20,8 @@ A ring, a trinket, or a weapon that can go in either hand is compared with one o
 
 If you have chosen a second spec, see Your spec below, a piece that is an upgrade for it gains a line as well, named for that spec: `Protection: +14 Stamina (+2%)`. That one is measured against the best gear you hold for the second spec, worn, in your bags, or in your bank, not against what you have on.
 
+A piece that takes a level you have not reached is judged against what you wear now, and says the level: `Upgrade at level 21 +22 Attack Power (+3%)`.
+
 No line at all means the piece is the one you are wearing, is worth the same or so nearly the same that changing is not worth it, is not gear you can use, or cannot be judged.
 
 ### On quest rewards and loot rolls

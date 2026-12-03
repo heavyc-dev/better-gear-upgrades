@@ -584,11 +584,11 @@ end
 
 -- How much better `item` is for the second spec than the best the player
 -- holds for it.
---   name, text = ns.CompareSecond(item)
+--   name, text = ns.CompareSecond(item [, level])
 -- name is the spec's and text the gain, as ns.GainText with the stat named.
 -- Nil when no second spec is chosen, it is the one already scored, or the
--- item is no upgrade for it.
-function ns.CompareSecond(item)
+-- item is no upgrade for it. `level` as for ns.Compare.
+function ns.CompareSecond(item, level)
     local weights = Resolve(second)
     if not weights or weights == Resolve(main) then return nil end
     ctx = second
@@ -597,7 +597,7 @@ function ns.CompareSecond(item)
             second.gear = {}
             second.gear = BestHeld()
         end
-        local gain = ns.Compare(item)
+        local gain = ns.Compare(item, nil, level)
         return gain and gain > 0 and ns.GainText(gain, true)
     end)
     ctx = main

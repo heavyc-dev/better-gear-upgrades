@@ -7,6 +7,8 @@
 local _, ns = ...
 
 local UPGRADE, DOWNGRADE, NEXT_UPGRADE = "Upgrade", "Downgrade", "Next upgrade"
+-- For a piece that takes a level the player has yet to reach: "Upgrade at level 21".
+local AT_LEVEL = "%s at level %d"
 -- Under the line, for a piece that fits two slots: which of the two worn it was compared with.
 local IN_PLACE_OF = "In place of %s"
 -- Under those, for a piece of a set: what the set's bonuses add on top as so
@@ -22,17 +24,20 @@ ns.UPGRADE = UPGRADE
 -- lists are drawn again.
 local REFRESH_DELAY, SETTLE_DELAY = 0.2, 0.5
 
--- The lines for the spec everything is scored as.
-local function MainLines(tooltip, link)
-    local gain, slot, choice, enchant = ns.Compare(link, nil, nil, true)
+-- The lines for the spec everything is scored as. `level` is the level the
+-- piece takes, when the player has yet to reach it.
+local function MainLines(tooltip, link, level)
+    local gain, slot, choice, enchant = ns.Compare(link, nil, level, true)
     if not gain then return end
+    local word = gain < 0 and DOWNGRADE or UPGRADE
+    if level then word = AT_LEVEL:format(word, level) end
     if gain < 0 then
         -- Only for a piece the player holds, in bags or bank. Most gear seen
         -- anywhere else is worse than what is worn, and saying so is noise.
         if C_Item.GetItemCount(C_Item.GetItemInfoInstant(link), true) == 0 then return end
-        tooltip:AddLine(DOWNGRADE .. " " .. ns.GainText(gain, true), RED_FONT_COLOR:GetRGB())
+        tooltip:AddLine(word .. " " .. ns.GainText(gain, true), RED_FONT_COLOR:GetRGB())
     else
-        tooltip:AddLine(UPGRADE .. " " .. ns.GainText(gain, true), GREEN_FONT_COLOR:GetRGB())
+        tooltip:AddLine(word .. " " .. ns.GainText(gain, true), GREEN_FONT_COLOR:GetRGB())
     end
     -- A ring, a trinket or a weapon for either hand: say which one it was
     -- compared with, since that is the one to take off.
@@ -49,10 +54,14 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
     -- Not the comparison tooltips: those show what is already worn.
     if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
     local _, link = TooltipUtil.GetDisplayedItem(tooltip)
-    if not link or ns.Unusable(data) then return end
-    MainLines(tooltip, link)
+    -- A level yet to be reached is met by leveling: the piece is judged as
+    -- it will be then, against what is worn now.
+    if not link or ns.Unusable(data, true) then return end
+    local required = select(5, C_Item.GetItemInfo(link))
+    local level = required and required > UnitLevel("player") and required or nil
+    MainLines(tooltip, link, level)
     -- The second spec comes last, under everything said for the one played.
-    local second, secondGain = ns.CompareSecond(link)
+    local second, secondGain = ns.CompareSecond(link, level)
     if second then tooltip:AddLine(FOR_SECOND:format(second, secondGain), GREEN_FONT_COLOR:GetRGB()) end
 end)
 

@@ -575,10 +575,15 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.hoverItem(1275), "")  # mail on a hunter under 40
         self.assertEqual(self.w.hoverItem(99003), "")  # shield on a hunter
 
-    def test_no_line_above_the_players_level(self):
+    def test_a_piece_for_a_later_level_says_the_level(self):
+        # A level is met by leveling: the piece is judged against what is worn now, of the 205 a
+        # hunter is worth at 18 with the knife on. Any other unmet requirement still gets no line.
         self.boot(level=18)
         self.equip(s16=2140)
-        self.assertEqual(self.w.hoverItem(5191), "")
+        self.assertEqual(self.w.hoverItem(5191), "Upgrade at level 19 +2 Agility (+1%)")
+        self.item(99054, name="Officer's Barb", req=19, requires="Requires Knight", stats={DPS: 20.0, AGI: 3},
+                  loc="INVTYPE_WEAPON", **{"class": 2, "sub": 7})
+        self.assertEqual(self.w.hoverItem(99054), "")
 
     def test_comparison_tooltips_stay_untouched(self):
         self.boot()
