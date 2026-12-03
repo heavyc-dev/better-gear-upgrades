@@ -11,6 +11,11 @@ worth more than anything, which is not how the game is played.
 With --weights: for each build, the DPS a point of each stat adds over the DPS
 a point of the spec's own stat adds. Hit is measured below what the build
 wears, so that a build at its cap still has a weight for the points before it.
+Intellect, spirit and mana regeneration are measured in a raid as well, the
+build as the simulator has it, and theirs is the mean of the two.
+
+With --caps: the DPS each ten more hit and expertise rating adds, from none on
+gear to 240, to see where they stop being worth what they were.
 
 Otherwise: what the character is worth with no gear, for BASE.
 
@@ -26,6 +31,7 @@ To run it, with Go and protoc on the path:
     python path/to/measure_worth.py --patch .       # the test runner writes each default request out
     BGU_DUMP=/some/dir go test --tags=with_db ./sim/... -count=1
     python path/to/measure_worth.py --weights . /some/dir
+    python path/to/measure_worth.py --caps . /some/dir
     python path/to/measure_worth.py . /some/dir     # after Weights.lua has the weights
 
 Needs `lupa` (pip install lupa), to score gear with Weights.lua itself.
@@ -70,29 +76,65 @@ HYBRID = {**MELEE, INTELLECT: ("INT", 100), SPELL_DAMAGE: ("DMG", 40), **SCHOOLS
 HUNTER = {AGILITY: ("AGI", 40), INTELLECT: ("INT", 100), RANGED_ATTACK_POWER: ("RAP", 60), ATTACK_POWER: ("AP", 60),
           HIT: ("HIT", 20), CRIT: ("CRIT", 40), HASTE: ("HASTE", 40), MP5: ("MP5", 60), PSEUDO + 2: ("RDPS", 5)}
 
-# The simulator's build -> the addon's class and talent tree, and what is weighed for it.
+# The simulator's build -> the addon's class and talent tree, what is weighed for it, and the
+# variant of the tree it is, where Weights.lua tells a tree's builds apart by a talent.
 SPEC = {
-    "Arms": ("WARRIOR", 1, MELEE), "DpsWarrior": ("WARRIOR", 2, MELEE),
-    "Retribution": ("PALADIN", 3, HYBRID), "Hunter": ("HUNTER", 2, HUNTER), "Rogue": ("ROGUE", 3, MELEE),
-    "ShadowPriest": ("PRIEST", 3, CASTER), "Elemental": ("SHAMAN", 1, CASTER), "Enhancement": ("SHAMAN", 2, HYBRID),
-    "Arcane": ("MAGE", 1, CASTER), "Fire": ("MAGE", 2, CASTER), "Frost": ("MAGE", 3, CASTER),
-    "Affliction": ("WARLOCK", 1, CASTER), "AfflictionWrack": ("WARLOCK", 1, CASTER),
-    "DemonologyFireBrand": ("WARLOCK", 2, CASTER), "DemonologyShadowBrand": ("WARLOCK", 2, CASTER),
-    "Destruction": ("WARLOCK", 3, CASTER), "Balance": ("DRUID", 1, CASTER), "FeralCat": ("DRUID", 2, MELEE),
+    "Arms": ("WARRIOR", 1, MELEE, None), "DpsWarrior": ("WARRIOR", 2, MELEE, None),
+    "Retribution": ("PALADIN", 3, HYBRID, None),
+    "HunterBM": ("HUNTER", 1, HUNTER, None), "HunterMM": ("HUNTER", 2, HUNTER, None),
+    "HunterSV": ("HUNTER", 3, HUNTER, None),
+    "RogueAssassination": ("ROGUE", 1, MELEE, None), "RogueCombat": ("ROGUE", 2, MELEE, None),
+    "RogueSubtlety": ("ROGUE", 3, MELEE, None),
+    "ShadowPriest": ("PRIEST", 3, CASTER, None), "Elemental": ("SHAMAN", 1, CASTER, None),
+    "Enhancement": ("SHAMAN", 2, HYBRID, None),
+    "Arcane": ("MAGE", 1, CASTER, None), "Fire": ("MAGE", 2, CASTER, None), "FFB": ("MAGE", 2, CASTER, "frostfire"),
+    "Frost": ("MAGE", 3, CASTER, None),
+    "Affliction": ("WARLOCK", 1, CASTER, None), "AfflictionWrack": ("WARLOCK", 1, CASTER, "wrack"),
+    "DemonologyFireBrand": ("WARLOCK", 2, CASTER, "fire"), "DemonologyShadowBrand": ("WARLOCK", 2, CASTER, "shadow"),
+    "Destruction": ("WARLOCK", 3, CASTER, None), "Balance": ("DRUID", 1, CASTER, None),
+    "FeralCat": ("DRUID", 2, MELEE, None),
+}
+# The talents and gear of the simulator's site for each rogue tree. Its tests write out one rogue.
+ROGUES = {
+    "RogueAssassination": ("00530311231251031-32030302020103-001", "muti"),
+    "RogueCombat": ("00530320201-3200132202012321551", "sinister"),
+    "RogueSubtlety": ("00530301-320003-005233031321001151", "hemo"),
 }
 
 
-def arms(sim, requests):
-    """An Arms request, which the simulator's tests do not write out: the Fury one with the Arms gear,
-    talents and rotation of its site."""
-    request = json.loads((requests / "TestDpsWarrior-Average-Default.json").read_text(encoding="utf-8"))
+def builds(sim, requests, cli):
+    """The requests the simulator's tests do not write out, each made from one they do with the gear,
+    talents and rotation its site has for the build."""
+    def load(name):
+        return json.loads((requests / f"Test{name}-Average-Default.json").read_text(encoding="utf-8"))
+
+    def save(name, request):
+        (requests / f"Test{name}-Average-Default.json").write_text(json.dumps(request), encoding="utf-8")
+
+    site = sim / "ui" / "specs"
+    request = load("DpsWarrior")
     player = request["raid"]["parties"][0]["players"][0]
-    site = sim / "ui" / "specs" / "warrior" / "dps"
-    player["equipment"] = json.loads((site / "gear_sets" / "prebis_arms.gear.json").read_text(encoding="utf-8"))
-    player["rotation"] = json.loads((site / "apls" / "arms.apl.json").read_text(encoding="utf-8"))
+    warrior = site / "warrior" / "dps"
+    player["equipment"] = json.loads((warrior / "gear_sets" / "prebis_arms.gear.json").read_text(encoding="utf-8"))
+    player["rotation"] = json.loads((warrior / "apls" / "arms.apl.json").read_text(encoding="utf-8"))
     player["talentsString"] = "30303213132215201-55050000002-2"
     player["dpsWarrior"]["options"]["classOptions"]["defaultStance"] = "WarriorStanceBattle"
-    (requests / "TestArms-Average-Default.json").write_text(json.dumps(request), encoding="utf-8")
+    save("Arms", request)
+
+    for name, (talents, gear) in ROGUES.items():
+        request = load("Rogue")
+        player = request["raid"]["parties"][0]["players"][0]
+        player["talentsString"] = talents
+        player["equipment"] = json.loads(
+            (site / "rogue" / "dps" / "gear_sets" / f"{gear}.gear.json").read_text(encoding="utf-8"))
+        save(name, request)
+
+    for name, build in (("HunterBM", "bm"), ("HunterMM", "mm"), ("HunterSV", "sv")):
+        parsed = subprocess.run([str(cli), "siml", "parse", "-json", str(site / "hunter" / "dps" / "builds" / f"{build}.siml")],
+                                check=True, capture_output=True, text=True).stdout
+        request = load("Hunter")
+        request["raid"]["parties"][0]["players"][0].update(json.loads(parsed)["player"])
+        save(name, request)
 
 
 def patch(sim):
@@ -160,6 +202,12 @@ def dps(cli, request, extra=None):
         return sum(pool.map(lambda fight: one_dps(cli, fight, extra), situations(request))) / len(FIGHTS)
 
 
+def raid_gain(cli, request, unit, unit_step, stat, step):
+    """What a point of a stat is worth in a raid, the build as the simulator has it, in points of the unit."""
+    plain = one_dps(cli, request, None)
+    return ((one_dps(cli, request, {stat: step}) - plain) / step) / ((one_dps(cli, request, {unit: unit_step}) - plain) / unit_step)
+
+
 def worn(request, items, suffixes, enchants):
     """What the build's gear and enchants carry, {the simulator's number for a stat: how much}, and
     the damage per second of the weapon in each hand, {slot: dps}."""
@@ -191,9 +239,11 @@ def database(sim):
 def measure_weights(sim, requests):
     count_pseudo_stats(sim)
     cli = next(path for path in (sim / "bin" / "wowsimcli.exe", sim / "bin" / "wowsimcli") if path.exists())
-    arms(sim, requests)
+    builds(sim, requests, cli)
     items, suffixes, enchants = database(sim)
-    for name, (cls, tree, weighed) in SPEC.items():
+    for name, (cls, tree, weighed, variant) in SPEC.items():
+        if ONLY and name not in ONLY:
+            continue
         request = json.loads((requests / f"Test{name}-Average-Default.json").read_text(encoding="utf-8"))
         on_gear, _ = worn(request, items, suffixes, enchants)
         plain = dps(cli, request)
@@ -207,11 +257,38 @@ def measure_weights(sim, requests):
 
         with ThreadPoolExecutor(4) as pool:
             gains = dict(zip(weighed, pool.map(gain, weighed)))
-        unit = gains[next(iter(weighed))]
+        first = next(iter(weighed))
+        unit = gains[first]
         weights = {weighed[stat][0]: gains[stat] / unit for stat in weighed}
-        print(f"-- {name}: {cls} {tree}, {plain:.0f} dps, {unit:.3f} a point", flush=True)
-        print("{ " + ", ".join(f"{stat} = {weight:.2f}" for stat, weight in weights.items()
-                               if abs(weight) >= 0.02) + " }", flush=True)
+        for stat in (INTELLECT, SPIRIT, MP5):
+            if stat in weighed:
+                in_raid = raid_gain(cli, request, first, weighed[first][1], stat, weighed[stat][1])
+                weights[weighed[stat][0]] = (weights[weighed[stat][0]] + in_raid) / 2
+        print(f"-- {name}: {cls} {tree} {variant or ''}, {plain:.0f} dps, {unit:.3f} a point", flush=True)
+        # A stat that costs damage has no weight rather than one below nothing.
+        print("{ " + ", ".join(f"{stat} = {weight:.2f}" for stat, weight in weights.items() if weight >= 0.02) + " }",
+              flush=True)
+
+
+def measure_caps(sim, requests):
+    count_pseudo_stats(sim)
+    cli = next(path for path in (sim / "bin" / "wowsimcli.exe", sim / "bin" / "wowsimcli") if path.exists())
+    builds(sim, requests, cli)
+    items, suffixes, enchants = database(sim)
+    for name, (cls, tree, weighed, variant) in SPEC.items():
+        if ONLY and name not in ONLY:
+            continue
+        request = json.loads((requests / f"Test{name}-Average-Default.json").read_text(encoding="utf-8"))
+        on_gear, _ = worn(request, items, suffixes, enchants)
+        for stat in (HIT, EXPERTISE):
+            if stat not in weighed:
+                continue
+            have = int(on_gear.get(stat, 0))
+            at = list(range(0, 241, 10))
+            with ThreadPoolExecutor(2) as pool:
+                found = list(pool.map(lambda rating: dps(cli, request, {stat: rating - have}), at))
+            print(f"{name:22} {weighed[stat][0]:5} {have:3} on gear; DPS a point from 0, by tens: "
+                  + " ".join(f"{(found[i + 1] - found[i]) / 10:.2f}" for i in range(len(at) - 1)), flush=True)
 
 
 def gear_score(carried, weapons, weights):
@@ -220,6 +297,9 @@ def gear_score(carried, weapons, weights):
     for stat, value in carried.items():
         if stat in KEY:
             by_key[KEY[stat]] = by_key.get(KEY[stat], 0) + value
+    # A hunter's attack power is weighed as the ranged attack power it comes with: once.
+    if weights[KEY[RANGED_ATTACK_POWER]]:
+        by_key.pop(KEY[ATTACK_POWER], None)
     total = sum((weights[key] or 0) * value for key, value in by_key.items())
     for slot, hand in ((MAIN_HAND, "MDPS"), (OFF_HAND, "ODPS"), (RANGED, "RDPS")):
         total += (weights[hand] or 0) * weapons.get(slot, 0)
@@ -242,25 +322,33 @@ def measure(sim, requests):
         (REPO / "Weights.lua").read_text(encoding="utf-8"))("BetterGearUpgrades", ns)
     items, suffixes, enchants = database(sim)
     cli = next(path for path in (sim / "bin" / "wowsimcli.exe", sim / "bin" / "wowsimcli") if path.exists())
-    arms(sim, requests)
+    builds(sim, requests, cli)
 
     print(f"{'build':22} {'class':8} tree   gear   worth   base")
-    for name, (cls, tree, weighed) in SPEC.items():
+    for name, (cls, tree, weighed, variant) in SPEC.items():
+        if ONLY and name not in ONLY:
+            continue
         request = json.loads((requests / f"Test{name}-Average-Default.json").read_text(encoding="utf-8"))
         unit = next(iter(weighed))
         step = weighed[unit][1]
         plain = dps(cli, request)
         worth = plain * step / (dps(cli, request, {unit: step}) - plain)
-        gear = gear_score(*worn(request, items, suffixes, enchants), ns.WeightsFor(cls, tree))
+        gear = gear_score(*worn(request, items, suffixes, enchants), ns.WeightsFor(cls, tree, variant))
         print(f"{name:22} {cls:8} {tree}    {gear:6.0f}  {worth:6.0f}  {worth - gear:6.0f}", flush=True)
 
 
+# Builds named after the two directories are the only ones measured.
+ONLY = set()
+
 if __name__ == "__main__":
+    modes = {"--weights": measure_weights, "--caps": measure_caps}
     if len(sys.argv) == 3 and sys.argv[1] == "--patch":
         patch(Path(sys.argv[2]))
-    elif len(sys.argv) == 4 and sys.argv[1] == "--weights":
-        measure_weights(Path(sys.argv[2]), Path(sys.argv[3]))
-    elif len(sys.argv) == 3:
+    elif len(sys.argv) >= 4 and sys.argv[1] in modes:
+        ONLY = set(sys.argv[4:])
+        modes[sys.argv[1]](Path(sys.argv[2]), Path(sys.argv[3]))
+    elif len(sys.argv) >= 3 and not sys.argv[1].startswith("--"):
+        ONLY = set(sys.argv[3:])
         measure(Path(sys.argv[1]), Path(sys.argv[2]))
     else:
         sys.exit(__doc__)

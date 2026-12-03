@@ -98,14 +98,22 @@ local PROTECTION_PALADIN = { STA = 1.15, STR = 0.62, AGI = 0.66, AP = 0.27, INT 
 local RETRIBUTION = { AP = 1, STR = 2.2, AGI = 2.16, INT = 2.07, DMG = 2.17, HOLY = 2.17, PIERCE = 0.63, HIT = 5.49,
     CRIT = 3.29, HASTE = 1.58, EXP = 4.02, MDPS = 14.21, STA = 0.6, ARMOR = 0.02 }
 
--- The simulator's ranged build, for all three trees.
-local HUNTER = { AGI = 1, INT = 1.54, RAP = 0.31, AP = 0.14, HIT = 1.18, CRIT = 0.87, HASTE = 0.58, MP5 = 1,
-    RDPS = 2.38, STA = 0.2, ARMOR = 0.01 }
+-- Each tree on the simulator's site's build for it, all three ranged. Attack
+-- power on gear is ranged attack power too, and is worth what that is.
+local HUNTER_BM = { AGI = 1, INT = 0.87, RAP = 0.36, AP = 0.36, HIT = 1.29, CRIT = 1, HASTE = 0.47, MP5 = 0.48, RDPS = 2.96,
+    STA = 0.2, ARMOR = 0.01 }
+local HUNTER_MM = { AGI = 1, INT = 1.17, RAP = 0.38, AP = 0.38, HIT = 1.17, CRIT = 0.87, HASTE = 0.57, MP5 = 0.72, RDPS = 3.5,
+    STA = 0.2, ARMOR = 0.01 }
+local HUNTER_SV = { AGI = 1, INT = 0.96, RAP = 0.34, AP = 0.34, HIT = 1, CRIT = 0.76, HASTE = 0.57, MP5 = 0.6, RDPS = 3.13,
+    STA = 0.2, ARMOR = 0.01 }
 
--- The simulator's one build, for all three trees.
-local ROGUE = { AP = 1, STR = 1, AGI = 1.55, HIT = 1.04, CRIT = 1.14, HASTE = 0.83, EXP = 1.35, MDPS = 7.85,
-    ODPS = 2.31, STA = 0.6, ARMOR = 0.02 }
-local ASSASSINATION, COMBAT, SUBTLETY = ROGUE, ROGUE, ROGUE
+-- Each tree on the simulator's site's build for it: Mutilate, Sinister Strike with a slow main hand, Hemorrhage.
+local ASSASSINATION = { AP = 1, STR = 1, AGI = 1.83, HIT = 1.17, CRIT = 1.72, HASTE = 0.93, EXP = 1.76, MDPS = 7.2,
+    ODPS = 3.44, STA = 0.6, ARMOR = 0.02 }
+local COMBAT = { AP = 1, STR = 1, AGI = 1.62, HIT = 1.22, CRIT = 1.28, HASTE = 0.86, EXP = 1.49, MDPS = 10.01,
+    ODPS = 3.27, STA = 0.6, ARMOR = 0.02 }
+local SUBTLETY = { AP = 1, STR = 1, AGI = 1.59, HIT = 0.96, CRIT = 1.22, HASTE = 0.56, EXP = 1.33, MDPS = 7.78,
+    ODPS = 2.38, STA = 0.6, ARMOR = 0.02 }
 
 local DISCIPLINE = { HEAL = 1, SCRIT = 0.7, HASTE = 0.15, INT = 0.2, SPI = 0.15, MP5 = 0.4, STA = 0.3 }
 local HOLY = { HEAL = 1, SCRIT = 0.3, HASTE = 0.5, INT = 0.35, SPI = 0.3, MP5 = 0.6, STA = 0.3 }
@@ -123,13 +131,24 @@ local ARCANE_MAGE = { DMG = 1, ARCANE = 0.89, FIRE = 0.11, PIERCE = 2.08, SHIT =
     INT = 1.13, SPI = 0.34, MP5 = 0.4, STA = 0.3, RDPS = 1 }
 local FIRE_MAGE = { DMG = 1, ARCANE = 0.11, FIRE = 0.89, PIERCE = 1.76, SHIT = 0.83, SCRIT = 0.53, HASTE = 0.24,
     INT = 0.38, SPI = 0.09, MP5 = 0.14, STA = 0.3, RDPS = 1 }
+-- A Fire mage with the Frost talents for Frostfire Bolt: haste is worth three times what it is to the other.
+local FROSTFIRE_MAGE = { DMG = 1, FIRE = 1, PIERCE = 1.67, SHIT = 0.77, SCRIT = 0.64, HASTE = 0.78, INT = 0.33,
+    SPI = 0.14, MP5 = 0.11, STA = 0.3, RDPS = 1 }
 local FROST_MAGE = { DMG = 1, FROST = 1, PIERCE = 1.66, SHIT = 0.89, SCRIT = 0.48, HASTE = 0.91, INT = 0.37,
     SPI = 0.17, MP5 = 0.39, STA = 0.3, RDPS = 1 }
--- Affliction and Demonology have two builds each in the simulator, which
--- differ most in the school they cast: theirs are the mean of the two.
 -- More stamina than other casters by hand: health is a warlock's mana.
-local AFFLICTION = { DMG = 1, SHADOW = 0.96, FIRE = 0.05, PIERCE = 0.48, SHIT = 0.59, SCRIT = 0.58, HASTE = 0.46,
-    INT = 0.34, SPI = 0.06, MP5 = 0.2, STA = 0.5, RDPS = 1 }
+local AFFLICTION = { DMG = 1, SHADOW = 0.92, FIRE = 0.09, PIERCE = 0.79, SHIT = 0.64, SCRIT = 0.59, HASTE = 0.57,
+    INT = 0.41, SPI = 0.11, MP5 = 0.25, STA = 0.5, RDPS = 1 }
+-- With Wrack, the last talent of the tree.
+local AFFLICTION_WRACK = { DMG = 1, SHADOW = 1, PIERCE = 0.16, SHIT = 0.53, SCRIT = 0.56, HASTE = 0.34, INT = 0.28,
+    MP5 = 0.14, STA = 0.5, RDPS = 1 }
+-- A Demonology warlock's damage is fire with the imp and shadow with the
+-- succubus: one set for each, told apart by which of the two demons has its
+-- talent, and the mean of them for a warlock with neither or both.
+local DEMONOLOGY_FIRE = { DMG = 1, SHADOW = 0.24, FIRE = 0.84, PIERCE = 1.02, SHIT = 0.99, SCRIT = 0.51, HASTE = 0.48,
+    INT = 0.38, SPI = 0.05, MP5 = 0.24, STA = 0.5, RDPS = 1 }
+local DEMONOLOGY_SHADOW = { DMG = 1, SHADOW = 0.82, FIRE = 0.2, PIERCE = 0.93, SHIT = 0.97, SCRIT = 0.54, HASTE = 0.58,
+    INT = 0.47, SPI = 0.11, MP5 = 0.33, STA = 0.5, RDPS = 1 }
 local DEMONOLOGY = { DMG = 1, SHADOW = 0.53, FIRE = 0.52, PIERCE = 0.98, SHIT = 0.98, SCRIT = 0.53, HASTE = 0.53,
     INT = 0.43, SPI = 0.08, MP5 = 0.28, STA = 0.5, RDPS = 1 }
 local DESTRUCTION = { DMG = 1, SHADOW = 0.34, FIRE = 0.68, PIERCE = 1.07, SHIT = 0.94, SCRIT = 0.57, HASTE = 0.53,
@@ -147,9 +166,10 @@ local FERAL = { AP = 1, STR = 2.2, AGI = 2.34, HIT = 1.3, CRIT = 1.91, HASTE = 0
 -- not always that; ns.WeightsFor rescales them.
 local UNIT = {
     AP = { ARMS, FURY, RETRIBUTION, ASSASSINATION, COMBAT, SUBTLETY, ENHANCEMENT, FERAL },
-    AGI = { HUNTER },
+    AGI = { HUNTER_BM, HUNTER_MM, HUNTER_SV },
     STA = { PROTECTION, PROTECTION_PALADIN },
-    DMG = { SHADOW, ELEMENTAL, ARCANE_MAGE, FIRE_MAGE, FROST_MAGE, AFFLICTION, DEMONOLOGY, DESTRUCTION, BALANCE },
+    DMG = { SHADOW, ELEMENTAL, ARCANE_MAGE, FIRE_MAGE, FROSTFIRE_MAGE, FROST_MAGE, AFFLICTION, AFFLICTION_WRACK,
+        DEMONOLOGY, DEMONOLOGY_FIRE, DEMONOLOGY_SHADOW, DESTRUCTION, BALANCE },
     HEAL = { HOLY_PALADIN, DISCIPLINE, HOLY, RESTORATION_SHAMAN },
 }
 -- The client's own name for each of those stats, where it has one.
@@ -179,17 +199,18 @@ end
 -- casters come out on average, a tank from the health it has unclothed.
 local BASE = {
     [ARMS] = 435, [FURY] = 620, [PROTECTION] = 300,
-    [HOLY_PALADIN] = 340, [PROTECTION_PALADIN] = 300, [RETRIBUTION] = 1485,
-    [HUNTER] = 550,
-    [ROGUE] = 655,
+    [HOLY_PALADIN] = 340, [PROTECTION_PALADIN] = 300, [RETRIBUTION] = 1410,
+    [HUNTER_BM] = 680, [HUNTER_MM] = 440, [HUNTER_SV] = 405,
+    [ASSASSINATION] = 1090, [COMBAT] = 560, [SUBTLETY] = 700,
     [DISCIPLINE] = 340, [HOLY] = 340, [SHADOW] = 645,
     [ELEMENTAL] = 355, [ENHANCEMENT] = 1440, [RESTORATION_SHAMAN] = 340,
-    [ARCANE_MAGE] = 435, [FIRE_MAGE] = 410, [FROST_MAGE] = 345,
-    [AFFLICTION] = 155, [DEMONOLOGY] = 235, [DESTRUCTION] = 200,
+    [ARCANE_MAGE] = 435, [FIRE_MAGE] = 410, [FROSTFIRE_MAGE] = 260, [FROST_MAGE] = 345,
+    [AFFLICTION] = 155, [AFFLICTION_WRACK] = 150, [DEMONOLOGY] = 235, [DEMONOLOGY_FIRE] = 270, [DEMONOLOGY_SHADOW] = 205, [DESTRUCTION] = 200,
     [BALANCE] = 270, [FERAL] = 1170,
 }
 
--- Where more of a stat stops being worth what it was: hit and expertise.
+-- Where more of a stat stops being worth what it was: hit and expertise,
+-- and for a few specs crit.
 -- For each, { { rating on gear up to which this holds, the share of the
 -- stat's weight a point is worth }, ... }, and nothing past the last. The
 -- weight is that of the stretch the simulator's build is in, so that one is 1.
@@ -202,25 +223,56 @@ local BASE = {
 -- character with fewer talents for hit than the build has, or more, meets
 -- the cap later or sooner than this says.
 -- Estimate, with no build to measure: a tank's expertise.
+--
+-- Crit is worth the same to the last point for most. A Retribution paladin's
+-- is worth less the more there is, across the whole of what gear carries,
+-- and a dual wielder's falls off far past what gear before raids has.
 local EXPERTISE_CAP = { { 65, 1 } }
-local ROGUE_HIT = { { 50, 1.9 }, { 235, 1 } }
+local ROGUE_CRIT = { { 390, 1 }, { math.huge, 0.6 } }
 local CAPS = {
     [ARMS] = { HIT = { { 60, 1 } }, EXP = EXPERTISE_CAP },
-    [FURY] = { HIT = { { 80, 1 }, { 170, 0.68 }, { math.huge, 0.35 } }, EXP = EXPERTISE_CAP },
+    [FURY] = { HIT = { { 80, 1 }, { 170, 0.68 }, { math.huge, 0.35 } }, EXP = EXPERTISE_CAP,
+        CRIT = { { 240, 1 }, { 340, 0.8 }, { math.huge, 0.6 } } },
     [PROTECTION] = { EXP = EXPERTISE_CAP }, [PROTECTION_PALADIN] = { EXP = EXPERTISE_CAP },
-    [RETRIBUTION] = { HIT = { { 70, 1 }, { 160, 0.1 } }, EXP = EXPERTISE_CAP },
-    [HUNTER] = { HIT = { { 60, 1 } } },
-    [ROGUE] = { HIT = ROGUE_HIT, EXP = EXPERTISE_CAP },
+    [RETRIBUTION] = { HIT = { { 70, 1 }, { 160, 0.1 } }, EXP = EXPERTISE_CAP,
+        CRIT = { { 50, 1.3 }, { 100, 1.15 }, { 150, 1 }, { math.huge, 0.85 } } },
+    [HUNTER_BM] = { HIT = { { 60, 1 } } }, [HUNTER_MM] = { HIT = { { 60, 1 } } },
+    [HUNTER_SV] = { HIT = { { 30, 1 } } },
+    [ASSASSINATION] = { HIT = { { 80, 1.6 }, { math.huge, 1 } }, EXP = EXPERTISE_CAP, CRIT = ROGUE_CRIT },
+    [COMBAT] = { HIT = { { 30, 1.35 }, { 220, 1 } }, EXP = { { 45, 1 } }, CRIT = ROGUE_CRIT },
+    [SUBTLETY] = { HIT = { { 30, 1.75 }, { 220, 1 } }, EXP = EXPERTISE_CAP, CRIT = ROGUE_CRIT },
     [SHADOW] = { SHIT = { { 120, 1 } } },
     [ELEMENTAL] = { SHIT = { { 120, 1 } } },
     [ENHANCEMENT] = { HIT = { { 60, 1 }, { 150, 0.28 } }, EXP = EXPERTISE_CAP },
     [ARCANE_MAGE] = { SHIT = { { 110, 1 } } }, [FIRE_MAGE] = { SHIT = { { 110, 1 } } },
-    [FROST_MAGE] = { SHIT = { { 110, 1 } } },
-    [AFFLICTION] = { SHIT = { { 120, 1 } } }, [DEMONOLOGY] = { SHIT = { { 160, 1 } } },
+    [FROSTFIRE_MAGE] = { SHIT = { { 40, 1.5 }, { 110, 1 } } }, [FROST_MAGE] = { SHIT = { { 110, 1 } } },
+    [AFFLICTION] = { SHIT = { { 120, 1 } } }, [AFFLICTION_WRACK] = { SHIT = { { 120, 1 } } },
+    [DEMONOLOGY] = { SHIT = { { 90, 1 }, { 160, 0.8 } } }, [DEMONOLOGY_FIRE] = { SHIT = { { 90, 1 }, { 160, 0.85 } } },
+    [DEMONOLOGY_SHADOW] = { SHIT = { { 90, 1 }, { 160, 0.72 } } },
     [DESTRUCTION] = { SHIT = { { 120, 1 } } },
     [BALANCE] = { SHIT = { { 120, 1 } } },
     [FERAL] = { HIT = { { 60, 1 } }, EXP = EXPERTISE_CAP },
 }
+
+-- A tree whose builds are too unlike for one set of weights has one for each,
+-- told apart by a talent. VARIANT[class][tree] is given rank(definitionID),
+-- the points in the talent the client knows by that number, and the points
+-- spent in each tree, and answers the set for the build or nothing.
+local WRACK, IMPROVED_IMP, IMPROVED_SAYAAD = 135440, 135439, 135432
+-- A Fire mage casts Frostfire Bolt with this many points in Frost.
+local FROSTFIRE_POINTS = 11
+local VARIANT = {
+    WARLOCK = {
+        [1] = function(rank) return rank(WRACK) > 0 and AFFLICTION_WRACK end,
+        [2] = function(rank)
+            local imp, sayaad = rank(IMPROVED_IMP), rank(IMPROVED_SAYAAD)
+            return (imp > sayaad and DEMONOLOGY_FIRE) or (sayaad > imp and DEMONOLOGY_SHADOW)
+        end,
+    },
+    MAGE = { [2] = function(_, spent) return (spent[3] or 0) >= FROSTFIRE_POINTS and FROSTFIRE_MAGE end },
+}
+-- The same sets by name, for pipeline/measure_worth.py.
+local NAMED = { wrack = AFFLICTION_WRACK, fire = DEMONOLOGY_FIRE, shadow = DEMONOLOGY_SHADOW, frostfire = FROSTFIRE_MAGE }
 
 -- Per class: one weight set per talent tree, in the talent window's tab order;
 -- `default`, the tree assumed until a talent point is spent; and the trees'
@@ -229,7 +281,7 @@ local CLASS_WEIGHTS = {
     WARRIOR = { ARMS, FURY, PROTECTION, default = 1, names = { "Arms", "Fury", "Protection" } },
     PALADIN = { HOLY_PALADIN, PROTECTION_PALADIN, RETRIBUTION, default = 3,
         names = { "Holy", "Protection", "Retribution" } },
-    HUNTER = { HUNTER, HUNTER, HUNTER, default = 1, names = { "Beast Mastery", "Marksmanship", "Survival" } },
+    HUNTER = { HUNTER_BM, HUNTER_MM, HUNTER_SV, default = 1, names = { "Beast Mastery", "Marksmanship", "Survival" } },
     ROGUE = { ASSASSINATION, COMBAT, SUBTLETY, default = 2, names = { "Assassination", "Combat", "Subtlety" } },
     PRIEST = { DISCIPLINE, HOLY, SHADOW, default = 3, names = { "Discipline", "Holy", "Shadow" } },
     SHAMAN = { ELEMENTAL, ENHANCEMENT, RESTORATION_SHAMAN, default = 2,
@@ -300,12 +352,20 @@ end
 -- { keys = its GetItemStats keys, weight = its weight, stretches = see CAPS
 -- above } and with no weight under its keys }, scaled so that a point of the
 -- stat scores are counted in is worth 1.
--- Nil for a class this addon does not know.
+-- Nil for a class this addon does not know. `build` is the character's
+-- talents, { rank = function(definitionID), spent = { points in each tree } },
+-- for the trees that have a set for each of several builds: see VARIANT.
 local expanded = {}
-function ns.WeightsFor(class, tree)
+function ns.WeightsFor(class, tree, build)
     local sets = CLASS_WEIGHTS[class]
     if not sets then return nil end
     local short = sets[tree] or sets[sets.default]
+    local variant = VARIANT[class] and VARIANT[class][tree]
+    if type(build) == "string" then
+        short = NAMED[build] or short
+    elseif build and variant then
+        short = variant(build.rank, build.spent) or short
+    end
     local weights = expanded[short]
     if not weights then
         local unit = unitOf[short]

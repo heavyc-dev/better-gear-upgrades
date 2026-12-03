@@ -102,7 +102,7 @@ The weights are in `Weights.lua`:
 - **Healers and tanks** are not measured: priests and Protection warriors have the simulator's published weights.
 - **Stamina and armor** on a damage spec are set by hand, because a damage simulation cannot value staying alive.
 - **Holy and Protection Paladin, and Restoration Druid and Shaman** have neither, and follow the nearest spec that does.
-- **All three Hunter trees** share one set of weights, the simulator's ranged build, and **all three Rogue trees** its one rogue build. A wand's damage is given a weight by hand.
+- **Each talent tree is weighed on the simulator's build for it.** Where a tree's builds are too unlike for one set of weights, the addon reads your talents to tell which you are: an Affliction warlock with or without Wrack; a Demonology warlock by which demon has its talent, fire with the imp and shadow with the succubus; a Fire mage with the Frost talents for Frostfire Bolt. All three hunter builds are ranged. A wand's damage is given a weight by hand.
 
 ### The two numbers
 
@@ -134,7 +134,7 @@ A piece is listed only if all of these hold:
 ## Limits
 
 - **The weights are for level 60.** Below that, hit, crit, haste, and expertise are likely worth somewhat less than scored.
-- **Hit and expertise are capped by what your gear carries**, at the rating the simulator finds they stop helping its build for your spec against a boss. Hit or expertise from talents the build does not have, or lacks, moves your own cap from that. Crit, haste and armor are worth the same to the last point.
+- **Hit and expertise are capped by what your gear carries**, at the rating the simulator finds they stop helping its build for your spec against a boss. Hit or expertise from talents the build does not have, or lacks, moves your own cap from that. Crit is worth the same to the last point for most: a Retribution paladin's is worth less the more there is, and a dual wielder's falls off far past what gear before raids carries. Haste and armor are worth the same to the last point.
 - **The numbers are truest at level 60, unbuffed, against a boss, in a fight of about a minute**, which is what was measured. With raid buffs and consumables a character is worth about a third more, so the same piece adds a smaller share than shown, and hit and haste are worth more than scored. Below 60 the share is an estimate. For healers and tanks, which the simulator has no damage build to measure, it is an estimate at any level.
 - **Scores do not count** procs or weapon speed. An enchant that is a proc, as Crusader is, counts for nothing.
 - **Only effects that are a stat are scored.** A "Use:" effect, a proc, a resistance, or attack power against one kind of creature counts for nothing, on a piece or as a set bonus, so a piece worth only such an effect, as most trinkets are, is never called an upgrade or a downgrade. The effects are known by their English wording: in another language they count for nothing.

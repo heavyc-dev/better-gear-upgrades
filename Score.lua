@@ -31,8 +31,10 @@ local NEGLIGIBLE = 0.005
 -- The level the weights, and what a character is worth with no gear, are for.
 local MAX_LEVEL = 60
 
--- The talent tree with the most points, by the talent window's tab order.
--- Nil until a point is spent. Forever keeps a class's three trees as the
+-- The talent tree with the most points, by the talent window's tab order,
+-- and the build: the points in each tree and in each talent, which tell
+-- apart the builds of a tree that have weights of their own. The tree is
+-- nil until a point is spent. Forever keeps a class's three trees as the
 -- trait groups of one trait tree.
 local function LeadTree()
     local configID = C_ClassTalents.GetActiveConfigID()
@@ -45,21 +47,34 @@ local function LeadTree()
     for i, group in ipairs(groups) do
         ids[i], tab[group.groupID] = group.groupID, i
     end
-    local lead, most = nil, 0
+    local lead, most, points = nil, 0, {}
     for _, group in ipairs(C_Traits.GetGroupCurrencyInfo(configID, ids) or {}) do
         local currency = group.currencyInfos and group.currencyInfos[1]
         local spent, index = currency and currency.spent or 0, tab[group.traitNodeGroupID]
+        if index then points[index] = spent end
         if index and (spent > most or (spent == most and spent > 0 and index < lead)) then
             lead, most = index, spent
         end
     end
-    return lead
+    -- The points in each talent, by the number the client knows its
+    -- definition by. A client that does not answer for these has none.
+    local ranks = {}
+    pcall(function()
+        for _, nodeID in ipairs(C_Traits.GetTreeNodes(treeID)) do
+            local node = C_Traits.GetNodeInfo(configID, nodeID)
+            local entryID = node and (node.activeEntry and node.activeEntry.entryID or node.entryIDs and node.entryIDs[1])
+            local entry = entryID and C_Traits.GetEntryInfo(configID, entryID)
+            if entry and entry.definitionID then ranks[entry.definitionID] = node.activeRank or node.currentRank or 0 end
+        end
+    end)
+    return lead, { spent = points, rank = function(definitionID) return ranks[definitionID] or 0 end }
 end
 
 local function Weights()
     if weights == nil then
-        tree = LeadTree()
-        weights = ns.WeightsFor(class, tree) or false
+        local build
+        tree, build = LeadTree()
+        weights = ns.WeightsFor(class, tree, build) or false
     end
     return weights
 end
