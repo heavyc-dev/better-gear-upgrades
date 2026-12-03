@@ -163,19 +163,20 @@ end
 -- Measured with the simulator, see pipeline/measure_worth.py: the DPS of its
 -- default build for the spec, unbuffed and with no consumables, over the DPS
 -- one more point of the stat adds, is what the whole character is worth in
--- points; less this addon's score of that build's gear, this is left.
+-- points; less this addon's score of that build's gear and enchants, this is
+-- left.
 -- Estimates, where the simulator has no build to measure: a healer as the
 -- casters come out on average, a tank from the health it has unclothed.
 local BASE = {
-    [ARMS] = 345, [FURY] = 505, [PROTECTION] = 300,
-    [HOLY_PALADIN] = 405, [PROTECTION_PALADIN] = 300, [RETRIBUTION] = 1145,
-    [HUNTER] = 530,
-    [ASSASSINATION] = 295, [COMBAT] = 295, [SUBTLETY] = 295,
-    [DISCIPLINE] = 405, [HOLY] = 405, [SHADOW] = 730,
-    [ELEMENTAL] = 495, [ENHANCEMENT] = 1275, [RESTORATION_SHAMAN] = 405,
-    [ARCANE_MAGE] = 470, [FIRE_MAGE] = 395, [FROST_MAGE] = 315,
-    [AFFLICTION] = 245, [DEMONOLOGY] = 325, [DESTRUCTION] = 330,
-    [BALANCE] = 340, [FERAL] = 1045,
+    [ARMS] = 255, [FURY] = 505, [PROTECTION] = 300,
+    [HOLY_PALADIN] = 310, [PROTECTION_PALADIN] = 300, [RETRIBUTION] = 1025,
+    [HUNTER] = 455,
+    [ASSASSINATION] = 190, [COMBAT] = 190, [SUBTLETY] = 190,
+    [DISCIPLINE] = 310, [HOLY] = 310, [SHADOW] = 610,
+    [ELEMENTAL] = 365, [ENHANCEMENT] = 1205, [RESTORATION_SHAMAN] = 310,
+    [ARCANE_MAGE] = 395, [FIRE_MAGE] = 345, [FROST_MAGE] = 265,
+    [AFFLICTION] = 155, [DEMONOLOGY] = 235, [DESTRUCTION] = 205,
+    [BALANCE] = 210, [FERAL] = 885,
 }
 
 -- Where more of a stat stops being worth what it was: hit and expertise.

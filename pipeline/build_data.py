@@ -6,9 +6,9 @@ that file, keeps equippable items that have a place a player can go to get
 them (quest, vendor, a few named creatures or objects), and writes the compact
 tables the addon reads.
 
-QuestieDB does not know what is made with a profession, nor which gear is
-of content the game has yet to release. Both come from the item database of
-the wowsims/forever simulator, which is downloaded unless a copy of its
+QuestieDB does not know what is made with a profession, which gear is of
+content the game has yet to release, or what an enchant adds. Those come
+from the item database of the wowsims/forever simulator, which is downloaded unless a copy of its
 db.json is named.
 
     python pipeline/build_data.py [path/to/QuestieDB_Forever.toc [path/to/db.json]]
@@ -159,12 +159,36 @@ def faction_of_races(mask):
 RELEASED = 1  # the simulator's phase for an item that is in the game; any other is yet to be
 
 
-def sim_items(sim_db):
-    """The simulator's items, from a copy of its db.json or from its repository."""
+# The simulator's number for a stat -> the name the addon weighs it under: the client's own name
+# for it where it has one, see Weights.lua.
+STAT_KEY = {
+    0: "ITEM_MOD_STRENGTH_SHORT", 1: "ITEM_MOD_AGILITY_SHORT", 2: "ITEM_MOD_STAMINA_SHORT",
+    3: "ITEM_MOD_INTELLECT_SHORT", 4: "ITEM_MOD_SPELL_HEALING_DONE_SHORT", 5: "ITEM_MOD_SPELL_DAMAGE_DONE_SHORT",
+    6: "SCHOOL_ARCANE", 7: "SCHOOL_FIRE", 8: "SCHOOL_FROST", 9: "SCHOOL_HOLY", 10: "SCHOOL_NATURE",
+    11: "SCHOOL_SHADOW", 12: "SPELL_PIERCING", 13: "ITEM_MOD_SPIRIT_SHORT", 14: "ITEM_MOD_ATTACK_POWER_SHORT",
+    15: "ITEM_MOD_RANGED_ATTACK_POWER_SHORT", 16: "ITEM_MOD_ATTACK_POWER_SHORT", 17: "ITEM_MOD_HIT_RATING_SHORT",
+    18: "ITEM_MOD_CRIT_RATING_SHORT", 19: "ITEM_MOD_HASTE_RATING_SHORT", 21: "ITEM_MOD_EXPERTISE_RATING_SHORT",
+    22: "ITEM_MOD_DEFENSE_SKILL_RATING_SHORT", 23: "ITEM_MOD_BLOCK_RATING_SHORT", 24: "ITEM_MOD_BLOCK_VALUE_SHORT",
+    25: "ITEM_MOD_DODGE_RATING_SHORT", 26: "ITEM_MOD_PARRY_RATING_SHORT", 27: "RESISTANCE0_NAME",
+    31: "ITEM_MOD_MANA_REGENERATION_SHORT",
+}
+
+
+def sim_database(sim_db):
+    """The simulator's database, from a copy of its db.json or from its repository."""
     if sim_db:
-        return json.loads(Path(sim_db).read_text(encoding="utf-8"))["items"]
+        return json.loads(Path(sim_db).read_text(encoding="utf-8"))
     with urllib.request.urlopen(SIM_DB) as response:
-        return json.load(response)["items"]
+        return json.load(response)
+
+
+def enchant_stats(enchant):
+    """What an enchant adds, {the addon's name for a stat: how much}. One that is a proc adds nothing."""
+    stats = {}
+    for stat, value in enumerate(enchant.get("stats", ())):
+        if value and stat in STAT_KEY:
+            stats[STAT_KEY[stat]] = stats.get(STAT_KEY[stat], 0) + value
+    return stats
 
 
 def crafted(items):
@@ -183,8 +207,10 @@ def crafted(items):
 
 def build(db, sim_db=None):
     npc_cache, quest_cache, object_cache, chain_cache = {}, {}, {}, {}
-    sim = sim_items(sim_db)
+    database = sim_database(sim_db)
+    sim = database["items"]
     crafts = crafted(sim)
+    enchants = {enchant["effectId"]: enchant_stats(enchant) for enchant in database["enchants"]}
     unreleased = sorted(item["id"] for item in sim if item.get("phase") != RELEASED)
     # The simulator does not have every piece of a raid. A zone whose drops it does have are all
     # yet to be released is a raid that is: nothing in it is a source.
@@ -380,6 +406,12 @@ def build(db, sim_db=None):
     for level in sorted(crafts):
         out.append(f"[{level}]={lua_string(';'.join(crafts[level]))},")
     out += [
+        "}",
+        "",
+        "-- [the enchant's number in an item's link] = what it adds, for the enchants that add stats.",
+        "ns.enchants = {",
+        *(f"[{effect}]={{{','.join(f'{stat}={value:g}' for stat, value in sorted(stats.items()))}}},"
+          for effect, stats in sorted(enchants.items()) if stats),
         "}",
         "",
         "-- Gear of raids and other content the game has yet to release: never offered.",

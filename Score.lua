@@ -125,7 +125,8 @@ function ns.SlotsFor(item, level)
     return slots, equipLoc
 end
 
--- An item's stats and its set. Nil while the client has not loaded it.
+-- An item's stats, with what its enchant adds, and its set. Nil while the
+-- client has not loaded it.
 local function Read(item)
     local entry = read[item]
     if entry then return entry end
@@ -137,7 +138,10 @@ local function Read(item)
     local stats = {}
     for stat, value in pairs(listed) do stats[stat] = value end
     for stat, value in pairs(effects) do stats[stat] = (stats[stat] or 0) + value end
-    entry = { stats = stats, set = set }
+    -- An enchant is the second number of a link, and the data has what each adds.
+    local enchant = ns.enchants[tonumber(tostring(item):match("item:%d+:(%d+)")) or 0]
+    for stat, value in pairs(enchant or {}) do stats[stat] = (stats[stat] or 0) + value end
+    entry = { stats = stats, set = set, enchant = enchant }
     read[item] = entry
     return entry
 end
@@ -362,10 +366,11 @@ local function Whole()
 end
 
 -- How much better `item` is than what it would replace.
---   gain, slot, choice = ns.Compare(item [, slot [, level [, either]]])
+--   gain, slot, choice, enchant = ns.Compare(item [, slot [, level [, either]]])
 -- gain is the score it adds, slot the slot it was compared in, and choice is
 -- true when the item fits two slots, so that which was compared is worth
--- saying. Returns nil when it is not an upgrade, is not
+-- saying. enchant is what the gain counts as lost for the enchant on the
+-- piece that comes off, when it has one that adds stats and the item none. Returns nil when it is not an upgrade, is not
 -- gear this class wears, is already worn, or has not loaded. Without `slot`,
 -- the weakest slot the item fits is the one compared. `level` is the level
 -- the item would be worn at, when that is not the player's own. With
@@ -421,7 +426,11 @@ function ns.Compare(item, slot, level, either)
     end
     if not best or (best < 0 and (unknown or not either)) then return nil end
     if best == 0 or math.abs(best) < NEGLIGIBLE * Whole() then return nil end
-    return best, bestSlot, #slots > 1
+    -- The enchant on the piece that would come off, when the new piece has
+    -- none: its worth is in the gain as a loss, and is worth saying.
+    local wornEntry = GetInventoryItemLink("player", bestSlot) and Read(GetInventoryItemLink("player", bestSlot))
+    local lost = wornEntry and wornEntry.enchant and not Read(item).enchant and Worth(wornEntry.enchant) or 0
+    return best, bestSlot, #slots > 1, lost > 0 and lost or nil
 end
 
 -- One decimal under ten, none above: 0.4, 3.5, 22.

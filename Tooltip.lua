@@ -11,6 +11,9 @@ local IN_PLACE_OF = "In place of %s"
 -- Under those, for a piece of a set: what the set's bonuses add on top as so
 -- many more of its pieces follow this one.
 local MORE_OF_SET = "%d more of the set: %s"
+-- And when the piece that comes off is enchanted and this one is not: what
+-- of the gain above is the enchant going with it.
+local ENCHANT_LOST = "Counting your enchant lost: %s"
 ns.UPGRADE = UPGRADE
 -- How long after items load, or after an event that comes in bursts, the open
 -- lists are drawn again.
@@ -21,7 +24,7 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
     if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
     local _, link = TooltipUtil.GetDisplayedItem(tooltip)
     if not link or ns.Unusable(data) then return end
-    local gain, slot, choice = ns.Compare(link, nil, nil, true)
+    local gain, slot, choice, enchant = ns.Compare(link, nil, nil, true)
     if not gain then return end
     if gain < 0 then
         -- Only for a piece the player holds, in bags or bank. Most gear seen
@@ -36,6 +39,7 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
     local wornLink = choice and GetInventoryItemLink("player", slot)
     local wornName = wornLink and C_Item.GetItemInfo(wornLink)
     if wornName then tooltip:AddLine(IN_PLACE_OF:format(wornName), GRAY_FONT_COLOR:GetRGB()) end
+    if enchant then tooltip:AddLine(ENCHANT_LOST:format(ns.GainText(-enchant)), GRAY_FONT_COLOR:GetRGB()) end
     for _, rung in ipairs(ns.SetLadder(link, slot) or {}) do
         tooltip:AddLine(MORE_OF_SET:format(rung[1], ns.GainText(rung[2])), GRAY_FONT_COLOR:GetRGB())
     end

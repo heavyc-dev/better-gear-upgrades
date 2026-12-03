@@ -38,6 +38,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_data import STAT_KEY as KEY, enchant_stats  # noqa: E402
+
 REPO = Path(__file__).resolve().parent.parent
 ITERATIONS = 20000
 STEP = 40  # points of the stat added to see what a point is worth
@@ -56,20 +59,6 @@ SPEC = {
     "Retribution": ("PALADIN", 3, ATTACK_POWER), "Rogue": ("ROGUE", 2, ATTACK_POWER),
     "ShadowPriest": ("PRIEST", 3, SPELL_DAMAGE),
 }
-# The simulator's number for a stat -> the name the addon weighs it under.
-KEY = {
-    0: "ITEM_MOD_STRENGTH_SHORT", 1: "ITEM_MOD_AGILITY_SHORT", 2: "ITEM_MOD_STAMINA_SHORT",
-    3: "ITEM_MOD_INTELLECT_SHORT", 4: "ITEM_MOD_SPELL_HEALING_DONE_SHORT", 5: "ITEM_MOD_SPELL_DAMAGE_DONE_SHORT",
-    6: "SCHOOL_ARCANE", 7: "SCHOOL_FIRE", 8: "SCHOOL_FROST", 9: "SCHOOL_HOLY", 10: "SCHOOL_NATURE",
-    11: "SCHOOL_SHADOW", 12: "SPELL_PIERCING", 13: "ITEM_MOD_SPIRIT_SHORT", 14: "ITEM_MOD_ATTACK_POWER_SHORT",
-    15: "ITEM_MOD_RANGED_ATTACK_POWER_SHORT", 16: "ITEM_MOD_ATTACK_POWER_SHORT", 17: "ITEM_MOD_HIT_RATING_SHORT",
-    18: "ITEM_MOD_CRIT_RATING_SHORT", 19: "ITEM_MOD_HASTE_RATING_SHORT", 21: "ITEM_MOD_EXPERTISE_RATING_SHORT",
-    22: "ITEM_MOD_DEFENSE_SKILL_RATING_SHORT", 23: "ITEM_MOD_BLOCK_RATING_SHORT", 24: "ITEM_MOD_BLOCK_VALUE_SHORT",
-    25: "ITEM_MOD_DODGE_RATING_SHORT", 26: "ITEM_MOD_PARRY_RATING_SHORT", 27: "RESISTANCE0_NAME",
-    31: "ITEM_MOD_MANA_REGENERATION_SHORT",
-}
-
-
 # For --weights: the simulator's number for a stat -> its name in Weights.lua, and how much is added.
 CASTER = {5: ("DMG", 40), 6: ("ARCANE", 40), 7: ("FIRE", 40), 8: ("FROST", 40), 11: ("SHADOW", 40),
           12: ("PIERCE", 20), 17: ("SHIT", 20), 18: ("SCRIT", 40), 19: ("HASTE", 40), 3: ("INT", 100),
@@ -153,8 +142,8 @@ def solo(request):
     return request
 
 
-def gear_score(request, weights, items, suffixes):
-    """The addon's score of what the build wears: items alone, as the addon counts no enchants."""
+def gear_score(request, weights, items, suffixes, enchants):
+    """The addon's score of what the build wears, enchants and all."""
     total, worn_stats = 0.0, {}
     for slot, worn in enumerate(request["raid"]["parties"][0]["players"][0]["equipment"]["items"]):
         item = items.get(worn.get("id"))
@@ -169,6 +158,9 @@ def gear_score(request, weights, items, suffixes):
         for stat, value in stats.items():
             if stat in KEY:
                 worn_stats[KEY[stat]] = worn_stats.get(KEY[stat], 0) + value
+        for key, value in enchant_stats(enchants.get(worn.get("enchant"), {})).items():
+            total += (weights[key] or 0) * value
+            worn_stats[key] = worn_stats.get(key, 0) + value
         hand = {MAIN_HAND: "MDPS", OFF_HAND: "ODPS", RANGED: "RDPS"}.get(slot)
         if hand and item.get("weaponSpeed") and option.get("weaponDamageMax"):
             total += (weights[hand] or 0) * (option["weaponDamageMin"] + option["weaponDamageMax"]) / 2 / item["weaponSpeed"]
@@ -191,6 +183,7 @@ def measure(sim, requests):
     db = json.loads((sim / "assets" / "database" / "db.json").read_text(encoding="utf-8"))
     items = {item["id"]: item for item in db["items"]}
     suffixes = {suffix["id"]: suffix for suffix in db["randomSuffixes"]}
+    enchants = {enchant["effectId"]: enchant for enchant in db["enchants"]}
     cli = next(path for path in (sim / "bin" / "wowsimcli.exe", sim / "bin" / "wowsimcli") if path.exists())
     arms(sim, requests)
 
@@ -201,7 +194,7 @@ def measure(sim, requests):
         for build in (solo(request), request):
             plain = dps(cli, build)
             worth.append(plain * STEP / (dps(cli, build, {unit: STEP}) - plain))
-        gear = gear_score(request, ns.WeightsFor(cls, tree), items, suffixes)
+        gear = gear_score(request, ns.WeightsFor(cls, tree), items, suffixes, enchants)
         print(f"{name:22} {cls:8} {tree}   {gear:6.0f}   {worth[0]:6.0f} / {worth[1]:6.0f}    "
               f"{worth[0] - gear:6.0f} / {worth[1] - gear:6.0f}")
 
