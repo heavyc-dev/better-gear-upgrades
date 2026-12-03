@@ -8,8 +8,8 @@
 local _, ns = ...
 
 local TITLE, NONE = "Upgrades", "No known upgrades"
--- The panel's title once it knows what it scores for: "Upgrades: Arms (Attack Power)".
-local SCORED = "%s: %s (%s)"
+-- The panel's title once it knows the spec it scores for: "Upgrades: Arms".
+local SCORED = "%s: %s"
 local BROWSE = "Browse"
 local LOADING = SEARCH_LOADING_TEXT or "Loading..."
 local LEVEL_WORD = LEVEL or "Level"
@@ -217,7 +217,7 @@ local function ShowByPlace(list, total)
         local gain = 0
         for _, most in pairs(best) do gain = gain + most end
         elements[#elements + 1] = {
-            header = (places == 1 and TOTAL_ONE or TOTAL):format(ns.GainText(gain, true), places),
+            header = (places == 1 and TOTAL_ONE or TOTAL):format(ns.GainText(gain), places),
         }
     end
     scrollBox:SetDataProvider(CreateDataProvider(elements), ScrollBoxConstants.RetainScrollPosition)
@@ -236,10 +236,9 @@ local shown = BY_SLOT
 -- location's best piece for each slot; the same for the one best location; or
 -- a route, in the order to go. The last two end with what they gain in all.
 local function Refresh()
-    -- The title says what the numbers are: the talent tree they are scored
-    -- for, and the stat a point is worth one of.
-    local unit, tree = ns.ScoredAs()
-    if panel.TitleText then panel.TitleText:SetText(unit and SCORED:format(TITLE, tree, unit) or TITLE) end
+    -- The title says which spec the numbers are scored for.
+    local spec = ns.ScoredAs()
+    if panel.TitleText then panel.TitleText:SetText(spec and SCORED:format(TITLE, spec) or TITLE) end
     local list
     if shown == ROUTE then
         list, loading = ns.Route()

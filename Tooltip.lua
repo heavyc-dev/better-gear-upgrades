@@ -6,8 +6,11 @@
 -- stale, and redraws the open lists.
 local _, ns = ...
 
-local UPGRADE, DOWNGRADE, NEXT_UPGRADE = "Upgrade", "Downgrade", "Next upgrade"
--- For a piece that takes a level the player has yet to reach: "Upgrade at level 21".
+local UPGRADE, NEXT_UPGRADE = "Upgrade", "Next upgrade"
+-- What a piece is, for the spec named: "Arms upgrade", and under it for a
+-- second spec "Protection upgrade".
+local UPGRADE_FOR, DOWNGRADE_FOR = "%s upgrade", "%s downgrade"
+-- For a piece that takes a level the player has yet to reach: "Arms upgrade at level 21".
 local AT_LEVEL = "%s at level %d"
 -- Under the line, for a piece that fits two slots: which of the two worn it was compared with.
 local IN_PLACE_OF = "In place of %s"
@@ -27,11 +30,11 @@ local REFRESH_DELAY, SETTLE_DELAY = 0.2, 0.5
 -- This addon's lines on an item's tooltip: a blank line apart from the
 -- item's own, what is said on the left and what it comes to on the right, so
 -- the numbers stand in a column.
---   Upgrade                 +22 Attack Power (+3%)
+--   Arms upgrade                          +3%
 --     In place of Band of the Fox
---     Enchant lost                      -4 (-0.5%)
---     2 more of the set                +10 (+1.4%)
---   Protection                  +14 Stamina (+2%)
+--     Enchant lost                      -0.5%
+--     2 more of the set                 +1.4%
+--   Protection upgrade                    +2%
 -- Row(label, value, color) is a line of the first kind, Detail(label [,
 -- value]) a grey one under it. The blank line comes with the first of either.
 local function Block(tooltip)
@@ -59,9 +62,9 @@ local function MainLines(Row, Detail, link, level)
     -- A downgrade only for a piece the player holds, in bags or bank. Most
     -- gear seen anywhere else is worse than what is worn, and saying so is noise.
     if gain < 0 and C_Item.GetItemCount(C_Item.GetItemInfoInstant(link), true) == 0 then return end
-    local word = gain < 0 and DOWNGRADE or UPGRADE
+    local word = (gain < 0 and DOWNGRADE_FOR or UPGRADE_FOR):format(ns.ScoredAs())
     if level then word = AT_LEVEL:format(word, level) end
-    Row(word, ns.GainText(gain, true), gain < 0 and RED_FONT_COLOR or GREEN_FONT_COLOR)
+    Row(word, ns.GainText(gain), gain < 0 and RED_FONT_COLOR or GREEN_FONT_COLOR)
     -- A ring, a trinket or a weapon for either hand: say which one it was
     -- compared with, since that is the one to take off.
     local wornLink = choice and GetInventoryItemLink("player", slot)
@@ -84,10 +87,12 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
     local level = required and required > UnitLevel("player") and required or nil
     local Row, Detail = Block(tooltip)
     MainLines(Row, Detail, link, level)
-    -- The second spec comes last, under everything said for the one played,
-    -- named for the spec: "Protection   +14 Stamina (+2%)".
+    -- The second spec comes last, under everything said for the one played.
     local second, secondGain = ns.CompareSecond(link, level)
-    if second then Row(second, secondGain, GREEN_FONT_COLOR) end
+    if second then
+        local word = UPGRADE_FOR:format(second)
+        Row(level and AT_LEVEL:format(word, level) or word, secondGain, GREEN_FONT_COLOR)
+    end
 end)
 
 -- The slot being hovered while its candidate items are still loading.

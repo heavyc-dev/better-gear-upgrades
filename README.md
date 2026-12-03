@@ -11,21 +11,23 @@ It needs no setup. There is no minimap button, map pin, slash command, or settin
 Any item's tooltip gains a green line at its foot when the piece beats what you are wearing. The addon's lines are set apart from the item's own by a blank line, with what is said on the left and the numbers in a column on the right:
 
 ```
-Upgrade                 +22 Attack Power (+3%)
+Arms upgrade                            +3%
   In place of Band of the Fox
-  2 more of the set               +10 (+1.4%)
-Protection                 +14 Stamina (+2%)
+  2 more of the set                   +1.4%
+Protection upgrade                      +2%
 ```
+
+The line names the spec it is scored for, and the percent is how much better the piece makes your character: see The percent below.
 
 Only the first line is there for most pieces. The grey lines under it explain it, and the last is for a second spec; each is described below.
 
-A piece in your bags or bank that is worth less than what you wear gains a red line instead, `Downgrade -22 Attack Power (-3%)`. Gear seen anywhere else that is worse gets no line, because most gear you come across is worse and saying so each time would be noise.
+A piece in your bags or bank that is worth less than what you wear gains a red line instead, `Arms downgrade  -3%`. Gear seen anywhere else that is worse gets no line, because most gear you come across is worse and saying so each time would be noise.
 
 A ring, a trinket, or a weapon that can go in either hand is compared with one of the two you wear, and a second line says which: `In place of Band of the Fox`. That is the one to take off.
 
-If you have chosen a second spec, see Your spec below, a piece that is an upgrade for it gains a line as well, named for that spec: `Protection  +14 Stamina (+2%)`. That one is measured against the best gear you hold for the second spec, worn, in your bags, or in your bank, not against what you have on.
+If you have chosen a second spec, see Your spec below, a piece that is an upgrade for it gains a line as well, named for that spec: `Protection upgrade  +2%`. That one is measured against the best gear you hold for the second spec, worn, in your bags, or in your bank, not against what you have on.
 
-A piece that takes a level you have not reached is judged against what you wear now, and says the level: `Upgrade at level 21 +22 Attack Power (+3%)`.
+A piece that takes a level you have not reached is judged against what you wear now, and says the level: `Arms upgrade at level 21  +3%`.
 
 No line at all means the piece is the one you are wearing, is worth the same or so nearly the same that changing is not worth it, is not gear you can use, or cannot be judged.
 
@@ -33,8 +35,8 @@ No line at all means the piece is the one you are wearing, is worth the same or 
 
 Where gear is offered and you have to choose, the gain is written on it, so you do not have to hover each piece:
 
-- **Quest rewards**, at the quest giver and in the quest log, show `+22 (+3%)` in the corner of each reward that is an upgrade.
-- **A group loot roll** shows `Upgrade +22 Attack Power (+3%)` under the item's name.
+- **Quest rewards**, at the quest giver and in the quest log, show `+3%` in the corner of each reward that is an upgrade.
+- **A group loot roll** shows `Upgrade +3%` under the item's name.
 
 A piece that is no upgrade, or that you cannot use, shows nothing. The addon never picks a reward or rolls for you.
 
@@ -43,28 +45,28 @@ A piece that is no upgrade, or that you cannot use, shows nothing. The addon nev
 Hovering a slot adds the best piece you can get for it at your level, and where it comes from:
 
 ```
-Next upgrade: Cruel Barb +85 (+14%)
+Next upgrade: Cruel Barb +14%
 Drop: Edwin VanCleef, The Deadmines
 ```
 
 If a better piece is already in your bags, that comes first, since it only has to be put on:
 
 ```
-In your bags: Lavishly Jeweled Ring +40 (+6%)
+In your bags: Lavishly Jeweled Ring +6%
 ```
 
 The next upgrade is then named only if it beats that one too. If nothing known beats what you wear, the slot's tooltip stays as the game drew it.
 
 ### The Upgrades panel
 
-The **Upgrades** button in the character panel's title bar opens a list docked beside it. Its title says what the numbers are scored for and counted in, such as `Upgrades: Arms (Attack Power)`. A dropdown chooses what the list shows:
+The **Upgrades** button in the character panel's title bar opens a list docked beside it. Its title says which spec the numbers are scored for, such as `Upgrades: Arms`. A dropdown chooses what the list shows:
 
 - **By slot**: the best three upgrades for every slot, best first. The two rings share one group, compared with the weaker ring worn, and so do the two trinkets.
 - **By location**: the same upgrades grouped by where they come from, the location worth the most to you first, each with its best piece for every slot. `The Deadmines (4)` means four slots improve there.
 - **Best location**: only the one location worth the most right now, and what it gains in all.
 - **Route**: every slot that can be improved now or within the next three levels, in as few locations as it takes, in the order to go. Gear to be had now comes first, then stops marked with the level they take, such as `Wailing Caverns - Level 21`. A location already on the route keeps a slot when its piece gains at least 80% of the best there is for that slot, so the route does not add a stop for a small difference.
 
-Best location and Route end with a total, such as `Total: +120 Attack Power (+18%) in 3 locations`. **In your bags** and the two quest headings described under Quests count as locations.
+Best location and Route end with a total, such as `Total: +18% in 3 locations`. **In your bags** and the two quest headings described under Quests count as locations.
 
 A better piece you are already carrying is listed with the rest, with **In your bags** as its source, and is where a route starts. This covers any gear in your bags, including pieces the addon has no source for, such as world drops. The bank is not looked in.
 
@@ -108,7 +110,7 @@ Hit and expertise are worth less the more you have. A caster's hit is worth noth
 
 An enchant that adds stats is counted with the piece it is on. A piece offered in place of an enchanted one is taken as it comes, without the enchant, and the tooltip says how much of the gain is the enchant going: put the same enchant on the new piece and you have that back.
 
-A set's bonuses are counted the same way. A piece that would bring the next bonus of its set is worth that bonus more, a piece that takes the place of a set piece is worth less by the last bonus that set gives you, and the bonuses you have are part of the score of everything you wear. Under a set piece's line, the tooltip says what the set's bonuses would add on top as more of its pieces follow: `1 more of the set  +14 (+0.8%)`. That counts the bonuses alone, since what the other pieces add themselves depends on what they replace.
+A set's bonuses are counted the same way. A piece that would bring the next bonus of its set is worth that bonus more, a piece that takes the place of a set piece is worth less by the last bonus that set gives you, and the bonuses you have are part of the score of everything you wear. Under a set piece's line, the tooltip says what the set's bonuses would add on top as more of its pieces follow: `1 more of the set  +0.8%`. That counts the bonuses alone, since what the other pieces add themselves depends on what they replace.
 
 The weights are in `Weights.lua`:
 
@@ -119,13 +121,13 @@ The weights are in `Weights.lua`:
 - **Stamina and armor** on a damage spec or a healer are set by hand, because a simulation of damage or healing cannot value staying alive.
 - **Each talent tree is weighed on the simulator's build for it.** Where a tree's builds are too unlike for one set of weights, the addon reads your talents to tell which you are: an Affliction warlock with or without Wrack; a Demonology warlock by which demon has its talent, fire with the imp and shadow with the succubus; a Fire mage with the Frost talents for Frostfire Bolt. All three hunter builds are ranged. A wand's damage is given a weight by hand.
 
-### The two numbers
+### The percent
 
-`+22 Attack Power (+3%)` is two things.
+`+3%` is the gain as a share of everything your character is worth: the score of what you wear, and what the character is worth with nothing on, which is its own stats, its talents, and the damage its spells and swings do with no gear behind them.
 
-The first number is what the gain is worth, counted in one stat you already know: the piece is as good as 22 more attack power. Which stat depends on your talent tree: attack power for melee, agility for hunters, spell power for casters, healing for healers, and stamina for tanks. Lists and buttons leave the stat's name out to save room, `+22 (+3%)`; the panel's title says which it is.
+For a damage spec that is close to the share of your damage the piece adds, and for a healer of your healing, but not exactly: stamina, and armor on a damage spec, count for a little as well, because staying alive is worth something. For a tank it is half how long you last and half the threat you make. So read `+3%` as the piece making your character about 3% better at its job.
 
-The second number is that gain as a share of everything your character is worth: the score of what you wear, and what the character is worth with nothing on, which is its own stats, its talents, and the damage its spells and swings do with no gear behind them. For a damage spec that makes it the share of your damage the piece adds: `+3%` is 3% more damage.
+The score behind the percent is counted in one stat of the spec's own, attack power for melee and so on, and a piece's other stats are weighed against that one. The addon does not show it: "+22 attack power" reads as what the piece has on it, which it is not.
 
 What a character is worth with nothing on is measured with the simulator, for each spec it has a build for: the damage of that build, unbuffed, over the damage one more point adds, less the score of the build's gear. It is measured at level 60 and taken to grow evenly with level below that.
 

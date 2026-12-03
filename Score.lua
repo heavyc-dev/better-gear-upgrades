@@ -106,12 +106,9 @@ local function Weights()
     return Resolve(ctx)
 end
 
--- What scores are counted in and which spec they are for: "Attack Power",
--- "Arms". Nil for a class this addon does not know.
+-- The spec scores are for: "Arms". Nil for a class this addon does not know.
 function ns.ScoredAs()
-    local w = Resolve(main)
-    if not w then return nil end
-    return w.UNIT, ns.SpecName(class, main.key)
+    return Resolve(main) and ns.SpecName(class, main.key) or nil
 end
 
 -- The specs the player can be scored as, see ns.Specs, and the name of the
@@ -585,7 +582,7 @@ end
 -- How much better `item` is for the second spec than the best the player
 -- holds for it.
 --   name, text = ns.CompareSecond(item [, level])
--- name is the spec's and text the gain, as ns.GainText with the stat named.
+-- name is the spec's and text the gain, as ns.GainText.
 -- Nil when no second spec is chosen, it is the one already scored, or the
 -- item is no upgrade for it. `level` as for ns.Compare.
 function ns.CompareSecond(item, level)
@@ -598,7 +595,7 @@ function ns.CompareSecond(item, level)
             second.gear = BestHeld()
         end
         local gain = ns.Compare(item, nil, level)
-        return gain and gain > 0 and ns.GainText(gain, true)
+        return gain and gain > 0 and ns.GainText(gain)
     end)
     ctx = main
     if not ok then error(text, 0) end
@@ -633,15 +630,13 @@ local function Rounded(number)
     return (("%.1f"):format(number):gsub("%.0$", ""))
 end
 
--- A gain as text: "+22 (+3%)", or "-22 (-3%)" for a loss. The first number
--- is score points: what the gain is worth in the stat scores are counted in.
--- The second is the share of everything the character is worth, which is the
--- share of its damage, healing or health the gain is. With `named` the stat
--- is named, "+22 Attack Power (+3%)", for where there is room to say it.
-function ns.GainText(gain, named)
+-- A gain as text: "+3%", or "-3%" for a loss: the share of everything the
+-- character is worth that the gain is, which is the share of its damage, its
+-- healing, or how long it lasts and the threat it makes. The score it is a
+-- share of is counted in a stat of the spec's, and is not shown: "+22 attack
+-- power" reads as what the piece has, which it is not.
+function ns.GainText(gain)
     local sign, size, total = gain < 0 and "-" or "+", math.abs(gain), Whole()
-    local text = sign .. Rounded(size)
-    if named then text = text .. " " .. Weights().UNIT end
-    if total > 0 then text = text .. " (" .. sign .. Rounded(size / total * 100) .. "%)" end
-    return text
+    if total <= 0 then return sign .. Rounded(size) end
+    return sign .. Rounded(size / total * 100) .. "%"
 end

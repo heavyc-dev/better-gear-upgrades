@@ -181,10 +181,9 @@ local FERAL_BEAR = { STA = 1, STR = 0.37, AGI = 0.46, AP = 0.18, HIT = 0.39, CRI
     DEF = 0.72, DODGE = 0.32, ARMOR = 0.11 }
 local RESTORATION_DRUID = { HEAL = 1, SCRIT = 0.85, HASTE = 2.19, INT = 1.09, SPI = 0.69, MP5 = 1.89, STA = 0.3 }
 
--- The stat each set's scores are counted in, so that a score reads as so
--- much of something the player knows: a point is worth one point of that
--- stat. The sets above are in the simulator's scale for each spec, which is
--- not always that; ns.WeightsFor rescales them.
+-- The stat each set's scores are counted in: a point is worth one point of
+-- that stat. The sets above are in the simulator's scale for each spec,
+-- which is not always that; ns.WeightsFor rescales them.
 local UNIT = {
     AP = { ARMS, FURY, RETRIBUTION, ASSASSINATION, COMBAT, SUBTLETY, ENHANCEMENT, FERAL },
     AGI = { HUNTER_BM, HUNTER_MM, HUNTER_SV },
@@ -192,14 +191,6 @@ local UNIT = {
     DMG = { SHADOW, ELEMENTAL, ARCANE_MAGE, FIRE_MAGE, FROSTFIRE_MAGE, FROST_MAGE, AFFLICTION, AFFLICTION_WRACK,
         DEMONOLOGY, DEMONOLOGY_FIRE, DEMONOLOGY_SHADOW, DESTRUCTION, BALANCE },
     HEAL = { HOLY_PALADIN, DISCIPLINE, HOLY, RESTORATION_SHAMAN, RESTORATION_DRUID },
-}
--- The client's own name for each of those stats, where it has one.
-local UNIT_NAME = {
-    AP = ITEM_MOD_ATTACK_POWER_SHORT or "Attack Power",
-    AGI = ITEM_MOD_AGILITY_SHORT or "Agility",
-    STA = ITEM_MOD_STAMINA_SHORT or "Stamina",
-    DMG = ITEM_MOD_SPELL_POWER_SHORT or ITEM_MOD_SPELL_DAMAGE_DONE_SHORT or "Spell Power",
-    HEAL = ITEM_MOD_SPELL_HEALING_DONE_SHORT or "Healing",
 }
 local unitOf = {}
 for unit, sets in pairs(UNIT) do
@@ -375,8 +366,7 @@ function ns.CanEquip(class, level, itemClass, subclass, equipLoc)
 end
 
 -- The weights for one talent tree of a class as { [GetItemStats key] = weight,
--- MDPS = weight, ODPS = weight, RDPS = weight, UNIT = the name of the stat
--- scores are counted in, BASE = what the character is worth at level 60 with
+-- MDPS = weight, ODPS = weight, RDPS = weight, BASE = what the character is worth at level 60 with
 -- no gear, CAPS = the stats that stop being worth what they were, each as
 -- { keys = its GetItemStats keys, weight = its weight, stretches = see CAPS
 -- above } and with no weight under its keys }, scaled so that a point of the
@@ -399,7 +389,7 @@ function ns.WeightsFor(class, tree, build)
     if not weights then
         local unit = unitOf[short]
         local caps = CAPS[short] or {}
-        weights = { UNIT = UNIT_NAME[unit], BASE = BASE[short] or 0, CAPS = {} }
+        weights = { BASE = BASE[short] or 0, CAPS = {} }
         for name, weight in pairs(short) do
             weight = weight / short[unit]
             if DPS_WEIGHTS[name] then
