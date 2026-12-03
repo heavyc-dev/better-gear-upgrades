@@ -961,6 +961,26 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.hoverItem(99213), "Beast Mastery downgrade -2.8%")
         self.assertEqual(self.w.hoverItem(99212), "Beast Mastery upgrade +3.6%")
 
+    def test_a_second_specs_set_is_counted_on_the_gear_held_for_it(self):
+        # Two pieces of a tank's set wait in the bank, none of it worn: the tooltip says 0 of 2, but
+        # the gear the second spec is compared with has both, and their bonus.
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        guard, mail = ("Guard's Mail", 2, (2, "+30 Stamina.")), {"class": 4, "sub": 3}
+        sta = "ITEM_MOD_STAMINA_SHORT"
+        self.item(99240, name="Guard's Helm", stats={sta: 5}, set=guard, loc="INVTYPE_HEAD", **mail)
+        self.item(99241, name="Guard's Vest", stats={sta: 5}, set=guard, loc="INVTYPE_CHEST", **mail)
+        self.item(99242, name="Stout Vest", stats={sta: 14}, loc="INVTYPE_CHEST", **mail)
+        self.item(99243, name="Great Helm", stats={sta: 50}, loc="INVTYPE_HEAD", **mail)
+        self.w.bank[1], self.w.bank[2] = 99240, 99241
+        self.w.fire("BANKFRAME_OPENED")
+        self.w.fire("BANKFRAME_CLOSED")
+        self.w.choose(self.w.grouping, "Also show for > Protection")
+        # 9 more stamina than the vest, but the vest goes and the 30 of the bonus with it.
+        self.assertNotIn("Protection", self.w.hoverItem(99242))
+        # 45 more than the helm, less the 30: 15, of the 40 the two and their bonus score and the
+        # 39.6 a tank is worth at 19.
+        self.assertEqual(self.w.hoverItem(99243).split("\n")[-1], "Protection upgrade +19%")
+
     # Quest rewards and loot rolls ---------------------------------------
 
     def test_quest_rewards_say_what_each_gains(self):

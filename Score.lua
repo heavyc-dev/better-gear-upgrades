@@ -129,7 +129,7 @@ end
 -- Talents changed, or the spec chosen: every score is stale.
 function ns.ResetWeights()
     for _, context in ipairs({ main, second }) do
-        context.weights, context.worn, context.gear = nil, nil, nil
+        context.weights, context.worn, context.gear, context.sets = nil, nil, nil, nil
     end
 end
 
@@ -150,7 +150,7 @@ function ns.ResetWorn()
     -- A two-hander taken up or put down is another build: see Resolve.
     local reweigh = main.twoHand ~= nil and main.twoHand ~= TwoHanded()
     for _, context in ipairs({ main, second }) do
-        context.worn, context.pending, context.gear = nil, false, nil
+        context.worn, context.pending, context.gear, context.sets = nil, false, nil, nil
         if reweigh then context.weights = nil end
     end
     for item, entry in pairs(read) do
@@ -238,9 +238,55 @@ local function Score(item, slot)
     return entry and Worth(entry.stats, slot)
 end
 
+-- A set as the gear compared with has it. A tooltip tells a set by what is
+-- worn: how many of its pieces, which bonuses the player has, which more
+-- pieces would bring. The second spec's gear is not what is worn, and has
+-- `pieces` of the set where `set.worn` are on: the same set with its bonuses
+-- moved to that count. Exact where none of the set is worn, as when it waits
+-- in the bank, and where none of it is in that gear. In between, the bonuses
+-- the player has are not told apart by how many pieces each takes: with more
+-- pieces than are worn they are all kept, and with fewer all lost.
+local function Fitted(set, pieces)
+    if pieces == set.worn then return set end
+    local function At(count)
+        if count == set.worn + 1 then return set.next end
+        if count > set.worn + 1 then return set.later[count] end
+        return count == set.worn and set.last or nil
+    end
+    local fitted = { name = set.name, worn = pieces, active = {}, next = At(pieces + 1) or {}, later = {} }
+    local function Have(bonus)
+        for stat, value in pairs(bonus or {}) do fitted.active[stat] = (fitted.active[stat] or 0) + value end
+        if bonus and next(bonus) then fitted.last = bonus end
+    end
+    if pieces > set.worn then
+        Have(set.active)
+        fitted.last = set.last
+        for count = set.worn + 1, pieces do Have(At(count)) end
+    end
+    local most = set.worn + 1
+    for count in pairs(set.later) do most = math.max(most, count) end
+    for count = pieces + 2, most do fitted.later[count] = At(count) end
+    return fitted
+end
+
+-- The set of a piece's entry, as the gear compared with has it.
+local function TheSet(entry)
+    local set = entry and entry.set
+    if not set or not ctx.gear then return set end
+    ctx.sets = ctx.sets or {}
+    if not ctx.sets[set.name] then
+        local pieces = 0
+        for _, link in pairs(ctx.gear) do
+            local other = Read(link)
+            if other and other.set and other.set.name == set.name then pieces = pieces + 1 end
+        end
+        ctx.sets[set.name] = Fitted(set, pieces)
+    end
+    return ctx.sets[set.name]
+end
+
 local function SetOf(item)
-    local entry = item and Read(item)
-    return entry and entry.set
+    return TheSet(item and Read(item))
 end
 
 -- What set bonuses are gained and lost when `item` goes on in place of the
@@ -369,7 +415,7 @@ local function WornScore()
             local entry = link and Read(link)
             if entry then
                 Count(entry.stats)
-                local set = entry.set
+                local set = TheSet(entry)
                 if set and not sets[set.name] then
                     sets[set.name] = true
                     total = total + Worth(set.active)
@@ -399,8 +445,8 @@ local function CapChange(item, ...)
         local theirs = link and Read(link)
         if theirs then
             removed[#removed + 1] = theirs.stats
-            local set = theirs.set
-            if set and mine.set and set.name == mine.set.name then
+            local set, mineSet = TheSet(theirs), TheSet(mine)
+            if set and mineSet and set.name == mineSet.name then
                 same = true
             elseif set and set.last and not taken[set.name] then
                 taken[set.name] = true
@@ -408,7 +454,7 @@ local function CapChange(item, ...)
             end
         end
     end
-    if mine.set and not same then added[#added + 1] = mine.set.next end
+    if mine.set and not same then added[#added + 1] = TheSet(mine).next end
     WornScore()
     local change = 0
     for i, cap in ipairs(caps) do
@@ -435,7 +481,7 @@ local function PairChange(items, ...)
         added[#added + 1] = entry.stats
         if entry.set then
             local set = Of(entry.set)
-            set.new, set.pieces = entry.set, set.pieces + 1
+            set.new, set.pieces = TheSet(entry), set.pieces + 1
         end
     end
     for i = 1, select("#", ...) do
@@ -445,7 +491,7 @@ local function PairChange(items, ...)
             removed[#removed + 1] = entry.stats
             if entry.set then
                 local set = Of(entry.set)
-                set.old, set.pieces = entry.set, set.pieces - 1
+                set.old, set.pieces = TheSet(entry), set.pieces - 1
             end
         end
     end
