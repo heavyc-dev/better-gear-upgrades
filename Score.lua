@@ -75,6 +75,8 @@ end
 -- The score of everything worn, see WornScore; and whether a worn piece had
 -- yet to load when something was last compared with it.
 local worn, pending
+-- [n] = how much is worn of the nth of the weights' capped stats.
+local wornCapped
 
 -- Talents changed: every score is stale.
 function ns.ResetWeights()
@@ -263,24 +265,94 @@ local function Piece(item)
         .. (item:match("item:%d+:[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:(%-?%d*)") or "")
 end
 
+-- How much of a capped stat, hit or expertise, some stats hold.
+local function Amount(stats, cap)
+    local amount = 0
+    for _, key in ipairs(cap.keys) do amount = amount + (stats[key] or 0) end
+    return amount
+end
+
+-- What so much of a capped stat is worth in all: each point what its stretch
+-- makes it, and nothing past the last stretch.
+local function Value(cap, amount)
+    local value, from = 0, 0
+    for _, stretch in ipairs(cap.stretches) do
+        local to = math.min(amount, stretch[1])
+        if to > from then value = value + (to - from) * cap.weight * stretch[2] end
+        from = stretch[1]
+        if amount <= from then break end
+    end
+    return value
+end
+
 -- The score of everything worn, shirt and tabard aside, with the set bonuses
--- the player has. Kept once every piece has loaded.
+-- the player has. Kept once every piece has loaded. Counts as well how much
+-- of each capped stat is worn, in wornCapped.
 local function WornScore()
     if worn then return worn end
-    local total, complete, sets = 0, true, {}
+    local caps = Weights().CAPS
+    local total, complete, sets, capped = 0, true, {}, {}
+    local function Count(stats)
+        for i, cap in ipairs(caps) do capped[i] = (capped[i] or 0) + Amount(stats, cap) end
+    end
+    Count({})
     for slot = 1, RANGED do
         if slot ~= SHIRT then
             local score = EquippedScore(slot)
             total, complete = total + (score or 0), complete and score ~= nil
-            local set = score and SetOf(GetInventoryItemLink("player", slot))
-            if set and not sets[set.name] then
-                sets[set.name] = true
-                total = total + Worth(set.active)
+            local link = score and GetInventoryItemLink("player", slot)
+            local entry = link and Read(link)
+            if entry then
+                Count(entry.stats)
+                local set = entry.set
+                if set and not sets[set.name] then
+                    sets[set.name] = true
+                    total = total + Worth(set.active)
+                    Count(set.active)
+                end
             end
         end
     end
+    for i, cap in ipairs(caps) do total = total + Value(cap, capped[i]) end
+    wornCapped = capped
     if complete then worn = total end
     return total
+end
+
+-- What the capped stats gain and lose when `item` goes on in place of the
+-- worn pieces given, counting the set bonuses that come and go with it: what
+-- they are worth after, less what they are worth now. A point of hit past the
+-- cap is worth nothing, and one that only makes up for a point taken off is
+-- worth what that one was.
+local function CapChange(item, ...)
+    local caps = Weights().CAPS
+    if not caps[1] then return 0 end
+    local mine, added, removed, same, taken = Read(item), {}, {}, false, {}
+    added[1] = mine.stats
+    for i = 1, select("#", ...) do
+        local link = select(i, ...)
+        local theirs = link and Read(link)
+        if theirs then
+            removed[#removed + 1] = theirs.stats
+            local set = theirs.set
+            if set and mine.set and set.name == mine.set.name then
+                same = true
+            elseif set and set.last and not taken[set.name] then
+                taken[set.name] = true
+                removed[#removed + 1] = set.last
+            end
+        end
+    end
+    if mine.set and not same then added[#added + 1] = mine.set.next end
+    WornScore()
+    local change = 0
+    for i, cap in ipairs(caps) do
+        local after = wornCapped[i]
+        for _, stats in ipairs(added) do after = after + Amount(stats, cap) end
+        for _, stats in ipairs(removed) do after = after - Amount(stats, cap) end
+        change = change + Value(cap, after) - Value(cap, wornCapped[i])
+    end
+    return change
 end
 
 -- Everything the character is worth: what is worn, and what the character is
@@ -333,8 +405,9 @@ function ns.Compare(item, slot, level, either)
                 if replaced == 0 and TRINKET[s] and GetInventoryItemID("player", s) then replaced = nil end
             end
             if replaced then
-                new = new + SetChange(item, GetInventoryItemLink("player", s),
-                    equipLoc == "INVTYPE_2HWEAPON" and GetInventoryItemLink("player", OFFHAND) or nil)
+                local offHand = equipLoc == "INVTYPE_2HWEAPON" and GetInventoryItemLink("player", OFFHAND) or nil
+                new = new + SetChange(item, GetInventoryItemLink("player", s), offHand)
+                    + CapChange(item, GetInventoryItemLink("player", s), offHand)
             end
             if not replaced then
                 unknown = unknown or known

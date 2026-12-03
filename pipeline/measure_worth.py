@@ -116,7 +116,7 @@ def solo(request):
 
 def gear_score(request, weights, items, suffixes):
     """The addon's score of what the build wears: items alone, as the addon counts no enchants."""
-    total = 0.0
+    total, worn_stats = 0.0, {}
     for slot, worn in enumerate(request["raid"]["parties"][0]["players"][0]["equipment"]["items"]):
         item = items.get(worn.get("id"))
         if not item:
@@ -127,9 +127,18 @@ def gear_score(request, weights, items, suffixes):
             if share:
                 stats[stat] = stats.get(stat, 0) + int(share * option.get("randPropPoints", 0) / 10000)
         total += sum((weights[KEY[stat]] or 0) * value for stat, value in stats.items() if stat in KEY)
+        for stat, value in stats.items():
+            if stat in KEY:
+                worn_stats[KEY[stat]] = worn_stats.get(KEY[stat], 0) + value
         hand = {MAIN_HAND: "MDPS", OFF_HAND: "ODPS", RANGED: "RDPS"}.get(slot)
         if hand and item.get("weaponSpeed") and option.get("weaponDamageMax"):
             total += (weights[hand] or 0) * (option["weaponDamageMin"] + option["weaponDamageMax"]) / 2 / item["weaponSpeed"]
+    # Hit and expertise, which are worth less past a point: see CAPS in Weights.lua.
+    for cap in weights.CAPS.values():
+        amount, start = sum(worn_stats.get(key, 0) for key in cap["keys"].values()), 0
+        for stretch in cap["stretches"].values():
+            total += max(0, min(amount, stretch[1]) - start) * cap["weight"] * stretch[2]
+            start = stretch[1]
     return total
 
 

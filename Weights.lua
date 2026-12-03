@@ -170,12 +170,47 @@ local BASE = {
     [ARMS] = 505, [FURY] = 505, [PROTECTION] = 300,
     [HOLY_PALADIN] = 450, [PROTECTION_PALADIN] = 300, [RETRIBUTION] = 1145,
     [HUNTER] = 530,
-    [ASSASSINATION] = 405, [COMBAT] = 405, [SUBTLETY] = 405,
+    [ASSASSINATION] = 295, [COMBAT] = 295, [SUBTLETY] = 295,
     [DISCIPLINE] = 450, [HOLY] = 450, [SHADOW] = 730,
     [ELEMENTAL] = 495, [ENHANCEMENT] = 1275, [RESTORATION_SHAMAN] = 450,
     [ARCANE_MAGE] = 655, [FIRE_MAGE] = 470, [FROST_MAGE] = 410,
     [AFFLICTION] = 235, [DEMONOLOGY] = 345, [DESTRUCTION] = 330,
     [BALANCE] = 340, [FERAL] = 1045,
+}
+
+-- Where more of a stat stops being worth what it was: hit and expertise.
+-- For each, { { rating on gear up to which this holds, the share of the
+-- stat's weight a point is worth }, ... }, and nothing past the last. The
+-- weight is that of the stretch the simulator's build is in, so that one is 1.
+--
+-- Measured with the simulator on each default build, unbuffed, as the DPS
+-- each ten more rating adds from none to 240: a caster's hit is worth the
+-- same to a point and then nothing; a melee's drops when its special attacks
+-- can no longer miss and again when its swings cannot; expertise ends for all
+-- at 65. The ratings are what gear must carry given the build's talents: a
+-- character with fewer talents for hit than the build has, or more, meets
+-- the cap later or sooner than this says.
+-- Estimates, with no build to measure: Arms, as Fury's first stretch, since
+-- a two-hander's swings miss no more than its specials do; a tank's expertise.
+local EXPERTISE_CAP = { { 65, 1 } }
+local ROGUE_HIT = { { 50, 1.9 }, { 235, 1 } }
+local CAPS = {
+    [ARMS] = { HIT = { { 80, 1 } }, EXP = EXPERTISE_CAP },
+    [FURY] = { HIT = { { 80, 1 }, { 170, 0.68 }, { math.huge, 0.35 } }, EXP = EXPERTISE_CAP },
+    [PROTECTION] = { EXP = EXPERTISE_CAP }, [PROTECTION_PALADIN] = { EXP = EXPERTISE_CAP },
+    [RETRIBUTION] = { HIT = { { 70, 1 }, { 160, 0.1 } }, EXP = EXPERTISE_CAP },
+    [HUNTER] = { HIT = { { 60, 1 } } },
+    [ASSASSINATION] = { HIT = ROGUE_HIT, EXP = EXPERTISE_CAP }, [COMBAT] = { HIT = ROGUE_HIT, EXP = EXPERTISE_CAP },
+    [SUBTLETY] = { HIT = ROGUE_HIT, EXP = EXPERTISE_CAP },
+    [SHADOW] = { SHIT = { { 120, 1 } } },
+    [ELEMENTAL] = { SHIT = { { 120, 1 } } },
+    [ENHANCEMENT] = { HIT = { { 60, 1 }, { 150, 0.28 } }, EXP = EXPERTISE_CAP },
+    [ARCANE_MAGE] = { SHIT = { { 110, 1 } } }, [FIRE_MAGE] = { SHIT = { { 110, 1 } } },
+    [FROST_MAGE] = { SHIT = { { 110, 1 } } },
+    [AFFLICTION] = { SHIT = { { 120, 1 } } }, [DEMONOLOGY] = { SHIT = { { 160, 1 } } },
+    [DESTRUCTION] = { SHIT = { { 120, 1 } } },
+    [BALANCE] = { SHIT = { { 120, 1 } } },
+    [FERAL] = { HIT = { { 60, 1 } }, EXP = EXPERTISE_CAP },
 }
 
 -- Per class: one weight set per talent tree, in the talent window's tab order;
@@ -252,7 +287,10 @@ end
 -- The weights for one talent tree of a class as { [GetItemStats key] = weight,
 -- MDPS = weight, ODPS = weight, RDPS = weight, UNIT = the name of the stat
 -- scores are counted in, BASE = what the character is worth at level 60 with
--- no gear }, scaled so that a point of that stat is worth 1.
+-- no gear, CAPS = the stats that stop being worth what they were, each as
+-- { keys = its GetItemStats keys, weight = its weight, stretches = see CAPS
+-- above } and with no weight under its keys }, scaled so that a point of the
+-- stat scores are counted in is worth 1.
 -- Nil for a class this addon does not know.
 local expanded = {}
 function ns.WeightsFor(class, tree)
@@ -262,11 +300,15 @@ function ns.WeightsFor(class, tree)
     local weights = expanded[short]
     if not weights then
         local unit = unitOf[short]
-        weights = { UNIT = UNIT_NAME[unit], BASE = BASE[short] or 0 }
+        local caps = CAPS[short] or {}
+        weights = { UNIT = UNIT_NAME[unit], BASE = BASE[short] or 0, CAPS = {} }
         for name, weight in pairs(short) do
             weight = weight / short[unit]
             if DPS_WEIGHTS[name] then
                 weights[name] = weight
+            elseif caps[name] then
+                -- Not worth the same to the last point: counted on its own, see Score.lua.
+                table.insert(weights.CAPS, { keys = STAT_KEYS[name], weight = weight, stretches = caps[name] })
             else
                 for _, key in ipairs(STAT_KEYS[name]) do weights[key] = weight end
             end

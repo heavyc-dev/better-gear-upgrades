@@ -522,7 +522,7 @@ class AddonTest(unittest.TestCase):
         self.w.bags[99014] = 1
         # Combat: 2.93 per dps in the off hand, so 8 for 10 there loses 5.86
         # of the 246.58 worn. In the main hand it would lose far more.
-        self.assertEqual(self.w.hoverItem(99014), "Downgrade -5.9 Attack Power (-1.6%)\nIn place of Shiv")
+        self.assertEqual(self.w.hoverItem(99014), "Downgrade -5.9 Attack Power (-1.7%)\nIn place of Shiv")
 
     def test_nothing_worn_is_an_upgrade_in_points_alone(self):
         self.boot()
@@ -579,7 +579,7 @@ class AddonTest(unittest.TestCase):
         self.equip(s16=5191, s17=99012)
         # Combat: 10.57 per dps in the main hand, 2.93 in the off hand. The
         # Shiv is no match for the Barb, so it goes where the old Shiv is.
-        self.assertEqual(self.w.hoverItem(99013), "Upgrade +5.9 Attack Power (+1.6%)\nIn place of Shiv")
+        self.assertEqual(self.w.hoverItem(99013), "Upgrade +5.9 Attack Power (+1.7%)\nIn place of Shiv")
 
     def test_ring_is_compared_with_the_weaker_ring(self):
         self.boot()
@@ -590,7 +590,7 @@ class AddonTest(unittest.TestCase):
     def test_one_hander_fills_an_empty_off_hand_when_dual_wielding(self):
         self.boot(**{"class": "ROGUE", "classID": 4})
         self.equip(s16=5191)
-        self.assertEqual(self.w.hoverItem(2140), "Upgrade +17 Attack Power (+4.8%)")
+        self.assertEqual(self.w.hoverItem(2140), "Upgrade +17 Attack Power (+5.3%)")
 
     def test_talents_pick_the_weights(self):
         self.boot(**{"class": "PRIEST", "classID": 5})
@@ -707,6 +707,23 @@ class AddonTest(unittest.TestCase):
         self.item(99204, name="Forester's Vest", stats={AGI: 2},
                   effects=["+30 Attack Power. This effect is tripled in forest and grassland areas."], **vest)
         self.assertEqual(self.w.hoverItem(99204), "Upgrade +12 Agility (+7.3%)")
+
+    def test_hit_past_the_cap_is_worth_nothing(self):
+        self.boot()
+        vest = {"loc": "INVTYPE_CHEST", "class": 4, "sub": 2}
+        hit = "ITEM_MOD_HIT_RATING_SHORT"
+        self.item(99240, name="Keen Vest", stats={AGI: 2, hit: 10}, **vest)
+        self.item(99241, name="Sighted Helm", stats={hit: 55}, loc="INVTYPE_HEAD", **{"class": 4, "sub": 2})
+        self.item(99242, name="Truer Helm", stats={hit: 80}, loc="INVTYPE_HEAD", **{"class": 4, "sub": 2})
+        # A hunter's hit is worth 1.26 a point up to 60 on gear. With 55 worn, 5 of the vest's 10 count.
+        self.equip(s1=99241)
+        self.assertEqual(self.w.hoverItem(99240), "Upgrade +8.3 Agility (+3.5%)")
+        # A helm with 80 in place of the one with 55 adds the same 5: the rest is past the cap.
+        self.assertEqual(self.w.hoverItem(99242), "Upgrade +6.3 Agility (+2.7%)")
+        # With that one on, the vest's hit is worth nothing, and the vest its agility.
+        self.equip(s1=99242)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertEqual(self.w.hoverItem(99240), "Upgrade +2 Agility (+0.8%)")
 
     def test_a_chance_to_crit_is_counted_as_the_rating_it_is(self):
         self.boot(**{"class": "DRUID", "classID": 11})

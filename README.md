@@ -89,6 +89,8 @@ A piece's score is each of its stats multiplied by a fixed weight for your spec,
 
 An "Equip:" effect that is a stat said in words is counted as that stat: a chance to hit, to crit, to dodge, to parry or to block, haste, attack power, spell damage and healing, damage to one school of magic, spell penetration, mana every 5 seconds. A chance is counted as the rating that gives it at level 60, 10 for 1% to hit and 14 for 1% to crit.
 
+Hit and expertise are worth less the more you have. A caster's hit is worth nothing past the rating at which spells stop missing; a melee's is worth less once its special attacks cannot miss and nothing once its swings cannot; expertise ends at 65 rating. The addon counts what you are wearing, so a piece with hit you no longer need is scored without it, and one that takes hit off you is charged only for what you would miss.
+
 A set's bonuses are counted the same way. A piece that would bring the next bonus of its set is worth that bonus more, a piece that takes the place of a set piece is worth less by the last bonus that set gives you, and the bonuses you have are part of the score of everything you wear. Under a set piece's line, the tooltip says what the set's bonuses would add on top as more of its pieces follow: `1 more of the set: +14 (+0.8%)`. That counts the bonuses alone, since what the other pieces add themselves depends on what they replace.
 
 The weights are in `Weights.lua`:
@@ -126,6 +128,7 @@ A piece is listed only if all of these hold:
 ## Limits
 
 - **The weights are for level 60.** Below that, hit, crit, haste, and expertise are likely worth somewhat less than scored.
+- **Hit and expertise are capped by what your gear carries**, at the rating the simulator finds they stop helping its build for your spec against a boss. Hit or expertise from talents the build does not have, or lacks, moves your own cap from that. Crit, haste and armor are worth the same to the last point.
 - **The percent is truest at level 60, unbuffed, against a boss**, which is what was measured. With raid buffs and consumables a character is worth about a third more, so the same piece adds a smaller share than shown. Below 60 the share is an estimate. For healers, tanks and Arms warriors, which the simulator has no build to measure, it is an estimate at any level.
 - **Scores do not count** enchants, procs, or weapon speed.
 - **Only effects that are a stat are scored.** A "Use:" effect, a proc, a resistance, or attack power against one kind of creature counts for nothing, on a piece or as a set bonus, so a piece worth only such an effect, as most trinkets are, is never called an upgrade or a downgrade. The effects are known by their English wording: in another language they count for nothing.
