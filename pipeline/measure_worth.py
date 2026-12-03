@@ -117,6 +117,7 @@ HUNTER = {AGILITY: ("AGI", 40), INTELLECT: ("INT", 100), RANGED_ATTACK_POWER: ("
 # variant of the tree it is, where Weights.lua tells a tree's builds apart by a talent.
 SPEC = {
     "Arms": ("WARRIOR", 1, MELEE, None), "DpsWarrior": ("WARRIOR", 2, MELEE, None),
+    "Fury2H": ("WARRIOR", 2, MELEE, "twohand"),
     "Retribution": ("PALADIN", 3, HYBRID, None),
     "HunterBM": ("HUNTER", 1, HUNTER, None), "HunterMM": ("HUNTER", 2, HUNTER, None),
     "HunterSV": ("HUNTER", 3, HUNTER, None),
@@ -423,6 +424,13 @@ def builds(sim, requests, cli):
     player["talentsString"] = "30303213132215201-55050000002-2"
     player["dpsWarrior"]["options"]["classOptions"]["defaultStance"] = "WarriorStanceBattle"
     save("Arms", request)
+
+    request = load("DpsWarrior")
+    player = request["raid"]["parties"][0]["players"][0]
+    player["equipment"] = json.loads((warrior / "gear_sets" / "prebis_fury_2h.gear.json").read_text(encoding="utf-8"))
+    player["rotation"] = json.loads((warrior / "apls" / "fury_2h.apl.json").read_text(encoding="utf-8"))
+    player["talentsString"] = "30303213032-050500350122110231"
+    save("Fury2H", request)
 
     for name, (talents, gear) in ROGUES.items():
         request = load("Rogue")

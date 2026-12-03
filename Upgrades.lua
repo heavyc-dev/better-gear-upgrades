@@ -438,7 +438,8 @@ end
 -- one-hander and an off hand piece that beat a two-hander, which neither
 -- does alone, or two pieces of a set whose bonus takes both. Nil when there
 -- is none. The upgrade is as ns.SlotUpgrades gives them, for the piece of
--- the two to go and get, with `pair` the two pieces' names.
+-- the two to go and get, with `pair` the two pieces' names and `away` how
+-- many of the two are neither worn nor carried.
 function ns.HandPair()
     local best, bestMain, bestOff
     local offs = HandPieces(OFFHAND)
@@ -455,17 +456,18 @@ function ns.HandPair()
         alone = alone + (top and top[5] or 0)
     end
     if not best or best <= alone + 0.01 then return nil end
-    local names, sources, lead = {}, {}, nil
+    local names, sources, lead, away = {}, {}, nil, 0
     for _, piece in ipairs({ bestMain, bestOff }) do
         names[#names + 1] = C_Item.GetItemInfo(piece.link)
         if not piece.worn then
             sources[#sources + 1] = piece.source
+            if piece.near ~= OWNED then away = away + 1 end
             -- The piece to go and get, before one that is already carried.
             if not lead or (lead.near == OWNED and piece.near ~= OWNED) then lead = piece end
         end
     end
     return { lead.id or C_Item.GetItemInfoInstant(lead.link), ns.GainText(best), table.concat(sources, " + "),
-        names[1], best, lead.place, nil, lead.near, lead.link, pair = table.concat(names, " + ") }
+        names[1], best, lead.place, nil, lead.near, lead.link, pair = table.concat(names, " + "), away = away }
 end
 
 -- Inventory slots in the order the character panel reads: down the left
@@ -478,7 +480,9 @@ ns.GEAR_SLOTS, ns.PAIRED = GEAR_SLOTS, PAIRED
 -- Upgrades across every slot, in panel order and best first within a slot.
 --   list, loading = ns.AllUpgrades(perSlot [, matches [, scope [, paired]]])
 -- With `paired`, the main hand's upgrades start with ns.HandPair's, when
--- there is one: an entry with `pair`, the names of its two pieces.
+-- there is one: an entry with `pair`, the names of its two pieces. With
+-- `paired` "one place", only a pair that takes one trip: one of its pieces is
+-- worn or carried already.
 -- list holds { slot, itemID, gainText, sourceText, name, gain, place, level,
 -- near, link }; level, near, link and scope as for ns.SlotUpgrades. At most perSlot
 -- are taken from a slot. With matches(slot, upgrade), only upgrades it accepts
@@ -491,6 +495,7 @@ function ns.AllUpgrades(perSlot, matches, scope, paired)
     for _, slot in ipairs(GEAR_SLOTS) do
         local upgrades, slotLoading = ns.SlotUpgrades(slot, scope)
         local pair = paired and slot == MAINHAND and ns.HandPair()
+        if pair and ((paired == "one place" and pair.away > 1) or (matches and not matches(slot, pair))) then pair = nil end
         if pair then
             list[#list + 1] = { slot, pair[1], pair[2], pair[3], pair[4], pair[5], pair[6], pair[7], pair[8], pair[9],
                 pair = pair.pair }
@@ -524,6 +529,20 @@ end
 -- off-hand piece gain together, and otherwise those. `all` is a list of
 -- ns.AllUpgrades, best first within a slot; the other weapons are left out.
 local function OneWayToHoldWeapons(all)
+    -- Two pieces offered as one speak for both hands. Only a piece for the
+    -- main hand that alone gains more, at a later level, is kept beside them.
+    local pair
+    for _, upgrade in ipairs(all) do pair = pair or (upgrade.pair and upgrade) end
+    if pair then
+        local kept = {}
+        for _, upgrade in ipairs(all) do
+            local hand = upgrade[1] == MAINHAND or upgrade[1] == OFFHAND
+            if upgrade == pair or not hand or (upgrade[1] == MAINHAND and upgrade[6] > pair[6]) then
+                kept[#kept + 1] = upgrade
+            end
+        end
+        return kept
+    end
     local twoHander, oneHander, offHand, twoHanded = nil, nil, nil, {}
     for _, upgrade in ipairs(all) do
         if upgrade[1] == MAINHAND then
@@ -552,7 +571,7 @@ end
 -- list holds the same entries as ns.AllUpgrades. A place lists its best piece
 -- for each slot, in panel order, and is worth the sum of their gains.
 function ns.UpgradesByPlace()
-    local all, loading = ns.AllUpgrades(math.huge)
+    local all, loading = ns.AllUpgrades(math.huge, nil, nil, "one place")
     all = OneWayToHoldWeapons(all)
     local list, worth, taken, order = {}, {}, {}, {}
     for _, upgrade in ipairs(all) do
@@ -598,7 +617,7 @@ end
 -- level, what is in the bags, then rewards ready to turn in, then those of
 -- quests in the log, then the place worth the most.
 function ns.Route()
-    local all, loading = ns.AllUpgrades(math.huge, nil, "ahead")
+    local all, loading = ns.AllUpgrades(math.huge, nil, "ahead", "one place")
     all = OneWayToHoldWeapons(all)
     local best, open, slots, pieces, places, order = {}, {}, {}, {}, {}, {}
     for index, upgrade in ipairs(all) do

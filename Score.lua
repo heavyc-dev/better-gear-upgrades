@@ -81,12 +81,21 @@ local function LeadTree()
     return lead, { spent = points, rank = function(definitionID) return ranks[definitionID] or 0 end }
 end
 
+-- Whether the main hand holds a two-hander.
+local function TwoHanded()
+    local link = GetInventoryItemLink("player", MAINHAND)
+    return link ~= nil and select(4, GetItemInfoInstant(link)) == "INVTYPE_2HWEAPON"
+end
+
 -- The weights of a way of scoring. The main spec is the one the player
 -- chose, or the talent tree with the most points; the second only one chosen.
 -- A tree's builds are told apart by the character's talents either way.
 local function Resolve(context)
     if context.weights == nil then
         local lead, build = LeadTree()
+        -- What is in the main hand tells two builds of a tree apart, as talents do others.
+        main.twoHand = TwoHanded()
+        if build then build.twoHand = main.twoHand end
         local chosen = ns.DB()
         local key = chosen.second
         if context == main then key = chosen.spec or lead end
@@ -138,8 +147,11 @@ local read = {}
 
 -- Gear changed: what is worn has a new score.
 function ns.ResetWorn()
+    -- A two-hander taken up or put down is another build: see Resolve.
+    local reweigh = main.twoHand ~= nil and main.twoHand ~= TwoHanded()
     for _, context in ipairs({ main, second }) do
         context.worn, context.pending, context.gear = nil, false, nil
+        if reweigh then context.weights = nil end
     end
     for item, entry in pairs(read) do
         if entry.set then read[item] = nil end

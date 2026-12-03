@@ -715,6 +715,21 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.choose(self.w.grouping, "Score as > Auto (Fury)"), "Auto (Fury), Arms, Fury, [Protection]")
         self.assertEqual(self.lua.globals().BetterGearUpgradesPanel.TitleText.text, "Upgrades: Fury")
 
+    def test_fury_is_weighed_by_what_is_in_the_main_hand(self):
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        self.w.spent = self.lua.table_from([0, 5, 0])
+        self.item(99055, name="Quick Band", stats={"ITEM_MOD_HASTE_RATING_SHORT": 100},
+                  loc="INVTYPE_FINGER", **{"class": 4, "sub": 0})
+        # With a two-hander, haste is worth 2.15 a point: 215, of the sword's 358.8 and the 134.6
+        # the build is worth at 19.
+        self.equip(s16=99002)
+        self.assertEqual(self.w.hoverItem(99055), "Fury upgrade +44%")
+        # With a one-hander it is the build with two weapons, to which haste is worth 1.17: 117,
+        # of the knife's 39.5 and that build's 196.3.
+        self.equip(s16=2140)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertEqual(self.w.hoverItem(99055), "Fury upgrade +50%")
+
     def test_a_tank_is_worth_what_their_health_says(self):
         # Half a tank's worth is how long they last: 10 stamina is 150 health, a quarter more than
         # 600, so an eighth more worth. Whatever the level and whatever is worn.
@@ -1112,6 +1127,17 @@ class AddonTest(unittest.TestCase):
         # The row is the piece of the two to go and get: its tooltip, and its link on a click.
         self.w.lastRow.scripts.OnEnter(self.w.lastRow)
         self.assertEqual(self.lua.globals().GameTooltip.shownItem, 5191)
+        # The same by location and on a route, under where the barb drops: the buckler is carried,
+        # so the two take one trip. And in the journal.
+        self.w.choose(self.w.grouping, "By location")
+        self.assertIn("Cruel Barb + Buckler | +19% | Drop: Edwin VanCleef, Area1581 + In your bags", self.w.panelRows())
+        self.assertNotIn("Buckler | ", self.w.panelRows().replace("Cruel Barb + Buckler | ", ""))
+        self.w.choose(self.w.grouping, "Route")
+        self.assertIn("Cruel Barb + Buckler | +19% | Drop: Edwin VanCleef, Area1581 + In your bags", self.w.panelRows())
+        self.w.choose(self.w.grouping, "By slot")
+        self.w.click("Browse")
+        self.assertIn("Cruel Barb + Buckler", [row.name.text for row in self.lua.globals().BetterGearUpgradesJournal.rows.values()
+                                               if row.shown])
         # With the buckler gone there is no pair, and no one-hander worth the sword.
         self.w.bags[99003] = 0
         self.w.fire("BAG_UPDATE_DELAYED")

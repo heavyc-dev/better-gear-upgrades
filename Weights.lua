@@ -104,6 +104,9 @@ local ARMS = { AP = 1, STR = 2, AGI = 1.71, HIT = 3.45, CRIT = 2.48, HASTE = 2.7
     STA = 0.6, ARMOR = 0.02 }
 local FURY = { AP = 1, STR = 2, AGI = 1.71, HIT = 2.43, CRIT = 2.46, HASTE = 1.17, EXP = 1.02, MDPS = 7.55,
     ODPS = 4.32, STA = 0.6, ARMOR = 0.02 }
+-- Fury with a two-hander: told from the other by what is in the main hand.
+local FURY_2H = { AP = 1, STR = 2, AGI = 2.02, HIT = 3.49, CRIT = 2.93, HASTE = 2.15, EXP = 0.38, MDPS = 11.96,
+    STA = 0.6, ARMOR = 0.02 }
 local PROTECTION = { STA = 1, STR = 0.34, AGI = 0.47, AP = 0.16, HIT = 0.52, CRIT = 0.23, HASTE = 0.13, EXP = 1.12,
     DEF = 0.6, DODGE = 0.42, PARRY = 0.34, BV = 0.48, ARMOR = 0.04, MDPS = 0.68 }
 
@@ -189,7 +192,7 @@ local RESTORATION_DRUID = { HEAL = 1, SCRIT = 0.85, HASTE = 2.17, INT = 1.08, SP
 -- that stat. The sets above are in the simulator's scale for each spec,
 -- which is not always that; ns.WeightsFor rescales them.
 local UNIT = {
-    AP = { ARMS, FURY, RETRIBUTION, ASSASSINATION, COMBAT, SUBTLETY, ENHANCEMENT, FERAL },
+    AP = { ARMS, FURY, FURY_2H, RETRIBUTION, ASSASSINATION, COMBAT, SUBTLETY, ENHANCEMENT, FERAL },
     AGI = { HUNTER_BM, HUNTER_MM, HUNTER_SV },
     STA = { PROTECTION, PROTECTION_PALADIN, FERAL_BEAR },
     DMG = { SHADOW, ELEMENTAL, ARCANE_MAGE, FIRE_MAGE, FROSTFIRE_MAGE, FROST_MAGE, AFFLICTION, AFFLICTION_WRACK,
@@ -215,7 +218,7 @@ end
 -- and a tank's in lasting and threat: one over the share of its worth a point
 -- of stamina adds.
 local BASE = {
-    [ARMS] = 435, [FURY] = 620, [PROTECTION] = 125,
+    [ARMS] = 435, [FURY] = 620, [FURY_2H] = 425, [PROTECTION] = 125,
     [HOLY_PALADIN] = 1075, [PROTECTION_PALADIN] = 130, [RETRIBUTION] = 1410,
     [HUNTER_BM] = 635, [HUNTER_MM] = 375, [HUNTER_SV] = 350,
     [ASSASSINATION] = 1090, [COMBAT] = 560, [SUBTLETY] = 700,
@@ -262,6 +265,7 @@ local CAPS = {
     [ARMS] = { HIT = { { 60, 1 } }, EXP = EXPERTISE_CAP },
     [FURY] = { HIT = { { 80, 1 }, { 170, 0.68 }, { math.huge, 0.35 } }, EXP = EXPERTISE_CAP,
         CRIT = { { 240, 1 }, { 340, 0.8 }, { math.huge, 0.6 } } },
+    [FURY_2H] = { HIT = { { 60, 1 } }, EXP = { { 25, 1 } } },
     [PROTECTION] = { HIT = { { 80, 1 }, { math.huge, 0.06 } }, EXP = TANK_EXPERTISE },
     [PROTECTION_PALADIN] = { HIT = { { 50, 1 }, { 140, 0.17 } }, EXP = TANK_EXPERTISE },
     [FERAL_BEAR] = { HIT = { { 40, 1 } }, EXP = { { 65, 1 }, { 140, 0.45 } } },
@@ -293,6 +297,7 @@ local WRACK, IMPROVED_IMP, IMPROVED_SAYAAD = 135440, 135439, 135432
 -- A Fire mage casts Frostfire Bolt with this many points in Frost.
 local FROSTFIRE_POINTS = 11
 local VARIANT = {
+    WARRIOR = { [2] = function(_, _, build) return build.twoHand and FURY_2H end },
     WARLOCK = {
         [1] = function(rank) return rank(WRACK) > 0 and AFFLICTION_WRACK end,
         [2] = function(rank)
@@ -304,7 +309,7 @@ local VARIANT = {
 }
 -- The same sets by name, for pipeline/measure_worth.py.
 local NAMED = { wrack = AFFLICTION_WRACK, fire = DEMONOLOGY_FIRE, shadow = DEMONOLOGY_SHADOW, frostfire = FROSTFIRE_MAGE,
-    bear = FERAL_BEAR }
+    bear = FERAL_BEAR, twohand = FURY_2H }
 
 -- Per class: one weight set per talent tree, in the talent window's tab order;
 -- `default`, the tree assumed until a talent point is spent; the trees'
@@ -385,7 +390,8 @@ end
 -- above } and with no weight under its keys }, scaled so that a point of the
 -- stat scores are counted in is worth 1.
 -- Nil for a class this addon does not know. `build` is the character's
--- talents, { rank = function(definitionID), spent = { points in each tree } },
+-- talents, { rank = function(definitionID), spent = { points in each tree },
+-- twoHand = whether the main hand holds a two-hander },
 -- for the trees that have a set for each of several builds: see VARIANT.
 local expanded = {}
 function ns.WeightsFor(class, tree, build)
@@ -396,7 +402,7 @@ function ns.WeightsFor(class, tree, build)
     if type(build) == "string" then
         short = NAMED[build] or short
     elseif build and variant then
-        short = variant(build.rank, build.spent) or short
+        short = variant(build.rank, build.spent, build) or short
     end
     local weights = expanded[short]
     if not weights then

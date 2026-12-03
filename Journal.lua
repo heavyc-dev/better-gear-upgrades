@@ -38,8 +38,8 @@ local TABS = {
         function(gain) return gain > 0 end },
     { "All gear", "Everything you can wear, now or within a few levels.", "Interface\\Icons\\INV_Misc_Book_09",
         function() return true end },
-    { "Later levels", "Only gear for a level you have yet to reach.", "Interface\\Icons\\INV_Misc_PocketWatch_01",
-        function(_, level) return level ~= nil end },
+    { "Later levels", "Only upgrades for a level you have yet to reach.", "Interface\\Icons\\INV_Misc_PocketWatch_01",
+        function(gain, level) return level ~= nil and gain > 0 end },
 }
 
 local journal = CreateFrame("Frame", NAME, UIParent, "BasicFrameTemplateWithInset")
@@ -155,7 +155,7 @@ local function Render()
             row.itemID = itemID
             row.whence = upgrade[8] and (LEVEL_WORD .. " " .. upgrade[8] .. " - " .. upgrade[4]) or upgrade[4]
             row.icon:SetTexture(C_Item.GetItemIconByID(itemID))
-            row.name:SetText(name or upgrade[5])
+            row.name:SetText(upgrade.pair or name or upgrade[5])
             if color then
                 row.name:SetTextColor(color.r, color.g, color.b)
             else
@@ -189,7 +189,7 @@ end
 -- start again from the first page.
 local function Refresh(first)
     wanted = search:GetText():lower()
-    list, loading = ns.AllUpgrades(math.huge, Matches, "all")
+    list, loading = ns.AllUpgrades(math.huge, Matches, "all", true)
     if first then page = 1 end
     Render()
 end

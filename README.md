@@ -78,7 +78,7 @@ Hover a row for the item's tooltip. Shift-click links it in chat, and Ctrl-click
 
 The **Browse** button on the panel opens the Gear Journal, a window of its own for looking through gear rather than being told what is best. It turns pages as the spellbook does: sixteen pieces to a page, arrows at the foot, and the mouse wheel turns pages too.
 
-- **Tabs** down the right edge choose which gear to show: **Upgrades**, which it opens on, and which unlike the panel's By slot includes upgrades up to three levels ahead; **All gear**, upgrade or not; and **Later levels**, gear you cannot wear or cannot get until a later level.
+- **Tabs** down the right edge choose which gear to show: **Upgrades**, which it opens on, and which unlike the panel's By slot includes upgrades up to three levels ahead; **All gear**, upgrade or not; and **Later levels**, upgrades you cannot wear or cannot get until a later level.
 - **A dropdown** picks one slot, or all of them.
 - **A search box** looks through item names and sources: `deadmines` lists everything from there.
 
@@ -119,7 +119,7 @@ The weights are in `Weights.lua`:
 - **Healers** are measured with the simulator too, over a fight of three minutes. A healer casting without pause runs out of mana well inside it, and one who never ran out would have no use for mana, so a healer is worth the mean of the two: the healing done with mana that never runs out, and the healing the mana you have pays for. Haste adds to the first only, mana to the second only, healing and crit to both. The priests are the simulator's own builds. It has no rotation for a Holy paladin or a Restoration shaman, and no heals at all for a Restoration druid: those three cast a rotation written for this addon, and the druid's heals are written here as well, in `pipeline/sim/druid_heals.go`, the way the simulator's priest heals are.
 - **Tanks** are measured with the simulator as well. A tank is worth how long they last and how much threat they make, half each: how long is their health over the damage the simulator's boss does them a second, with no healer. So a piece shown as 2% better makes you last 4% longer, or make 4% more threat, or 2% of each. A Feral druid is scored as a cat unless you choose the bear, see Your spec.
 - **Stamina and armor** on a damage spec or a healer are set by hand, because a simulation of damage or healing cannot value staying alive.
-- **Each talent tree is weighed on the simulator's build for it.** Where a tree's builds are too unlike for one set of weights, the addon reads your talents to tell which you are: an Affliction warlock with or without Wrack; a Demonology warlock by which demon has its talent, fire with the imp and shadow with the succubus; a Fire mage with the Frost talents for Frostfire Bolt. All three hunter builds are ranged. A wand's damage is given a weight by hand.
+- **Each talent tree is weighed on the simulator's build for it.** Where a tree's builds are too unlike for one set of weights, the addon reads your talents to tell which you are: an Affliction warlock with or without Wrack; a Demonology warlock by which demon has its talent, fire with the imp and shadow with the succubus; a Fire mage with the Frost talents for Frostfire Bolt. A Fury warrior is told by the weapon instead: one build with a two-hander in the main hand, another with two weapons. All three hunter builds are ranged. A wand's damage is given a weight by hand.
 
 ### The percent
 
@@ -133,7 +133,7 @@ What a character is worth with nothing on is measured with the simulator, for ea
 
 A difference of less than half a percent of everything the character is worth is treated as none: the piece is neither an upgrade nor a downgrade.
 
-Where two pieces for the two hands gain more together than the best change to either hand does alone, they are offered as one: a one-hander and an off-hand piece that beat your two-hander, which neither does by itself, or two weapons of a set whose bonus takes both. The pieces tried are the best few for each hand among what is in your hands, in your bags, and to be had now.
+Where two pieces for the two hands gain more together than the best change to either hand does alone, they are offered as one: a one-hander and an off-hand piece that beat your two-hander, which neither does by itself, or two weapons of a set whose bonus takes both. The pieces tried are the best few for each hand among what is in your hands, in your bags, and to be had now. The pair is listed by slot and in the journal; by location and on a route it is listed where one trip gets it, which is when one of the two is already worn or carried.
 
 Rings and trinkets are compared with the weaker of the two worn. A two-hander is compared with both hands together. A one-hander that can go in either hand is compared with the hand it does best in; in the lists it is offered for both hands, except that the main hand's best is not offered for the off hand too.
 
