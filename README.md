@@ -18,6 +18,8 @@ A piece in your bags or bank that is worth less than what you wear gains a red l
 
 A ring, a trinket, or a weapon that can go in either hand is compared with one of the two you wear, and a second line says which: `In place of Band of the Fox`. That is the one to take off.
 
+If you have chosen a second spec, see Your spec below, a piece that is an upgrade for it gains a line as well, named for that spec: `Protection: +14 Stamina (+2%)`. That one is measured against the best gear you hold for the second spec, worn, in your bags, or in your bank, not against what you have on.
+
 No line at all means the piece is the one you are wearing, is worth the same or so nearly the same that changing is not worth it, is not gear you can use, or cannot be judged.
 
 ### On quest rewards and loot rolls
@@ -59,7 +61,9 @@ Best location and Route end with a total, such as `Total: +120 Attack Power (+18
 
 A better piece you are already carrying is listed with the rest, with **In your bags** as its source, and is where a route starts. This covers any gear in your bags, including pieces the addon has no source for, such as world drops. The bank is not looked in.
 
-Hover a row for the item's tooltip. Shift-click links it in chat, and Ctrl-click previews it. The dropdown goes back to By slot each time you log in.
+Under those, the dropdown has **Score as** and **Also show for**, described under Your spec.
+
+Hover a row for the item's tooltip. Shift-click links it in chat, and Ctrl-click previews it. The dropdown goes back to By slot each time you log in; the spec choices are kept.
 
 ### The Gear Journal
 
@@ -81,7 +85,11 @@ Each piece shows its gain in green or its loss in red, the slot it goes in, and 
 
 ### Your spec
 
-Your spec is the talent tree with the most points. Until you spend a point, the addon assumes the usual leveling tree for your class.
+Your spec is the talent tree with the most points. Until you spend a point, the addon assumes the usual leveling tree for your class. The Upgrades panel's title says which spec is in use.
+
+The panel's dropdown can change it. **Score as** lists your class's specs, with **Auto** first, which follows your talents. Choose another and everything is scored for that spec until you choose Auto again, through respecs and between sessions. A druid's list has **Feral (Bear)**, since talents do not tell a bear from a cat.
+
+**Also show for** chooses a second spec, or None. Nothing but item tooltips changes: a piece that is an upgrade for the second spec gains a line saying so. Because you are not wearing your second spec's gear, the piece is compared with the best you hold for that spec in each slot: what you have on, what is in your bags, and what was in your bank when you last opened it. The addon can only see the bank while it is open, so it remembers the gear there, per character.
 
 ### What a piece is worth
 
@@ -100,7 +108,7 @@ The weights are in `Weights.lua`:
 - **Damage weights** are measured with the [wowsims/forever](https://github.com/wowsims/forever) simulator, on its default build for each spec at level 60, in one situation: no buffs from anyone else, no consumables, against a boss, in fights of 45 to 90 seconds. That is nearer to how most of the game is played than the raid the simulator's own published weights are for, where hit and haste are worth more. Damage to one school of magic is worth the share of your spec's damage that is of that school.
 - **Intellect, spirit and mana regeneration** are worth very different amounts depending on whether a fight outlasts your mana. Theirs is the mean of what they are worth alone and what they are worth in a raid.
 - **Healers** are measured with the simulator too, over a fight of three minutes. A healer casting without pause runs out of mana well inside it, and one who never ran out would have no use for mana, so a healer is worth the mean of the two: the healing done with mana that never runs out, and the healing the mana you have pays for. Haste adds to the first only, mana to the second only, healing and crit to both. The priests are the simulator's own builds. It has no rotation for a Holy paladin or a Restoration shaman, and no heals at all for a Restoration druid: those three cast a rotation written for this addon, and the druid's heals are written here as well, in `pipeline/sim/druid_heals.go`, the way the simulator's priest heals are.
-- **Tanks** are measured with the simulator as well. A tank is worth how long they last and how much threat they make, half each: how long is their health over the damage the simulator's boss does them a second, with no healer. So a piece shown as 2% better makes you last 4% longer, or make 4% more threat, or 2% of each. A Feral druid is still scored as a cat.
+- **Tanks** are measured with the simulator as well. A tank is worth how long they last and how much threat they make, half each: how long is their health over the damage the simulator's boss does them a second, with no healer. So a piece shown as 2% better makes you last 4% longer, or make 4% more threat, or 2% of each. A Feral druid is scored as a cat unless you choose the bear, see Your spec.
 - **Stamina and armor** on a damage spec or a healer are set by hand, because a simulation of damage or healing cannot value staying alive.
 - **Each talent tree is weighed on the simulator's build for it.** Where a tree's builds are too unlike for one set of weights, the addon reads your talents to tell which you are: an Affliction warlock with or without Wrack; a Demonology warlock by which demon has its talent, fire with the imp and shadow with the succubus; a Fire mage with the Frost talents for Frostfire Bolt. All three hunter builds are ranged. A wand's damage is given a weight by hand.
 
@@ -139,7 +147,8 @@ A piece is listed only if all of these hold:
 - **Scores do not count** procs or weapon speed. An enchant that is a proc, as Crusader is, counts for nothing.
 - **Only effects that are a stat are scored.** A "Use:" effect, a proc, a resistance, or attack power against one kind of creature counts for nothing, on a piece or as a set bonus, so a piece worth only such an effect, as most trinkets are, is never called an upgrade or a downgrade. The effects are known by their English wording: in another language they count for nothing.
 - **A set bonus you have is counted as lost with any piece of the set.** A tooltip does not say how many pieces that bonus takes, so replacing a set piece costs the set's last bonus even when the set has a piece to spare.
-- **A Feral druid is scored as a cat**, not a bear.
+- **A Feral druid is scored as a cat** unless you choose **Feral (Bear)** under Score as.
+- **The second spec's line knows your bank as it was when you last opened it**, and nothing of it before you first do. It counts set bonuses as they stand on what you are wearing, not as they would on the second spec's gear.
 - **Quest rewards may be a choice.** The data does not say whether a reward is given or is one of several to pick from, so "ready to turn in" means the piece is on offer, not that it is yours.
 - **Quest chains are counted, not checked.** The count comes from QuestieDB's prerequisites. A quest for the other faction is never counted, but the quests in a chain are not checked one by one for level, and where any one of several quests opens the next, the shortest way is the one counted even if you took another.
 - **Gear of unreleased content is left out** by the simulator's list of what is in the game, as of the addon's last release. A raid that opens after that is offered from the next release.
@@ -178,7 +187,8 @@ The addon's files, in load order:
 | `Data.lua` | Generated. Items by level with their sources, the quests, creatures, and objects those name, and the gear made with a profession. |
 | `Weights.lua` | What each class can equip, and the stat weights for each talent tree. |
 | `Effects.lua` | Reads the "Equip:" effects and set bonuses on a tooltip that are worth a stat. |
-| `Score.lua` | Scores a piece and compares it with what is worn. |
+| `Held.lua` | What is kept between sessions, and the gear you hold: worn, in bags, and in the bank as last seen. |
+| `Score.lua` | Scores a piece and compares it with what is worn, or for a second spec with the best you hold. |
 | `Upgrades.lua` | Finds the upgrades for each slot, groups them by location, and plans the route. |
 | `Tooltip.lua` | The lines on item and slot tooltips, and the events that make answers stale. |
 | `Panel.lua` | The Upgrades panel. |

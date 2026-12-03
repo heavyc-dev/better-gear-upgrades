@@ -176,6 +176,9 @@ local BALANCE = { DMG = 1, ARCANE = 0.62, NATURE = 0.38, PIERCE = 1.44, SHIT = 0
 -- Cat. A druid with most points in Feral is scored as a cat, not a bear.
 local FERAL = { AP = 1, STR = 2.2, AGI = 2.34, HIT = 1.3, CRIT = 1.91, HASTE = 0.67, EXP = 1.25, MDPS = 7.37,
     STA = 0.6, ARMOR = 0.02 }
+-- Bear: the same tree as a tank. Talents do not tell a bear from a cat, so the player says: see ns.Specs.
+local FERAL_BEAR = { STA = 1, STR = 0.37, AGI = 0.46, AP = 0.18, HIT = 0.39, CRIT = 0.31, HASTE = 0.15, EXP = 0.83,
+    DEF = 0.72, DODGE = 0.32, ARMOR = 0.11 }
 local RESTORATION_DRUID = { HEAL = 1, SCRIT = 0.85, HASTE = 2.19, INT = 1.09, SPI = 0.69, MP5 = 1.89, STA = 0.3 }
 
 -- The stat each set's scores are counted in, so that a score reads as so
@@ -185,7 +188,7 @@ local RESTORATION_DRUID = { HEAL = 1, SCRIT = 0.85, HASTE = 2.19, INT = 1.09, SP
 local UNIT = {
     AP = { ARMS, FURY, RETRIBUTION, ASSASSINATION, COMBAT, SUBTLETY, ENHANCEMENT, FERAL },
     AGI = { HUNTER_BM, HUNTER_MM, HUNTER_SV },
-    STA = { PROTECTION, PROTECTION_PALADIN },
+    STA = { PROTECTION, PROTECTION_PALADIN, FERAL_BEAR },
     DMG = { SHADOW, ELEMENTAL, ARCANE_MAGE, FIRE_MAGE, FROSTFIRE_MAGE, FROST_MAGE, AFFLICTION, AFFLICTION_WRACK,
         DEMONOLOGY, DEMONOLOGY_FIRE, DEMONOLOGY_SHADOW, DESTRUCTION, BALANCE },
     HEAL = { HOLY_PALADIN, DISCIPLINE, HOLY, RESTORATION_SHAMAN, RESTORATION_DRUID },
@@ -225,7 +228,7 @@ local BASE = {
     [ELEMENTAL] = 355, [ENHANCEMENT] = 1440, [RESTORATION_SHAMAN] = 1040,
     [ARCANE_MAGE] = 435, [FIRE_MAGE] = 410, [FROSTFIRE_MAGE] = 260, [FROST_MAGE] = 345,
     [AFFLICTION] = 155, [AFFLICTION_WRACK] = 150, [DEMONOLOGY] = 235, [DEMONOLOGY_FIRE] = 270, [DEMONOLOGY_SHADOW] = 205, [DESTRUCTION] = 200,
-    [BALANCE] = 270, [FERAL] = 1170, [RESTORATION_DRUID] = 1885,
+    [BALANCE] = 270, [FERAL] = 1170, [FERAL_BEAR] = 400, [RESTORATION_DRUID] = 1885,
 }
 
 -- Where more of a stat stops being worth what it was: hit and expertise,
@@ -257,6 +260,7 @@ local CAPS = {
         CRIT = { { 240, 1 }, { 340, 0.8 }, { math.huge, 0.6 } } },
     [PROTECTION] = { HIT = { { 80, 1 }, { math.huge, 0.06 } }, EXP = TANK_EXPERTISE },
     [PROTECTION_PALADIN] = { HIT = { { 50, 1 }, { 140, 0.17 } }, EXP = TANK_EXPERTISE },
+    [FERAL_BEAR] = { HIT = { { 40, 1 } }, EXP = { { 65, 1 }, { 140, 0.45 } } },
     [RETRIBUTION] = { HIT = { { 70, 1 }, { 160, 0.1 } }, EXP = EXPERTISE_CAP,
         CRIT = { { 50, 1.3 }, { 100, 1.15 }, { 150, 1 }, { math.huge, 0.85 } } },
     [HUNTER_BM] = { HIT = { { 60, 1 } } }, [HUNTER_MM] = { HIT = { { 60, 1 } } },
@@ -295,11 +299,13 @@ local VARIANT = {
     MAGE = { [2] = function(_, spent) return (spent[3] or 0) >= FROSTFIRE_POINTS and FROSTFIRE_MAGE end },
 }
 -- The same sets by name, for pipeline/measure_worth.py.
-local NAMED = { wrack = AFFLICTION_WRACK, fire = DEMONOLOGY_FIRE, shadow = DEMONOLOGY_SHADOW, frostfire = FROSTFIRE_MAGE }
+local NAMED = { wrack = AFFLICTION_WRACK, fire = DEMONOLOGY_FIRE, shadow = DEMONOLOGY_SHADOW, frostfire = FROSTFIRE_MAGE,
+    bear = FERAL_BEAR }
 
 -- Per class: one weight set per talent tree, in the talent window's tab order;
--- `default`, the tree assumed until a talent point is spent; and the trees'
--- names.
+-- `default`, the tree assumed until a talent point is spent; the trees'
+-- names; and `more`, the specs talents do not tell from a tree's own, each a
+-- name and its set's name in NAMED. Those are scored only when chosen.
 local CLASS_WEIGHTS = {
     WARRIOR = { ARMS, FURY, PROTECTION, default = 1, names = { "Arms", "Fury", "Protection" } },
     PALADIN = { HOLY_PALADIN, PROTECTION_PALADIN, RETRIBUTION, default = 3,
@@ -312,8 +318,8 @@ local CLASS_WEIGHTS = {
     MAGE = { ARCANE_MAGE, FIRE_MAGE, FROST_MAGE, default = 3, names = { "Arcane", "Fire", "Frost" } },
     WARLOCK = { AFFLICTION, DEMONOLOGY, DESTRUCTION, default = 1,
         names = { "Affliction", "Demonology", "Destruction" } },
-    -- Estimate for Restoration: Holy priest.
-    DRUID = { BALANCE, FERAL, RESTORATION_DRUID, default = 2, names = { "Balance", "Feral", "Restoration" } },
+    DRUID = { BALANCE, FERAL, RESTORATION_DRUID, default = 2, names = { "Balance", "Feral", "Restoration" },
+        more = { { key = "bear", name = "Feral (Bear)" } } },
 }
 
 -- Armor subclass (1 cloth, 2 leather, 3 mail, 4 plate) a class wears, and the
@@ -410,8 +416,22 @@ function ns.WeightsFor(class, tree, build)
     return weights
 end
 
--- The name of a class's talent tree, or of the one assumed when `tree` is nil.
-function ns.TreeName(class, tree)
+-- The specs a class can be scored as, in the order to offer them:
+-- { { key = , name = }, ... }. A key is a talent tree's number, or the name of
+-- one of the class's other specs, which ns.WeightsFor takes as its build.
+function ns.Specs(class)
+    local sets, specs = CLASS_WEIGHTS[class], {}
+    for tree, name in ipairs(sets and sets.names or {}) do specs[tree] = { key = tree, name = name } end
+    for _, spec in ipairs(sets and sets.more or {}) do specs[#specs + 1] = spec end
+    return specs
+end
+
+-- The name of one of those, or of the tree assumed when `key` is nil.
+function ns.SpecName(class, key)
     local sets = CLASS_WEIGHTS[class]
-    return sets and sets.names[sets[tree] and tree or sets.default]
+    if not sets then return nil end
+    for _, spec in ipairs(sets.more or {}) do
+        if spec.key == key then return spec.name end
+    end
+    return sets.names[sets[key] and key or sets.default]
 end

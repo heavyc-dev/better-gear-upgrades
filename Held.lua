@@ -1,0 +1,57 @@
+-- What the player has chosen, and the gear they hold: on, in the bags, and in
+-- the bank. The bank can be read only while it is open, so what gear it had
+-- when last seen is remembered between sessions.
+local _, ns = ...
+
+local NumSlots = C_Container and C_Container.GetContainerNumSlots or GetContainerNumSlots
+local BagLink = C_Container and C_Container.GetContainerItemLink or GetContainerItemLink
+local LAST_BAG = NUM_BAG_SLOTS or 4
+local BANK, LAST_BANK_BAG = BANK_CONTAINER or -1, LAST_BAG + (NUM_BANKBAGSLOTS or 7)
+local SHIRT, LAST_GEAR_SLOT = 4, 18
+
+-- What is kept for this character between sessions:
+--   spec   = the spec to score as, a key of ns.Specs; nil for the talents' own
+--   second = a second spec to say upgrades for; nil for none
+--   bank   = { link, ... }, the gear in the bank when it was last open
+-- Asked for each time: the client fills the saved table in after this file
+-- has run.
+function ns.DB()
+    BetterGearUpgradesDB = BetterGearUpgradesDB or {}
+    return BetterGearUpgradesDB
+end
+
+-- The gear in a bag, added to `links`: what this class can wear.
+local function Gear(bag, links)
+    for slot = 1, NumSlots(bag) or 0 do
+        local link = BagLink(bag, slot)
+        if link and ns.SlotsFor(link) then links[#links + 1] = link end
+    end
+end
+
+local bankOpen = false
+
+-- An event that may mean the bank is open, shut, or changed.
+function ns.SeeBank(event)
+    if event == "BANKFRAME_OPENED" then
+        bankOpen = true
+    elseif event == "BANKFRAME_CLOSED" then
+        bankOpen = false
+    end
+    if not bankOpen then return end
+    local links = {}
+    Gear(BANK, links)
+    for bag = LAST_BAG + 1, LAST_BANK_BAG do Gear(bag, links) end
+    ns.DB().bank = links
+end
+
+-- Every piece of gear the player holds, as links: worn, carried, banked.
+function ns.Held()
+    local links = {}
+    for slot = 1, LAST_GEAR_SLOT do
+        local link = slot ~= SHIRT and GetInventoryItemLink("player", slot)
+        if link then links[#links + 1] = link end
+    end
+    for bag = 0, LAST_BAG do Gear(bag, links) end
+    for _, link in ipairs(ns.DB().bank or {}) do links[#links + 1] = link end
+    return links
+end

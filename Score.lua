@@ -23,8 +23,19 @@ local SLOTS = {
 local ONE_HAND_BOTH = { MAINHAND, OFFHAND }
 
 local class = UnitClassBase("player")
--- The weights in use and the talent tree they are for.
-local weights, tree
+-- A way of scoring: the weights of a spec, and the gear a piece is compared
+-- with. `main` is the spec the player is, or has chosen to be scored as,
+-- against what is worn. `second` is another spec the player asked to hear
+-- about, against the best of what they hold for it: see BestHeld. Each keeps
+--   weights = the spec's, false when there is none, nil until asked for
+--   key     = the spec, as ns.Specs names it
+--   gear    = for the second, [slot] = the piece compared with
+--   worn    = the score of that gear, see WornScore
+--   capped  = [n] = how much it has of the nth of the weights' capped stats
+--   pending = whether a piece of it had yet to load when last compared with
+-- Everything below scores in `ctx`, which is `main` but for ns.CompareSecond.
+local main, second = {}, {}
+local ctx = main
 -- A piece that changes what the character is worth by less than this share
 -- is not worth changing for: it is neither an upgrade nor a downgrade.
 local NEGLIGIBLE = 0.005
@@ -70,32 +81,56 @@ local function LeadTree()
     return lead, { spent = points, rank = function(definitionID) return ranks[definitionID] or 0 end }
 end
 
-local function Weights()
-    if weights == nil then
-        local build
-        tree, build = LeadTree()
-        weights = ns.WeightsFor(class, tree, build) or false
+-- The weights of a way of scoring. The main spec is the one the player
+-- chose, or the talent tree with the most points; the second only one chosen.
+-- A tree's builds are told apart by the character's talents either way.
+local function Resolve(context)
+    if context.weights == nil then
+        local lead, build = LeadTree()
+        local chosen = ns.DB()
+        local key = chosen.second
+        if context == main then key = chosen.spec or lead end
+        context.key = key
+        if context == second and not key then
+            context.weights = false
+        elseif type(key) == "string" then
+            context.weights = ns.WeightsFor(class, nil, key) or false
+        else
+            context.weights = ns.WeightsFor(class, key, build) or false
+        end
     end
-    return weights
+    return context.weights
 end
 
--- What scores are counted in and which talent tree they are for: "Attack
--- Power", "Arms". Nil for a class this addon does not know.
+local function Weights()
+    return Resolve(ctx)
+end
+
+-- What scores are counted in and which spec they are for: "Attack Power",
+-- "Arms". Nil for a class this addon does not know.
 function ns.ScoredAs()
-    local w = Weights()
+    local w = Resolve(main)
     if not w then return nil end
-    return w.UNIT, ns.TreeName(class, tree)
+    return w.UNIT, ns.SpecName(class, main.key)
 end
 
--- The score of everything worn, see WornScore; and whether a worn piece had
--- yet to load when something was last compared with it.
-local worn, pending
--- [n] = how much is worn of the nth of the weights' capped stats.
-local wornCapped
+-- The specs the player can be scored as, see ns.Specs, and the name of the
+-- one their talents make them.
+function ns.SpecChoices()
+    return ns.Specs(class), ns.SpecName(class, (LeadTree()))
+end
 
--- Talents changed: every score is stale.
+-- Talents changed, or the spec chosen: every score is stale.
 function ns.ResetWeights()
-    weights, worn = nil, nil
+    for _, context in ipairs({ main, second }) do
+        context.weights, context.worn, context.gear = nil, nil, nil
+    end
+end
+
+-- What is in a slot of the gear a piece is compared with.
+local function Worn(slot)
+    if ctx.gear then return ctx.gear[slot] end
+    return GetInventoryItemLink("player", slot)
 end
 
 -- [item] = { stats = what the client lists for it and what its effects add,
@@ -106,7 +141,9 @@ local read = {}
 
 -- Gear changed: what is worn has a new score.
 function ns.ResetWorn()
-    worn, pending = nil, false
+    for _, context in ipairs({ main, second }) do
+        context.worn, context.pending, context.gear = nil, false, nil
+    end
     for item, entry in pairs(read) do
         if entry.set then read[item] = nil end
     end
@@ -115,7 +152,7 @@ end
 -- Whether an answer given since the last reset left out a worn piece that had
 -- not loaded. Such answers are worth making again once it has.
 function ns.WornPending()
-    return pending
+    return main.pending
 end
 
 -- Whether the player can hold a weapon in the off hand, now or at `level`.
@@ -226,7 +263,7 @@ end
 -- themselves would add is not known until they are seen. Nil for a piece of
 -- no set, and for one that takes the place of a piece of its own set.
 function ns.SetLadder(item, slot)
-    local set, replaced = SetOf(item), SetOf(GetInventoryItemLink("player", slot))
+    local set, replaced = SetOf(item), SetOf(Worn(slot))
     if not set or (replaced and replaced.name == set.name) then return nil end
     local counts = {}
     for pieces in pairs(set.later) do counts[#counts + 1] = pieces end
@@ -269,10 +306,10 @@ end
 -- The score of what is in a slot: 0 for an empty slot, nil for a piece the
 -- client has yet to load.
 local function EquippedScore(slot)
-    local link = GetInventoryItemLink("player", slot)
+    local link = Worn(slot)
     if not link then return 0 end
     local score = Score(link, slot)
-    if not score then pending = true end
+    if not score then ctx.pending = true end
     return score
 end
 
@@ -306,9 +343,9 @@ end
 
 -- The score of everything worn, shirt and tabard aside, with the set bonuses
 -- the player has. Kept once every piece has loaded. Counts as well how much
--- of each capped stat is worn, in wornCapped.
+-- of each capped stat is worn, in ctx.capped.
 local function WornScore()
-    if worn then return worn end
+    if ctx.worn then return ctx.worn end
     local caps = Weights().CAPS
     local total, complete, sets, capped = 0, true, {}, {}
     local function Count(stats)
@@ -319,7 +356,7 @@ local function WornScore()
         if slot ~= SHIRT then
             local score = EquippedScore(slot)
             total, complete = total + (score or 0), complete and score ~= nil
-            local link = score and GetInventoryItemLink("player", slot)
+            local link = score and Worn(slot)
             local entry = link and Read(link)
             if entry then
                 Count(entry.stats)
@@ -333,8 +370,8 @@ local function WornScore()
         end
     end
     for i, cap in ipairs(caps) do total = total + Value(cap, capped[i]) end
-    wornCapped = capped
-    if complete then worn = total end
+    ctx.capped = capped
+    if complete then ctx.worn = total end
     return total
 end
 
@@ -366,10 +403,10 @@ local function CapChange(item, ...)
     WornScore()
     local change = 0
     for i, cap in ipairs(caps) do
-        local after = wornCapped[i]
+        local after = ctx.capped[i]
         for _, stats in ipairs(added) do after = after + Amount(stats, cap) end
         for _, stats in ipairs(removed) do after = after - Amount(stats, cap) end
-        change = change + Value(cap, after) - Value(cap, wornCapped[i])
+        change = change + Value(cap, after) - Value(cap, ctx.capped[i])
     end
     return change
 end
@@ -420,10 +457,10 @@ local function PairChange(items, ...)
     end
     WornScore()
     for i, cap in ipairs(Weights().CAPS) do
-        local after = wornCapped[i]
+        local after = ctx.capped[i]
         for _, stats in ipairs(added) do after = after + Amount(stats, cap) end
         for _, stats in ipairs(removed) do after = after - Amount(stats, cap) end
-        change = change + Value(cap, after) - Value(cap, wornCapped[i])
+        change = change + Value(cap, after) - Value(cap, ctx.capped[i])
     end
     return change
 end
@@ -452,11 +489,11 @@ function ns.Compare(item, slot, level, either)
     if not slots then return nil end
     if not Score(item, slots[1]) then return nil end
 
-    local mainHand = GetInventoryItemLink("player", MAINHAND)
+    local mainHand = Worn(MAINHAND)
     local twoHanded = mainHand and select(4, GetItemInfoInstant(mainHand)) == "INVTYPE_2HWEAPON"
     local piece = Piece(item)
     for _, s in ipairs(slots) do
-        local wornLink = GetInventoryItemLink("player", s)
+        local wornLink = Worn(s)
         if wornLink and Piece(wornLink) == piece then return nil end
     end
     -- The best the piece does in a slot it fits, and whether there is a slot
@@ -476,12 +513,12 @@ function ns.Compare(item, slot, level, either)
                 -- A trinket is usually worth its effect, which has no stat
                 -- to score. Against a worn trinket that scores nothing,
                 -- nothing can be claimed.
-                if replaced == 0 and TRINKET[s] and GetInventoryItemID("player", s) then replaced = nil end
+                if replaced == 0 and TRINKET[s] and Worn(s) then replaced = nil end
             end
             if replaced then
-                local offHand = equipLoc == "INVTYPE_2HWEAPON" and GetInventoryItemLink("player", OFFHAND) or nil
-                new = new + SetChange(item, GetInventoryItemLink("player", s), offHand)
-                    + CapChange(item, GetInventoryItemLink("player", s), offHand)
+                local offHand = equipLoc == "INVTYPE_2HWEAPON" and Worn(OFFHAND) or nil
+                new = new + SetChange(item, Worn(s), offHand)
+                    + CapChange(item, Worn(s), offHand)
             end
             if not replaced then
                 unknown = unknown or known
@@ -497,9 +534,76 @@ function ns.Compare(item, slot, level, either)
     if best == 0 or math.abs(best) < NEGLIGIBLE * Whole() then return nil end
     -- The enchant on the piece that would come off, when the new piece has
     -- none: its worth is in the gain as a loss, and is worth saying.
-    local wornEntry = GetInventoryItemLink("player", bestSlot) and Read(GetInventoryItemLink("player", bestSlot))
+    local wornEntry = Worn(bestSlot) and Read(Worn(bestSlot))
     local lost = wornEntry and wornEntry.enchant and not Read(item).enchant and Worth(wornEntry.enchant) or 0
     return best, bestSlot, #slots > 1, lost > 0 and lost or nil
+end
+
+-- The best of what the player holds for the spec being scored: [slot] = link.
+-- What is worn, in the bags, and in the bank as it was when last seen, each
+-- piece once, the best for each slot by its own score. Two hands hold a
+-- two-hander or the best pair, whichever scores more. A set's bonuses and the
+-- caps do not choose the pieces: they are counted on what is chosen.
+local function BestHeld()
+    local held, used, gear = ns.Held(), {}, {}
+    local level = UnitLevel("player")
+    local function Best(slot, twoHand)
+        local best, bestScore
+        for index, link in ipairs(held) do
+            local slots, equipLoc = ns.SlotsFor(link)
+            local fits = false
+            for _, s in ipairs(slots or {}) do fits = fits or s == slot end
+            if fits and not used[index] and (twoHand == nil or twoHand == (equipLoc == "INVTYPE_2HWEAPON")) then
+                local score, _, _, _, required = Score(link, slot), C_Item.GetItemInfo(link)
+                if not score or not required then
+                    ctx.pending = true
+                elseif required <= level and (not bestScore or score > bestScore) then
+                    best, bestScore = index, score
+                end
+            end
+        end
+        return best, bestScore or 0
+    end
+    for slot = 1, RANGED do
+        if slot ~= SHIRT and slot ~= MAINHAND and slot ~= OFFHAND then
+            local best = Best(slot)
+            if best then gear[slot], used[best] = held[best], true end
+        end
+    end
+    local both, bothScore = Best(MAINHAND, true)
+    local one, oneScore = Best(MAINHAND, false)
+    if one then used[one] = true end
+    local off, offScore = Best(OFFHAND)
+    if both and bothScore > oneScore + offScore then
+        gear[MAINHAND] = held[both]
+    else
+        gear[MAINHAND], gear[OFFHAND] = one and held[one], off and held[off]
+    end
+    return gear
+end
+
+-- How much better `item` is for the second spec than the best the player
+-- holds for it.
+--   name, text = ns.CompareSecond(item)
+-- name is the spec's and text the gain, as ns.GainText with the stat named.
+-- Nil when no second spec is chosen, it is the one already scored, or the
+-- item is no upgrade for it.
+function ns.CompareSecond(item)
+    local weights = Resolve(second)
+    if not weights or weights == Resolve(main) then return nil end
+    ctx = second
+    local ok, text = pcall(function()
+        if not second.gear then
+            second.gear = {}
+            second.gear = BestHeld()
+        end
+        local gain = ns.Compare(item)
+        return gain and gain > 0 and ns.GainText(gain, true)
+    end)
+    ctx = main
+    if not ok then error(text, 0) end
+    if not text then return nil end
+    return ns.SpecName(class, second.key), text
 end
 
 -- What a piece is worth in a hand, to rank the pieces to try together. Nil
@@ -517,7 +621,7 @@ function ns.ComparePair(main, off)
     local wornMain, wornOff = EquippedScore(MAINHAND), EquippedScore(OFFHAND)
     if not (mainScore and offScore and wornMain and wornOff) then return nil end
     local gain = mainScore + offScore - wornMain - wornOff
-        + PairChange({ main, off }, GetInventoryItemLink("player", MAINHAND), GetInventoryItemLink("player", OFFHAND))
+        + PairChange({ main, off }, Worn(MAINHAND), Worn(OFFHAND))
     if math.abs(gain) < NEGLIGIBLE * Whole() then return nil end
     return gain
 end

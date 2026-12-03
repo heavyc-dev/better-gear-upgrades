@@ -1,7 +1,8 @@
 -- The Upgrades panel: one list of upgrades, docked to the character panel and
 -- opened by a button in its title bar. A dropdown chooses what it shows:
 -- every slot's best few, the same by the location they come from, the one
--- best location, or a route to every slot. Its Browse button opens the
+-- best location, or a route to every slot; and, a level down, the spec to
+-- score as and a second to hear about on tooltips. Its Browse button opens the
 -- journal, which is where gear is searched. Built from the game's own frame,
 -- list, dropdown, button and font templates.
 local _, ns = ...
@@ -15,6 +16,10 @@ local LEVEL_WORD = LEVEL or "Level"
 -- What the list can show, in the order the dropdown offers it.
 local BY_SLOT, BY_PLACE, BEST_PLACE, ROUTE = 1, 2, 3, 4
 local GROUPINGS = { "By slot", "By location", "Best location", "Route" }
+-- Under those, each opening a list of the class's specs: the one everything
+-- is scored as, which is the one the talents make unless another is chosen,
+-- and a second, which tooltips say a piece is an upgrade for.
+local SCORE_AS, AUTO, ALSO_FOR, NO_SECOND = "Score as", "Auto (%s)", "Also show for", "None"
 -- Under the best location or a route: what it gains in all, and how many
 -- locations it takes.
 local TOTAL, TOTAL_ONE = "Total: %s in %d locations", "Total: %s in 1 location"
@@ -266,9 +271,32 @@ local function Show(choice)
     Refresh()
     scrollBox:ScrollToBegin()
 end
+-- The spec chosen to score as, or as the second: a key of ns.Specs, or false
+-- for what the menu offers first, the talents' own and none.
+local function IsSpec(choice)
+    return ns.DB()[choice[1]] == (choice[2] or nil)
+end
+local function SetSpec(choice)
+    ns.DB()[choice[1]] = choice[2] or nil
+    ns.ResetWeights()
+    ns.ResetUpgrades()
+    Refresh()
+end
 grouping:SetupMenu(function(_, root)
     for choice, name in ipairs(GROUPINGS) do root:CreateRadio(name, IsShown, Show, choice) end
+    local specs, auto = ns.SpecChoices()
+    if #specs == 0 then return end
+    root:CreateDivider()
+    for _, menu in ipairs({ { SCORE_AS, "spec", AUTO:format(auto) }, { ALSO_FOR, "second", NO_SECOND } }) do
+        local list = root:CreateButton(menu[1])
+        list:CreateRadio(menu[3], IsSpec, SetSpec, { menu[2], false })
+        for _, spec in ipairs(specs) do list:CreateRadio(spec.name, IsSpec, SetSpec, { menu[2], spec.key }) end
+    end
 end)
+-- The button reads what the list shows, not every choice made in its menu.
+if grouping.SetSelectionText then
+    grouping:SetSelectionText(function() return GROUPINGS[shown] end)
+end
 
 -- Redraw the open lists. loadedOnly: items finished loading, which matters
 -- only to a list that is waiting for some.

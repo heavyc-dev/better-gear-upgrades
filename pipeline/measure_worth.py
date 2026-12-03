@@ -287,8 +287,12 @@ def measure_healers(sim, requests):
 TANK = {STAMINA: ("STA", 60), STRENGTH: ("STR", 60), AGILITY: ("AGI", 60), ATTACK_POWER: ("AP", 120), HIT: ("HIT", 30),
         CRIT: ("CRIT", 56), HASTE: ("HASTE", 50), EXPERTISE: ("EXP", 30), DEFENSE: ("DEF", 40), DODGE: ("DODGE", 48),
         PARRY: ("PARRY", 60), BLOCK: ("BLOCK", 40), BLOCK_VALUE: ("BV", 60), ARMOR: ("ARMOR", 600), PSEUDO + 0: ("MDPS", 8)}
-TANKS = {"ProtectionWarrior": ("WARRIOR", 3, TANK),
-         "Protection": ("PALADIN", 2, {**TANK, INTELLECT: ("INT", 100), SPELL_DAMAGE: ("DMG", 60), MP5: ("MP5", 40)})}
+BEAR = {stat: step for stat, step in TANK.items() if stat not in (PARRY, BLOCK, BLOCK_VALUE, PSEUDO + 0)}
+# The simulator's build -> the addon's class and tree, what is weighed, and the variant of the tree.
+TANKS = {"ProtectionWarrior": ("WARRIOR", 3, TANK, None),
+         "Protection": ("PALADIN", 2, {**TANK, INTELLECT: ("INT", 100), SPELL_DAMAGE: ("DMG", 60), MP5: ("MP5", 40)}, None),
+         # A bear neither parries nor blocks, and its paws do not strike with the weapon held.
+         "FeralBear": ("DRUID", 2, BEAR, "bear")}
 LASTING_SHARE, TANK_ITERATIONS = 0.5, 6000
 
 
@@ -346,7 +350,7 @@ def measure_tanks(sim, requests):
         (REPO / "Weights.lua").read_text(encoding="utf-8"))("BetterGearUpgrades", ns)
     cli = next(path for path in (sim / "bin" / "wowsimcli.exe", sim / "bin" / "wowsimcli") if path.exists())
     items, suffixes, enchants = database(sim)
-    for name, (cls, tree, weighed) in TANKS.items():
+    for name, (cls, tree, weighed, variant) in TANKS.items():
         if ONLY and name not in ONLY:
             continue
         raid = json.loads((requests / f"Test{name}-Average-Default.json").read_text(encoding="utf-8"))
@@ -374,7 +378,7 @@ def measure_tanks(sim, requests):
             for stat in (INTELLECT, MP5):
                 key = weighed[stat][0]
                 weights[key] = (weights[key] + in_raid[stat] / in_raid[STAMINA]) / 2
-        gear = gear_score(*worn(request, items, suffixes, enchants), ns.WeightsFor(cls, tree))
+        gear = gear_score(*worn(request, items, suffixes, enchants), ns.WeightsFor(cls, tree, variant))
         print(f"-- {name}: {cls} {tree}, lasts {plain[0]:.1f} s, {plain[1]:.0f} threat a second; worth {1 / unit:.0f}; its gear "
               f"scores {gear:.0f} with Weights.lua as it is, which leaves a base of {1 / unit - gear:.0f}", flush=True)
         print("{ " + ", ".join(f"{key} = {weight:.2f}" for key, weight in weights.items() if weight >= 0.02) + " }", flush=True)

@@ -1,5 +1,6 @@
 -- One line on an item's tooltip when it is an upgrade or a downgrade, with
--- what its set would go on to add, and two
+-- what its set would go on to add, one more when it is an upgrade for the
+-- second spec the player chose, and two
 -- lines on a character-panel slot's tooltip naming the next upgrade for that
 -- slot and where it comes from. Also listens for the events that make answers
 -- stale, and redraws the open lists.
@@ -14,6 +15,8 @@ local MORE_OF_SET = "%d more of the set: %s"
 -- And when the piece that comes off is enchanted and this one is not: what
 -- of the gain above is the enchant going with it.
 local ENCHANT_LOST = "Counting your enchant lost: %s"
+-- For the second spec, over the best the player holds for it: "Protection: +14 Stamina (+2%)".
+local FOR_SECOND = "%s: %s"
 ns.UPGRADE = UPGRADE
 -- How long after items load, or after an event that comes in bursts, the open
 -- lists are drawn again.
@@ -24,6 +27,8 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
     if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
     local _, link = TooltipUtil.GetDisplayedItem(tooltip)
     if not link or ns.Unusable(data) then return end
+    local second, secondGain = ns.CompareSecond(link)
+    if second then tooltip:AddLine(FOR_SECOND:format(second, secondGain), GREEN_FONT_COLOR:GetRGB()) end
     local gain, slot, choice, enchant = ns.Compare(link, nil, nil, true)
     if not gain then return end
     if gain < 0 then
@@ -105,6 +110,8 @@ local EVENTS = {
     PLAYER_EQUIPMENT_CHANGED = ONCE, PLAYER_LEVEL_UP = ONCE,
     QUEST_TURNED_IN = ONCE, QUEST_ACCEPTED = ONCE, QUEST_REMOVED = ONCE,
     BAG_UPDATE_DELAYED = BURST, QUEST_LOG_UPDATE = BURST,
+    -- The bank is seen only while it is open: see Held.lua.
+    BANKFRAME_OPENED = ONCE, BANKFRAME_CLOSED = ONCE, PLAYERBANKSLOTS_CHANGED = BURST,
     -- Requirements met since the lists were made: a weapon skill trained, a
     -- reputation earned, dual wield learned.
     SKILL_LINES_CHANGED = BURST, UPDATE_FACTION = BURST, SPELLS_CHANGED = BURST,
@@ -129,6 +136,7 @@ frame:SetScript("OnEvent", function(_, event, itemID)
         return
     end
     if kind == TALENTS then ns.ResetWeights() end
+    ns.SeeBank(event)
     -- Forgetting is cheap: the answers are worked out again only when asked for.
     ns.ResetUpgrades()
     if kind ~= BURST then

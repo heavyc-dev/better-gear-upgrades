@@ -11,7 +11,7 @@ from pathlib import Path
 from lupa import lua51
 
 ADDON = Path(__file__).resolve().parent.parent
-FILES = ["Data.lua", "Live.lua", "Weights.lua", "Effects.lua", "Score.lua", "Upgrades.lua", "Tooltip.lua", "Panel.lua", "Journal.lua",
+FILES = ["Data.lua", "Live.lua", "Weights.lua", "Effects.lua", "Held.lua", "Score.lua", "Upgrades.lua", "Tooltip.lua", "Panel.lua", "Journal.lua",
          "Offers.lua"]
 
 CLIENT = r"""
@@ -124,9 +124,11 @@ local function inBackpack()
     table.sort(ids)
     return ids
 end
+-- W.bank is the items in the bank's own slots, in order. Its bags are empty.
+W.bank = {}
 C_Container = {
-    GetContainerNumSlots = function(bag) return bag == 0 and #inBackpack() or 0 end,
-    GetContainerItemLink = function(_, slot) return linkOf(inBackpack()[slot]) end,
+    GetContainerNumSlots = function(bag) return bag == 0 and #inBackpack() or bag == -1 and #W.bank or 0 end,
+    GetContainerItemLink = function(bag, slot) return linkOf(bag == -1 and W.bank[slot] or inBackpack()[slot]) end,
 }
 C_TooltipInfo = {
     GetItemByID = tooltipData,
@@ -288,17 +290,28 @@ function W.click(text)
     return button
 end
 
--- Open a dropdown's menu and pick the entry that reads `text`. Returns the
--- menu as text, the entry that was chosen before the pick in brackets.
+-- Open a dropdown's menu and pick the entry that reads `text`, or with
+-- "List > entry" the entry of the list a level down that reads that. Returns
+-- the menu the entry is in as text, the entry that was chosen before the pick
+-- in brackets.
 function W.choose(dropdown, text)
-    local entries, picked = {}, nil
-    dropdown.fill(dropdown, { CreateRadio = function(_, name, isSelected, setSelected, data)
-        entries[#entries + 1] = isSelected(data) and ("[" .. name .. "]") or name
-        if name == text then picked = function() setSelected(data) end end
-    end })
+    local menus, picked = { [""] = {} }, nil
+    local function menu(under)
+        local entries = {}
+        menus[under] = entries
+        return {
+            CreateRadio = function(_, name, isSelected, setSelected, data)
+                entries[#entries + 1] = isSelected(data) and ("[" .. name .. "]") or name
+                if under .. name == text then picked = function() setSelected(data) end end
+            end,
+            CreateDivider = function() end,
+            CreateButton = function(_, name) return menu(name .. " > ") end,
+        }
+    end
+    dropdown.fill(dropdown, menu(""))
     assert(picked, "no entry reads " .. text)
     picked()
-    return table.concat(entries, ", ")
+    return table.concat(menus[text:match("^.+ > ") or ""], ", ")
 end
 
 -- A list as text: "# Slot" for a header, "name | gain | source" for a row.
@@ -667,6 +680,56 @@ class AddonTest(unittest.TestCase):
         self.w.fire("ACTIVE_TALENT_GROUP_CHANGED")
         # A Holy priest is worth 665 at 60 with nothing on, so 211 at 19.
         self.assertEqual(self.w.hoverItem(99007), "Upgrade +10 Healing (+4.7%)")
+
+    def test_the_player_can_choose_the_spec_to_score_as(self):
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        self.item(99050, name="Stout Vest", stats={"ITEM_MOD_STAMINA_SHORT": 10},
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        # No talents: Arms, to which 10 stamina is 6 attack power of the 138 an Arms warrior is worth at 19.
+        self.assertEqual(self.w.hoverItem(99050), "Upgrade +6 Attack Power (+4.4%)")
+        self.assertEqual(self.w.choose(self.w.grouping, "Score as > Protection"), "[Auto (Arms)], Arms, Fury, Protection")
+        self.assertEqual(self.w.hoverItem(99050), "Upgrade +10 Stamina (+25%)")
+        self.assertEqual(self.lua.globals().BetterGearUpgradesPanel.TitleText.text, "Upgrades: Protection (Stamina)")
+        # The choice outlasts a change of talents, and is kept for the next session.
+        self.w.spent = self.lua.table_from([0, 5, 0])
+        self.w.fire("TRAIT_CONFIG_UPDATED")
+        self.assertEqual(self.w.hoverItem(99050), "Upgrade +10 Stamina (+25%)")
+        self.assertEqual(self.lua.globals().BetterGearUpgradesDB.spec, 3)
+        # Back to what the talents say, which is Fury now.
+        self.assertEqual(self.w.choose(self.w.grouping, "Score as > Auto (Fury)"), "Auto (Fury), Arms, Fury, [Protection]")
+        self.assertEqual(self.lua.globals().BetterGearUpgradesPanel.TitleText.text, "Upgrades: Fury (Attack Power)")
+
+    def test_a_druid_can_be_scored_as_a_bear(self):
+        # Talents do not tell a bear from a cat: the tree is scored as a cat until the player says.
+        self.boot(**{"class": "DRUID", "classID": 11})
+        self.assertEqual(self.w.choose(self.w.grouping, "Score as > Feral (Bear)"),
+                         "[Auto (Feral)], Balance, Feral, Restoration, Feral (Bear)")
+        self.assertEqual(self.lua.globals().BetterGearUpgradesPanel.TitleText.text, "Upgrades: Feral (Bear) (Stamina)")
+
+    def test_a_second_spec_is_scored_against_the_best_held_for_it(self):
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        vest = {"loc": "INVTYPE_CHEST", "class": 4, "sub": 2}
+        self.item(99050, name="Stout Vest", stats={"ITEM_MOD_STAMINA_SHORT": 10}, **vest)
+        self.item(99051, name="Stouter Vest", stats={"ITEM_MOD_STAMINA_SHORT": 14}, **vest)
+        self.item(99052, name="Strong Vest", stats={"ITEM_MOD_STRENGTH_SHORT": 20}, **vest)
+        self.equip(s5=99052)
+        # Arms: 14 stamina is worth less than the 20 strength worn, and there is no second spec to say more.
+        self.assertEqual(self.w.hoverItem(99051), "")
+        self.assertEqual(self.w.choose(self.w.grouping, "Also show for > Protection"), "[None], Arms, Fury, Protection")
+        # To a tank the vest worn is worth 6.8 stamina, 20 strength at 0.34: 7.2 more, of the 46.4 a
+        # tank is worth at 19 with it on.
+        self.assertEqual(self.w.hoverItem(99051), "Protection: +7.2 Stamina (+16%)")
+        # A better vest for a tank is in the bank, seen when the bank was last open: that is what
+        # the tank would wear, and the piece is 4 better than it, of 49.6.
+        self.w.bank[1] = 99050
+        self.w.fire("BANKFRAME_OPENED")
+        self.w.fire("BANKFRAME_CLOSED")
+        self.assertEqual(self.w.hoverItem(99051), "Protection: +4 Stamina (+8.1%)")
+        # The banked vest is the one compared with, so it is no upgrade itself; nor is anything
+        # for the spec already scored.
+        self.assertEqual(self.w.hoverItem(99050), "")
+        self.w.choose(self.w.grouping, "Also show for > Arms")
+        self.assertEqual(self.w.hoverItem(99051), "")
 
     def test_worn_piece_still_loading_is_not_taken_for_nothing(self):
         self.boot()
