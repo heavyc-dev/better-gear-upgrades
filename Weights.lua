@@ -63,13 +63,24 @@ ns.DPS_KEY = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT"
 -- simulator finds to cost damage, as haste does a Shadow priest, has no
 -- weight rather than one below nothing.
 --
--- A simulation of damage cannot value staying alive, so these are set by hand:
+-- Healers are measured with the simulator too, another way. One casting
+-- without pause is out of mana well inside a fight, and one who never ran out
+-- would have no use for mana, so a stat is weighed in two parts over a fight
+-- of three minutes: the healing a point adds with mana that never runs out,
+-- and the mana a point adds, to the pool or regenerated while casting, less
+-- what it makes the same casts cost, as haste does. Mana counts for half the
+-- healing it would buy, between the two healers. The priests are the
+-- simulator's builds. The paladin, the shaman and the druid cast a rotation
+-- written for this, the last two in the priest's gear, and the druid's heals
+-- are ours, pipeline/sim/druid_heals.go: the simulator has none.
+--
+-- A simulation of damage or healing cannot value staying alive, so these are
+-- set by hand:
 --   STA and ARMOR on damage specs: 0.6 and 0.02 of an attack power point, or
---       0.3 of a spell damage point.
+--       0.3 of a spell damage point. STA on healers: 0.3 of a healing point.
 --   RDPS on wand users: 1.
--- Healers and tanks are not measured here. The priests' are the simulator's
--- published weights, a Protection warrior's too, and sets marked "estimate"
--- follow the nearest of those.
+-- Tanks are not measured here. A Protection warrior's are the simulator's
+-- published weights, and the set marked "estimate" follows them.
 --
 -- The simulator and its published weights are used under its license:
 --   MIT License. Copyright (c) 2022 wowsims team.
@@ -89,8 +100,8 @@ local FURY = { AP = 1, STR = 2, AGI = 1.71, HIT = 2.43, CRIT = 2.46, HASTE = 1.1
 local PROTECTION = { STA = 1.15, STR = 0.62, AGI = 0.66, AP = 0.27, HIT = 0.04, CRIT = 0.43, HASTE = 0.17,
     EXP = 2.35, DEF = 0.53, DODGE = 0.29, PARRY = 0.26, BV = 0.76, ARMOR = 0.06, MDPS = 1.42 }
 
--- Estimate: Holy priest, with a paladin's taste for crit.
-local HOLY_PALADIN = { HEAL = 1, SCRIT = 0.5, HASTE = 0.3, INT = 0.35, SPI = 0.1, MP5 = 0.6, STA = 0.3 }
+-- A crit gives a paladin mana back and Holy Shock again sooner.
+local HOLY_PALADIN = { HEAL = 1, SCRIT = 1.67, HASTE = 0.82, INT = 0.82, SPI = 0.18, MP5 = 0.86, STA = 0.3 }
 -- Estimate: Protection warrior, plus the spell damage a paladin holds threat with.
 local PROTECTION_PALADIN = { STA = 1.15, STR = 0.62, AGI = 0.66, AP = 0.27, INT = 0.2, DMG = 0.3, HIT = 0.04,
     CRIT = 0.43, HASTE = 0.17, EXP = 2.35, DEF = 0.53, DODGE = 0.29, PARRY = 0.26, BV = 0.76, ARMOR = 0.06,
@@ -115,8 +126,8 @@ local COMBAT = { AP = 1, STR = 1, AGI = 1.62, HIT = 1.22, CRIT = 1.28, HASTE = 0
 local SUBTLETY = { AP = 1, STR = 1, AGI = 1.59, HIT = 0.96, CRIT = 1.22, HASTE = 0.56, EXP = 1.33, MDPS = 7.78,
     ODPS = 2.38, STA = 0.6, ARMOR = 0.02 }
 
-local DISCIPLINE = { HEAL = 1, SCRIT = 0.7, HASTE = 0.15, INT = 0.2, SPI = 0.15, MP5 = 0.4, STA = 0.3 }
-local HOLY = { HEAL = 1, SCRIT = 0.3, HASTE = 0.5, INT = 0.35, SPI = 0.3, MP5 = 0.6, STA = 0.3 }
+local DISCIPLINE = { HEAL = 1, SCRIT = 0.48, HASTE = 0.68, INT = 0.56, SPI = 0.3, MP5 = 0.96, STA = 0.3 }
+local HOLY = { HEAL = 1, SCRIT = 0.46, HASTE = 0.46, INT = 0.52, SPI = 0.52, MP5 = 0.86, STA = 0.3 }
 local SHADOW = { DMG = 1, SHADOW = 1, PIERCE = 2.03, SHIT = 1, SCRIT = 0.84, INT = 0.4, SPI = 0.14, MP5 = 0.28,
     STA = 0.3, RDPS = 1 }
 
@@ -124,8 +135,7 @@ local ELEMENTAL = { DMG = 1, FIRE = 0.12, NATURE = 0.88, PIERCE = 1.75, SHIT = 1
     INT = 0.62, SPI = 0.19, MP5 = 0.54, STA = 0.3 }
 local ENHANCEMENT = { AP = 1, STR = 2, AGI = 1.32, INT = 3.42, DMG = 1.42, FIRE = 0.62, NATURE = 0.8, PIERCE = 2.43,
     HIT = 5.95, CRIT = 2.7, HASTE = 1.72, EXP = 3.87, MDPS = 13.98, STA = 0.6, ARMOR = 0.02 }
--- Estimate: Holy priest, with less use for spirit.
-local RESTORATION_SHAMAN = { HEAL = 1, SCRIT = 0.3, HASTE = 0.5, INT = 0.35, SPI = 0.1, MP5 = 0.8, STA = 0.3 }
+local RESTORATION_SHAMAN = { HEAL = 1, SCRIT = 0.58, HASTE = 0.84, INT = 0.56, SPI = 0.28, MP5 = 0.91, STA = 0.3 }
 
 local ARCANE_MAGE = { DMG = 1, ARCANE = 0.89, FIRE = 0.11, PIERCE = 2.08, SHIT = 0.74, SCRIT = 0.58, HASTE = 0.42,
     INT = 1.13, SPI = 0.34, MP5 = 0.4, STA = 0.3, RDPS = 1 }
@@ -159,6 +169,7 @@ local BALANCE = { DMG = 1, ARCANE = 0.62, NATURE = 0.38, PIERCE = 1.44, SHIT = 0
 -- Cat. A druid with most points in Feral is scored as a cat, not a bear.
 local FERAL = { AP = 1, STR = 2.2, AGI = 2.34, HIT = 1.3, CRIT = 1.91, HASTE = 0.67, EXP = 1.25, MDPS = 7.37,
     STA = 0.6, ARMOR = 0.02 }
+local RESTORATION_DRUID = { HEAL = 1, SCRIT = 0.85, HASTE = 1.2, INT = 0.72, SPI = 0.4, MP5 = 1.1, STA = 0.3 }
 
 -- The stat each set's scores are counted in, so that a score reads as so
 -- much of something the player knows: a point is worth one point of that
@@ -170,7 +181,7 @@ local UNIT = {
     STA = { PROTECTION, PROTECTION_PALADIN },
     DMG = { SHADOW, ELEMENTAL, ARCANE_MAGE, FIRE_MAGE, FROSTFIRE_MAGE, FROST_MAGE, AFFLICTION, AFFLICTION_WRACK,
         DEMONOLOGY, DEMONOLOGY_FIRE, DEMONOLOGY_SHADOW, DESTRUCTION, BALANCE },
-    HEAL = { HOLY_PALADIN, DISCIPLINE, HOLY, RESTORATION_SHAMAN },
+    HEAL = { HOLY_PALADIN, DISCIPLINE, HOLY, RESTORATION_SHAMAN, RESTORATION_DRUID },
 }
 -- The client's own name for each of those stats, where it has one.
 local UNIT_NAME = {
@@ -195,18 +206,19 @@ end
 -- the DPS one more point of the stat adds is what the whole character is worth in
 -- points; less this addon's score of that build's gear and enchants, this is
 -- left.
--- Estimates, where the simulator has no build to measure: a healer as the
--- casters come out on average, a tank from the health it has unclothed.
+-- A healer's is the same in healing, mana counted as it is for the weights.
+-- Estimates, where the simulator has no build to measure: a tank from the
+-- health it has unclothed.
 local BASE = {
     [ARMS] = 435, [FURY] = 620, [PROTECTION] = 300,
-    [HOLY_PALADIN] = 340, [PROTECTION_PALADIN] = 300, [RETRIBUTION] = 1410,
+    [HOLY_PALADIN] = 550, [PROTECTION_PALADIN] = 300, [RETRIBUTION] = 1410,
     [HUNTER_BM] = 680, [HUNTER_MM] = 440, [HUNTER_SV] = 405,
     [ASSASSINATION] = 1090, [COMBAT] = 560, [SUBTLETY] = 700,
-    [DISCIPLINE] = 340, [HOLY] = 340, [SHADOW] = 645,
-    [ELEMENTAL] = 355, [ENHANCEMENT] = 1440, [RESTORATION_SHAMAN] = 340,
+    [DISCIPLINE] = 390, [HOLY] = 255, [SHADOW] = 645,
+    [ELEMENTAL] = 355, [ENHANCEMENT] = 1440, [RESTORATION_SHAMAN] = 410,
     [ARCANE_MAGE] = 435, [FIRE_MAGE] = 410, [FROSTFIRE_MAGE] = 260, [FROST_MAGE] = 345,
     [AFFLICTION] = 155, [AFFLICTION_WRACK] = 150, [DEMONOLOGY] = 235, [DEMONOLOGY_FIRE] = 270, [DEMONOLOGY_SHADOW] = 205, [DESTRUCTION] = 200,
-    [BALANCE] = 270, [FERAL] = 1170,
+    [BALANCE] = 270, [FERAL] = 1170, [RESTORATION_DRUID] = 870,
 }
 
 -- Where more of a stat stops being worth what it was: hit and expertise,
@@ -290,7 +302,7 @@ local CLASS_WEIGHTS = {
     WARLOCK = { AFFLICTION, DEMONOLOGY, DESTRUCTION, default = 1,
         names = { "Affliction", "Demonology", "Destruction" } },
     -- Estimate for Restoration: Holy priest.
-    DRUID = { BALANCE, FERAL, HOLY, default = 2, names = { "Balance", "Feral", "Restoration" } },
+    DRUID = { BALANCE, FERAL, RESTORATION_DRUID, default = 2, names = { "Balance", "Feral", "Restoration" } },
 }
 
 -- Armor subclass (1 cloth, 2 leather, 3 mail, 4 plate) a class wears, and the

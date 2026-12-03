@@ -22,6 +22,26 @@ Otherwise: what the character is worth with no gear, for BASE.
     worth = DPS / (DPS one more point of the spec's own stat adds)
     base  = worth - the addon's score of that build's gear and enchants
 
+With --healers: the weights of the healers, and their worth. A healer casting
+without pause is out of mana well inside a fight, and one who never ran out
+would have no use for mana, so neither run alone says what a stat is worth.
+Each stat is measured in two parts over a fight of three minutes:
+
+    throughput = the healing a point adds with mana that never runs out
+    mana       = the mana a point adds: to the pool, to what is regenerated
+                 while casting, less what it makes the same casts cost
+    value      = throughput + HALF of (mana x healing done per mana spent)
+
+Half, between the healer who never runs dry and the one who always does. The
+simulator regenerates mana as the game does, less within five seconds of a
+cast, so spirit counts for what it gives while casting.
+
+The priests are the simulator's builds. It has no rotation for a Holy paladin,
+and neither build nor gear for a Restoration shaman or druid: those three cast
+a rotation written here, the last two in the priest healer's gear. The
+simulator has no druid heals at all: --patch adds ours, sim/druid_heals.go,
+written the way its priest's are. A healer it cannot run is skipped.
+
 To run it, with Go and protoc on the path:
 
     git clone https://github.com/wowsims/forever && cd forever
@@ -32,6 +52,7 @@ To run it, with Go and protoc on the path:
     BGU_DUMP=/some/dir go test --tags=with_db ./sim/... -count=1
     python path/to/measure_worth.py --weights . /some/dir
     python path/to/measure_worth.py --caps . /some/dir
+    python path/to/measure_worth.py --healers . /some/dir
     python path/to/measure_worth.py . /some/dir     # after Weights.lua has the weights
 
 Needs `lupa` (pip install lupa), to score gear with Weights.lua itself.
@@ -51,8 +72,8 @@ from build_data import STAT_KEY as KEY  # noqa: E402
 REPO = Path(__file__).resolve().parent.parent
 ITERATIONS = 30000
 FIGHTS = (45, 60, 90)  # seconds
-STRENGTH, AGILITY, INTELLECT, SPELL_DAMAGE, SPIRIT, ATTACK_POWER, RANGED_ATTACK_POWER = 0, 1, 3, 5, 13, 14, 15
-HIT, CRIT, HASTE, EXPERTISE, MP5 = 17, 18, 19, 21, 31
+STRENGTH, AGILITY, INTELLECT, HEALING, SPELL_DAMAGE, SPIRIT, ATTACK_POWER, RANGED_ATTACK_POWER = 0, 1, 3, 4, 5, 13, 14, 15
+HIT, CRIT, HASTE, EXPERTISE, MANA, MP5 = 17, 18, 19, 21, 30, 31
 MAIN_HAND, OFF_HAND, RANGED = 14, 15, 16
 # Weapon damage per second is one of the simulator's other stats: its numbers for those start here,
 # and a request must give every one of them.
@@ -94,6 +115,147 @@ SPEC = {
     "Destruction": ("WARLOCK", 3, CASTER, None), "Balance": ("DRUID", 1, CASTER, None),
     "FeralCat": ("DRUID", 2, MELEE, None),
 }
+# Healers: a fight of three minutes, mana worth half the healing it would buy, and mana enough to
+# never run out for the half of the measurement that is throughput.
+HEALER = {HEALING: ("HEAL", 60), CRIT: ("SCRIT", 56), HASTE: ("HASTE", 50), INTELLECT: ("INT", 100),
+          SPIRIT: ("SPI", 100), MP5: ("MP5", 40)}
+HEALER_FIGHT, MANA_SHARE, BOTTOMLESS, DRY_FIGHT, POOL_STEP, HEALER_ITERATIONS = 180, 0.5, 1000000, 1500, 400, 4000
+FRIEND = {"type": "RandomFriendlyTarget"}
+
+
+def cast(spell, rank):
+    return {"castSpell": {"spellId": {"spellId": spell, "rank": rank}, "target": FRIEND}}
+
+
+def when_ready(spell, rank):
+    return {"action": {"condition": {"spellIsReady": {"spellId": {"spellId": spell, "rank": rank}}}, **cast(spell, rank)}}
+
+
+def in_turn(*casts):
+    return [{"action": {"sequence": {"name": "Heals", "actions": list(casts)}}},
+            {"action": {"condition": {"sequenceIsComplete": {"sequenceName": "Heals"}},
+                        "resetSequence": {"sequenceName": "Heals"}}}]
+
+
+# The simulator's build -> the addon's class and tree, and what makes the request: for the priests
+# the simulator's build file and the talents its tests give it; for the rest the class, talents, the
+# simulator's name for the spec, where its gear is (the priest healer's if nowhere) and a rotation.
+HEALERS = {
+    "HealerDisc": ("PRIEST", 1, ("disc_testing", "005005031330011531-335020030301")),
+    "HealerHoly": ("PRIEST", 2, ("holy_testing", "00500502103-33505003030121531")),
+    # Holy Shock when it is ready, else two Flashes of Light and a Holy Light.
+    "HealerPaladin": ("PALADIN", 1, ("ClassPaladin", "RaceHuman", "55320015022101251-503020005001", "holyPaladin",
+                                     "paladin/holy/gear_sets/default.gear.json",
+                                     [when_ready(25903, 4), *in_turn(cast(19943, 6), cast(19943, 6), cast(25292, 9))])),
+    # Riptide when it is ready, else Chain Heal, Healing Wave, Chain Heal, Lesser Healing Wave.
+    "HealerShaman": ("SHAMAN", 3, ("ClassShaman", "RaceTroll", "-205-5533003315513151", "restorationShaman", None,
+                                   [when_ready(1239243, 3),
+                                    *in_turn(cast(10623, 3), cast(25357, 10), cast(10623, 3), cast(10468, 6))])),
+    # Rejuvenation, Regrowth and two Healing Touches.
+    "HealerDruid": ("DRUID", 3, ("ClassDruid", "RaceTauren", "503--5553005153113051", "restorationDruid", None,
+                                 in_turn(cast(25299, 11), cast(9858, 9), cast(25297, 11), cast(25297, 11)))),
+}
+
+
+def healer_request(sim, made):
+    """A healer among nine others to heal, as the simulator's own test of its priest sets it up."""
+    site = sim / "ui" / "specs"
+    priest = site / "priest" / "healer"
+    build = json.loads((priest / "builds" / "holy_testing.build.json").read_text(encoding="utf-8"))
+    gear = json.loads((priest / "gear_sets" / "preraid.gear.json").read_text(encoding="utf-8"))
+    if len(made) == 2:
+        build = json.loads((priest / "builds" / f"{made[0]}.build.json").read_text(encoding="utf-8"))
+        player = build["player"]
+        player.update(talentsString=made[1], equipment=gear)
+        for key in ("apiVersion", "consumables", "buffs"):
+            player.pop(key, None)
+    else:
+        cls, race, talents, spec, worn_set, rotation = made
+        if worn_set:
+            gear = json.loads((site / worn_set).read_text(encoding="utf-8"))
+        player = {"name": "Player", "class": cls, "race": race, "talentsString": talents, "equipment": gear,
+                  spec: {"options": {"classOptions": {}}}, "rotation": {"type": "TypeAPL", "priorityList": rotation},
+                  "reactionTimeMs": 100, "distanceFromTarget": 20}
+    encounter = build["encounter"]
+    encounter.pop("apiVersion", None)
+    return {"raid": {"parties": [{"players": [player]}, {}], "targetDummies": 9}, "encounter": encounter}
+
+
+def one_heal(cli, request, extra, seconds):
+    """What a fight of that length comes to: healing done, and mana gained and spent."""
+    request = copy.deepcopy(request)
+    request["simOptions"] = {"iterations": HEALER_ITERATIONS, "randomSeed": 4242}
+    request["encounter"]["duration"], request["encounter"]["durationVariation"] = seconds, 0
+    stats = [0.0] * 40
+    for stat, value in extra.items():
+        stats[stat] = value
+    request["raid"]["parties"][0]["players"][0]["bonusStats"] = {"stats": stats, "pseudoStats": [0.0] * PSEUDO_STATS}
+    with tempfile.TemporaryDirectory() as tmp:
+        infile, outfile = Path(tmp) / "in.json", Path(tmp) / "out.json"
+        infile.write_text(json.dumps(request), encoding="utf-8")
+        subprocess.run([str(cli), "sim", "--infile", str(infile), "--outfile", str(outfile)], check=True,
+                       capture_output=True)
+        player = json.loads(outfile.read_text(encoding="utf-8"))["raidMetrics"]["parties"][0]["players"][0]
+    gained = spent = 0.0
+    for resource in player.get("resources", ()):
+        if resource["type"] == "ResourceTypeMana":
+            amount = resource.get("gain", 0) / HEALER_ITERATIONS
+            gained, spent = gained + max(amount, 0), spent - min(amount, 0)
+    return {"healing": player["hps"]["avg"] * seconds, "gained": gained, "spent": spent}
+
+
+def healer_values(cli, request):
+    """The value of a point of each stat a healer weighs, {key: healing over the fight}, and the
+    value of the healer as they stand, in the same."""
+    extras = [{}] + [{stat: step} for stat, (_, step) in HEALER.items()]
+    with ThreadPoolExecutor(4) as pool:
+        free = list(pool.map(lambda extra: one_heal(cli, request, {**extra, MANA: BOTTOMLESS}, HEALER_FIGHT), extras))
+        # The pool: what a fight far longer than the mana lasts spends, less what it gained.
+        dry = list(pool.map(lambda extra: one_heal(cli, request, extra, DRY_FIGHT), ({}, {INTELLECT: POOL_STEP})))
+    base = free[0]
+    if not base["spent"] or not base["healing"]:
+        return None, None
+    per_mana = base["healing"] / base["spent"]
+    pools = [run["spent"] - run["gained"] for run in dry]
+    values = {}
+    for (stat, (key, step)), run in zip(HEALER.items(), free[1:]):
+        mana = ((run["gained"] - base["gained"]) - (run["spent"] - base["spent"])) / step
+        if stat == INTELLECT:
+            mana += (pools[1] - pools[0]) / POOL_STEP
+        values[key] = (run["healing"] - base["healing"]) / step + MANA_SHARE * per_mana * mana
+    whole = base["healing"] + MANA_SHARE * per_mana * (pools[0] + base["gained"] - base["spent"])
+    return values, whole
+
+
+def measure_healers(sim, requests):
+    count_pseudo_stats(sim)
+    from lupa import lua51
+
+    lua = lua51.LuaRuntime(unpack_returned_tuples=True)
+    ns = lua.table()
+    lua.eval("function(src) return assert(loadstring(src, '@Weights.lua')) end")(
+        (REPO / "Weights.lua").read_text(encoding="utf-8"))("BetterGearUpgrades", ns)
+    cli = next(path for path in (sim / "bin" / "wowsimcli.exe", sim / "bin" / "wowsimcli") if path.exists())
+    items, suffixes, enchants = database(sim)
+    for name, (cls, tree, made) in HEALERS.items():
+        if ONLY and name not in ONLY:
+            continue
+        request = healer_request(sim, made)
+        try:
+            values, whole = healer_values(cli, request)
+        except subprocess.CalledProcessError:
+            values = None
+        if not values:
+            print(f"-- {name}: the simulator has no heals for it", flush=True)
+            continue
+        unit = values["HEAL"]
+        gear = gear_score(*worn(request, items, suffixes, enchants), ns.WeightsFor(cls, tree))
+        print(f"-- {name}: {cls} {tree}, worth {whole / unit:.0f}; its gear scores {gear:.0f} with Weights.lua as it is, "
+              f"which leaves a base of {whole / unit - gear:.0f}", flush=True)
+        print("{ " + ", ".join(f"{key} = {value / unit:.2f}" for key, value in values.items() if value / unit >= 0.02) + " }",
+              flush=True)
+
+
 # The talents and gear of the simulator's site for each rogue tree. Its tests write out one rogue.
 ROGUES = {
     "RogueAssassination": ("00530311231251031-32030302020103-001", "muti"),
@@ -140,6 +302,7 @@ def builds(sim, requests, cli):
 def patch(sim):
     """Make the simulator's test runner write out each spec's default request instead of running it."""
     path = sim / "sim" / "core" / "test_suite.go"
+    druid_heals(sim)
     source = path.read_text(encoding="utf-8")
     if "BGU_DUMP" in source:
         return
@@ -156,6 +319,26 @@ def patch(sim):
         '\t\t\t\tcontinue\n'
         '\t\t\t}\n'))
     source = source.replace(imported, '\t"google.golang.org/protobuf/encoding/protojson"\n' + imported)
+    path.write_text(source, encoding="utf-8", newline="\n")
+
+
+def druid_heals(sim):
+    """Give the simulator our druid heals, and the talents that change them, which it leaves undone."""
+    druid = sim / "sim" / "druid"
+    if (druid / "heals.go").exists():
+        return
+    (druid / "heals.go").write_text((Path(__file__).resolve().parent / "sim" / "druid_heals.go").read_text(encoding="utf-8"),
+                                    encoding="utf-8", newline="\n")
+    path = druid / "restoration" / "restoration.go"
+    source, after = path.read_text(encoding="utf-8"), "\tresto.Druid.RegisterCasterSpells()\n"
+    assert source.count(after) == 1, "the Restoration druid has changed"
+    path.write_text(source.replace(after, after + "\tresto.Druid.RegisterHealingSpells()\n"), encoding="utf-8", newline="\n")
+    path = druid / "talents_restoration.go"
+    source = path.read_text(encoding="utf-8")
+    for talent in ("GiftOfNature", "TranquilSpirit", "ImprovedRejuvenation", "ImprovedRegrowth"):
+        undone = f"() {{\n\tif druid.Talents.{talent} == 0 {{\n\t\treturn\n\t}}\n}}\n"
+        assert source.count(undone) == 1, "the druid's talents have changed"
+        source = source.replace(undone, f"() {{\n\tdruid.parseTalent(druid.Talents.{talent}, spellData.{talent})\n}}\n")
     path.write_text(source, encoding="utf-8", newline="\n")
 
 
@@ -341,7 +524,7 @@ def measure(sim, requests):
 ONLY = set()
 
 if __name__ == "__main__":
-    modes = {"--weights": measure_weights, "--caps": measure_caps}
+    modes = {"--weights": measure_weights, "--caps": measure_caps, "--healers": measure_healers}
     if len(sys.argv) == 3 and sys.argv[1] == "--patch":
         patch(Path(sys.argv[2]))
     elif len(sys.argv) >= 4 and sys.argv[1] in modes:
