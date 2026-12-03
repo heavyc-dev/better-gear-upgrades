@@ -135,7 +135,7 @@ SPEC = {
 # never run out for the half of the measurement that is throughput.
 HEALER = {HEALING: ("HEAL", 60), CRIT: ("SCRIT", 56), HASTE: ("HASTE", 50), INTELLECT: ("INT", 100),
           SPIRIT: ("SPI", 100), MP5: ("MP5", 40)}
-HEALER_FIGHT, MANA_SHARE, BOTTOMLESS, DRY_FIGHT, POOL_STEP, HEALER_ITERATIONS = 180, 0.5, 1000000, 1500, 400, 4000
+HEALER_FIGHT, MANA_SHARE, BOTTOMLESS, HEALER_ITERATIONS = 180, 0.5, 1000000, 4000
 FRIEND = {"type": "RandomFriendlyTarget"}
 
 
@@ -227,13 +227,27 @@ def healer_mix(free, pool):
     return (1 - MANA_SHARE) * free["healing"] + MANA_SHARE * bound
 
 
+def mana_pool(cli, request, extra=None):
+    """The mana the healer starts with. The simulator reports none: its log of a fight states it
+    with the first that is spent."""
+    request = copy.deepcopy(request)
+    request["simOptions"] = {"iterations": 1, "randomSeed": 4242, "debug": True}
+    stats = [0.0] * 40
+    for stat, value in (extra or {}).items():
+        stats[stat] = value
+    request["raid"]["parties"][0]["players"][0]["bonusStats"] = {"stats": stats, "pseudoStats": [0.0] * PSEUDO_STATS}
+    with tempfile.TemporaryDirectory() as tmp:
+        infile, outfile = Path(tmp) / "in.json", Path(tmp) / "out.json"
+        infile.write_text(json.dumps(request), encoding="utf-8")
+        subprocess.run([str(cli), "sim", "--infile", str(infile), "--outfile", str(outfile)], check=True,
+                       capture_output=True)
+        logs = json.loads(outfile.read_text(encoding="utf-8"))["logs"]
+    return float(re.search(r"mana from .*?\) of ([\d.]+) total", logs).group(1))
+
+
 def healer_worth(cli, request):
     """What the healer is worth as they stand."""
-    with ThreadPoolExecutor(2) as pool:
-        free = pool.submit(one_heal, cli, request, {MANA: BOTTOMLESS}, HEALER_FIGHT)
-        dry = pool.submit(one_heal, cli, request, {}, DRY_FIGHT)
-        free, dry = free.result(), dry.result()
-    return healer_mix(free, dry["spent"] - dry["gained"])
+    return healer_mix(one_heal(cli, request, {MANA: BOTTOMLESS}, HEALER_FIGHT), mana_pool(cli, request))
 
 
 def healer_values(cli, request):
@@ -242,16 +256,13 @@ def healer_values(cli, request):
     extras = [{}] + [{stat: step} for stat, (_, step) in HEALER.items()]
     with ThreadPoolExecutor(4) as pool:
         free = list(pool.map(lambda extra: one_heal(cli, request, {**extra, MANA: BOTTOMLESS}, HEALER_FIGHT), extras))
-        # The pool: what a fight far longer than the mana lasts spends, less what it gained.
-        dry = list(pool.map(lambda extra: one_heal(cli, request, extra, DRY_FIGHT), ({}, {INTELLECT: POOL_STEP})))
+        pools = list(pool.map(lambda extra: mana_pool(cli, request, extra), extras))
     base = free[0]
     if not base["spent"] or not base["healing"]:
         return None, None
-    pools = [run["spent"] - run["gained"] for run in dry]
     whole = healer_mix(base, pools[0])
     values = {}
-    for (stat, (key, step)), run in zip(HEALER.items(), free[1:]):
-        pool = pools[0] + ((pools[1] - pools[0]) / POOL_STEP * step if stat == INTELLECT else 0)
+    for (stat, (key, step)), run, pool in zip(HEALER.items(), free[1:], pools[1:]):
         values[key] = (healer_mix(run, pool) - whole) / step
     return values, whole
 

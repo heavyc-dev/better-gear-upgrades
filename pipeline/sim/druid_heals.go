@@ -8,12 +8,21 @@ import (
 // Not the simulator's own: Better Gear Upgrades adds this to wowsims/forever (MIT, its notice is in
 // Weights.lua) to measure a Restoration druid, see pipeline/measure_worth.py --patch. Healing Touch,
 // Rejuvenation and Regrowth, every rank, from the game's own spell data, written the way the
-// simulator's priest heals are. A heal over time ticks as the priest's Renew does, crits included.
+// simulator's priest heals are. A heal over time's ticks crit where the game's row for the spell
+// says a periodic effect of it can, as the simulator's damage over time does.
 
 func (druid *Druid) RegisterHealingSpells() {
 	spellData.HealingTouch.Each(druid.registerHealingTouch)
 	spellData.Rejuvenation.Each(druid.registerRejuvenation)
 	spellData.Regrowth.Each(druid.registerRegrowth)
+}
+
+// How a tick of a heal over time lands: with a roll to crit only where the spell's row allows one.
+func tickOutcome(rank *spelldata.Spell, dot *core.Dot) core.OutcomeApplier {
+	if rank.PeriodicCanCrit() {
+		return dot.Spell.OutcomeTickHealingCrit
+	}
+	return dot.OutcomeTick
 }
 
 func (druid *Druid) healTarget(target *core.Unit) *core.Unit {
@@ -47,7 +56,7 @@ func (druid *Druid) registerRejuvenation(_ int32, rank *spelldata.Spell) {
 	config.Hot = spelldata.DotConfig(rank, tick, spelldata.RankLabel(rank, &druid.Unit))
 	config.Hot.BonusCoefficient *= druid.downrankMultiplier(rank)
 	config.Hot.OnTick = func(sim *core.Simulation, target *core.Unit, dot *core.Dot) {
-		dot.Spell.CalcAndDealPeriodicHealing(sim, target, tick.Average(), dot.Spell.OutcomeTickHealingCrit)
+		dot.Spell.CalcAndDealPeriodicHealing(sim, target, tick.Average(), tickOutcome(rank, dot))
 	}
 	config.ApplyEffects = func(sim *core.Simulation, target *core.Unit, spell *core.Spell) {
 		spell.Hot(druid.healTarget(target)).Apply(sim)
@@ -62,7 +71,7 @@ func (druid *Druid) registerRegrowth(_ int32, rank *spelldata.Spell) {
 	config.Hot = spelldata.DotConfig(rank, tick, spelldata.RankLabel(rank, &druid.Unit))
 	config.Hot.BonusCoefficient *= druid.downrankMultiplier(rank)
 	config.Hot.OnTick = func(sim *core.Simulation, target *core.Unit, dot *core.Dot) {
-		dot.Spell.CalcAndDealPeriodicHealing(sim, target, tick.Average(), dot.Spell.OutcomeTickHealingCrit)
+		dot.Spell.CalcAndDealPeriodicHealing(sim, target, tick.Average(), tickOutcome(rank, dot))
 	}
 	config.ApplyEffects = func(sim *core.Simulation, target *core.Unit, spell *core.Spell) {
 		target = druid.healTarget(target)
