@@ -174,6 +174,8 @@ ITEM_QUALITY_COLORS = setmetatable({}, { __index = function() return { hex = "" 
 local function newTooltip()
     local tip = { lines = {} }
     function tip:AddLine(text) self.lines[#self.lines + 1] = text end
+    -- What is on the left and on the right of a line, as one text.
+    function tip:AddDoubleLine(left, right) self.lines[#self.lines + 1] = left .. " " .. right end
     function tip:Show() end
     function tip:IsOwned(owner) return self.owner == owner end
     function tip:SetOwner(owner) self.owner = owner end
@@ -387,6 +389,9 @@ function W.hoverItem(id, tip)
     tip = tip or GameTooltip
     tip.item, tip.lines = id, {}
     W.itemPostCall(tip, tooltipData(id))
+    -- The addon's lines come after a blank one, which is not theirs to read.
+    W.blank = tip.lines[1] == " "
+    if W.blank then table.remove(tip.lines, 1) end
     return table.concat(tip.lines, "\n")
 end
 function W.hoverSlot(slot)
@@ -523,6 +528,10 @@ class AddonTest(unittest.TestCase):
         # Hunter: a melee weapon is worth only its stats, 1 per agility. Knife 1, Barb 3:
         # 2 points more. A hunter is worth 680 at 60 with nothing on, so 215 at 19, and 1 for the knife.
         self.assertEqual(self.w.hoverItem(5191), "Upgrade +2 Agility (+0.9%)")
+        # A blank line sets the addon's lines apart from the item's own; with nothing to say, none is added.
+        self.assertTrue(self.w.blank)
+        self.assertEqual(self.w.hoverItem(2140), "")
+        self.assertFalse(self.w.blank)
 
     def test_downgrade_line_shows_percent_lost_and_the_worn_item_has_no_line(self):
         self.boot()
@@ -550,7 +559,7 @@ class AddonTest(unittest.TestCase):
         self.w.bags[99014] = 1
         # A rogue: 2.31 per dps in the off hand, so 8 for 10 there loses 4.62
         # of the 184.75 worn. In the main hand it would lose far more.
-        self.assertEqual(self.w.hoverItem(99014), "Downgrade -6.5 Attack Power (-1.6%)\nIn place of Shiv")
+        self.assertEqual(self.w.hoverItem(99014), "Downgrade -6.5 Attack Power (-1.6%)\n  In place of Shiv")
 
     def test_nothing_worn_is_an_upgrade_in_points_alone(self):
         self.boot()
@@ -612,12 +621,12 @@ class AddonTest(unittest.TestCase):
         self.equip(s16=5191, s17=99012)
         # A rogue: 7.85 per dps in the main hand, 2.31 in the off hand. The
         # Shiv is no match for the Barb, so it goes where the old Shiv is.
-        self.assertEqual(self.w.hoverItem(99013), "Upgrade +6.5 Attack Power (+1.6%)\nIn place of Shiv")
+        self.assertEqual(self.w.hoverItem(99013), "Upgrade +6.5 Attack Power (+1.6%)\n  In place of Shiv")
 
     def test_ring_is_compared_with_the_weaker_ring(self):
         self.boot()
         self.equip(s11=99004, s12=99005)
-        self.assertEqual(self.w.hoverItem(99006), "Upgrade +8 Agility (+3.6%)\nIn place of Band")
+        self.assertEqual(self.w.hoverItem(99006), "Upgrade +8 Agility (+3.6%)\n  In place of Band")
         self.assertEqual(self.w.hoverItem(99005), "")
 
     def test_one_hander_fills_an_empty_off_hand_when_dual_wielding(self):
@@ -723,13 +732,13 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.choose(self.w.grouping, "Also show for > Protection"), "[None], Arms, Fury, Protection")
         # To a tank the vest worn is worth 6.8 stamina, 20 strength at 0.34: 7.2 more, of the 46.4 a
         # tank is worth at 19 with it on.
-        self.assertEqual(self.w.hoverItem(99051), "Protection: +7.2 Stamina (+16%)")
+        self.assertEqual(self.w.hoverItem(99051), "Protection +7.2 Stamina (+16%)")
         # A better vest for a tank is in the bank, seen when the bank was last open: that is what
         # the tank would wear, and the piece is 4 better than it, of 49.6.
         self.w.bank[1] = 99050
         self.w.fire("BANKFRAME_OPENED")
         self.w.fire("BANKFRAME_CLOSED")
-        self.assertEqual(self.w.hoverItem(99051), "Protection: +4 Stamina (+8.1%)")
+        self.assertEqual(self.w.hoverItem(99051), "Protection +4 Stamina (+8.1%)")
         # The banked vest is the one compared with, so it is no upgrade itself; nor is anything
         # for the spec already scored.
         self.assertEqual(self.w.hoverItem(99050), "")
@@ -737,7 +746,7 @@ class AddonTest(unittest.TestCase):
         self.item(99053, name="Stout and Strong Vest", **vest,
                   stats={"ITEM_MOD_STRENGTH_SHORT": 30, "ITEM_MOD_STAMINA_SHORT": 10})
         self.assertEqual(self.w.hoverItem(99053).split("\n"),
-                         ["Upgrade +26 Attack Power (+15%)", "Protection: +10 Stamina (+21%)"])
+                         ["Upgrade +26 Attack Power (+15%)", "Protection +10 Stamina (+21%)"])
         self.w.choose(self.w.grouping, "Also show for > Arms")
         self.assertEqual(self.w.hoverItem(99051), "")
 
@@ -808,7 +817,7 @@ class AddonTest(unittest.TestCase):
         self.w.enchanted[5] = 99999  # with 10 agility on it, it is worth 12
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
         self.assertEqual(self.w.hoverItem(99250).split("\n"),
-                         ["Upgrade +8 Agility (+3.5%)", "Counting your enchant lost: -10 (-4.4%)"])
+                         ["Upgrade +8 Agility (+3.5%)", "  Enchant lost -10 (-4.4%)"])
 
     def test_a_tree_with_unlike_builds_is_weighed_by_the_build(self):
         robe = {"loc": "INVTYPE_ROBE", "class": 4, "sub": 1}
@@ -902,12 +911,12 @@ class AddonTest(unittest.TestCase):
         # The vest is 3 over the shirt. A second piece brings 20 attack power, 7.2; a third nothing
         # that is a stat; a fourth 40 more and 10 agility, 24.4: 31.6 by then.
         self.assertEqual(self.w.hoverItem(99230).split("\n"), [
-            "Upgrade +3 Agility (+1.4%)", "1 more of the set: +7.2 (+3.3%)", "3 more of the set: +32 (+15%)"])
+            "Upgrade +3 Agility (+1.4%)", "  1 more of the set +7.2 (+3.3%)", "  3 more of the set +32 (+15%)"])
         # With the cap on, the vest is the second piece: its bonus is in the gain, and one rung is left.
         self.equip(s1=99231, s5=99001)
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
         self.assertEqual(self.w.hoverItem(99230).split("\n"), [
-            "Upgrade +10 Agility (+4.6%)", "2 more of the set: +24 (+11%)"])
+            "Upgrade +10 Agility (+4.6%)", "  2 more of the set +24 (+11%)"])
 
     def test_a_set_bonus_is_lost_with_a_piece_taken_from_the_set(self):
         self.boot()

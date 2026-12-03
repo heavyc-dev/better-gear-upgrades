@@ -1,6 +1,6 @@
--- One line on an item's tooltip when it is an upgrade or a downgrade, with
--- what its set would go on to add, one more when it is an upgrade for the
--- second spec the player chose, and two
+-- A few lines of this addon's own at the foot of an item's tooltip: whether
+-- it is an upgrade or a downgrade, what its set would go on to add, and
+-- whether it is an upgrade for the second spec the player chose. And two
 -- lines on a character-panel slot's tooltip naming the next upgrade for that
 -- slot and where it comes from. Also listens for the events that make answers
 -- stale, and redraws the open lists.
@@ -13,40 +13,63 @@ local AT_LEVEL = "%s at level %d"
 local IN_PLACE_OF = "In place of %s"
 -- Under those, for a piece of a set: what the set's bonuses add on top as so
 -- many more of its pieces follow this one.
-local MORE_OF_SET = "%d more of the set: %s"
+local MORE_OF_SET = "%d more of the set"
 -- And when the piece that comes off is enchanted and this one is not: what
 -- of the gain above is the enchant going with it.
-local ENCHANT_LOST = "Counting your enchant lost: %s"
--- For the second spec, over the best the player holds for it: "Protection: +14 Stamina (+2%)".
-local FOR_SECOND = "%s: %s"
+local ENCHANT_LOST = "Enchant lost"
+-- What sets a line that explains the one above it in from the edge.
+local INDENT = "  "
 ns.UPGRADE = UPGRADE
 -- How long after items load, or after an event that comes in bursts, the open
 -- lists are drawn again.
 local REFRESH_DELAY, SETTLE_DELAY = 0.2, 0.5
 
+-- This addon's lines on an item's tooltip: a blank line apart from the
+-- item's own, what is said on the left and what it comes to on the right, so
+-- the numbers stand in a column.
+--   Upgrade                 +22 Attack Power (+3%)
+--     In place of Band of the Fox
+--     Enchant lost                      -4 (-0.5%)
+--     2 more of the set                +10 (+1.4%)
+--   Protection                  +14 Stamina (+2%)
+-- Row(label, value, color) is a line of the first kind, Detail(label [,
+-- value]) a grey one under it. The blank line comes with the first of either.
+local function Block(tooltip)
+    local open = false
+    local function Add(label, value, color)
+        if not open then
+            open = true
+            tooltip:AddLine(" ")
+        end
+        local r, g, b = color:GetRGB()
+        if value then
+            tooltip:AddDoubleLine(label, value, r, g, b, r, g, b)
+        else
+            tooltip:AddLine(label, r, g, b)
+        end
+    end
+    return Add, function(label, value) Add(INDENT .. label, value, GRAY_FONT_COLOR) end
+end
+
 -- The lines for the spec everything is scored as. `level` is the level the
 -- piece takes, when the player has yet to reach it.
-local function MainLines(tooltip, link, level)
+local function MainLines(Row, Detail, link, level)
     local gain, slot, choice, enchant = ns.Compare(link, nil, level, true)
     if not gain then return end
+    -- A downgrade only for a piece the player holds, in bags or bank. Most
+    -- gear seen anywhere else is worse than what is worn, and saying so is noise.
+    if gain < 0 and C_Item.GetItemCount(C_Item.GetItemInfoInstant(link), true) == 0 then return end
     local word = gain < 0 and DOWNGRADE or UPGRADE
     if level then word = AT_LEVEL:format(word, level) end
-    if gain < 0 then
-        -- Only for a piece the player holds, in bags or bank. Most gear seen
-        -- anywhere else is worse than what is worn, and saying so is noise.
-        if C_Item.GetItemCount(C_Item.GetItemInfoInstant(link), true) == 0 then return end
-        tooltip:AddLine(word .. " " .. ns.GainText(gain, true), RED_FONT_COLOR:GetRGB())
-    else
-        tooltip:AddLine(word .. " " .. ns.GainText(gain, true), GREEN_FONT_COLOR:GetRGB())
-    end
+    Row(word, ns.GainText(gain, true), gain < 0 and RED_FONT_COLOR or GREEN_FONT_COLOR)
     -- A ring, a trinket or a weapon for either hand: say which one it was
     -- compared with, since that is the one to take off.
     local wornLink = choice and GetInventoryItemLink("player", slot)
     local wornName = wornLink and C_Item.GetItemInfo(wornLink)
-    if wornName then tooltip:AddLine(IN_PLACE_OF:format(wornName), GRAY_FONT_COLOR:GetRGB()) end
-    if enchant then tooltip:AddLine(ENCHANT_LOST:format(ns.GainText(-enchant)), GRAY_FONT_COLOR:GetRGB()) end
+    if wornName then Detail(IN_PLACE_OF:format(wornName)) end
+    if enchant then Detail(ENCHANT_LOST, ns.GainText(-enchant)) end
     for _, rung in ipairs(ns.SetLadder(link, slot) or {}) do
-        tooltip:AddLine(MORE_OF_SET:format(rung[1], ns.GainText(rung[2])), GRAY_FONT_COLOR:GetRGB())
+        Detail(MORE_OF_SET:format(rung[1]), ns.GainText(rung[2]))
     end
 end
 
@@ -59,10 +82,12 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
     if not link or ns.Unusable(data, true) then return end
     local required = select(5, C_Item.GetItemInfo(link))
     local level = required and required > UnitLevel("player") and required or nil
-    MainLines(tooltip, link, level)
-    -- The second spec comes last, under everything said for the one played.
+    local Row, Detail = Block(tooltip)
+    MainLines(Row, Detail, link, level)
+    -- The second spec comes last, under everything said for the one played,
+    -- named for the spec: "Protection   +14 Stamina (+2%)".
     local second, secondGain = ns.CompareSecond(link, level)
-    if second then tooltip:AddLine(FOR_SECOND:format(second, secondGain), GREEN_FONT_COLOR:GetRGB()) end
+    if second then Row(second, secondGain, GREEN_FONT_COLOR) end
 end)
 
 -- The slot being hovered while its candidate items are still loading.

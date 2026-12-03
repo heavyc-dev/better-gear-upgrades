@@ -8,17 +8,22 @@ It needs no setup. There is no minimap button, map pin, slash command, or settin
 
 ### On item tooltips
 
-Any item's tooltip gains one green line when the piece beats what you are wearing:
+Any item's tooltip gains a green line at its foot when the piece beats what you are wearing. The addon's lines are set apart from the item's own by a blank line, with what is said on the left and the numbers in a column on the right:
 
 ```
-Upgrade +22 Attack Power (+3%)
+Upgrade                 +22 Attack Power (+3%)
+  In place of Band of the Fox
+  2 more of the set               +10 (+1.4%)
+Protection                 +14 Stamina (+2%)
 ```
+
+Only the first line is there for most pieces. The grey lines under it explain it, and the last is for a second spec; each is described below.
 
 A piece in your bags or bank that is worth less than what you wear gains a red line instead, `Downgrade -22 Attack Power (-3%)`. Gear seen anywhere else that is worse gets no line, because most gear you come across is worse and saying so each time would be noise.
 
 A ring, a trinket, or a weapon that can go in either hand is compared with one of the two you wear, and a second line says which: `In place of Band of the Fox`. That is the one to take off.
 
-If you have chosen a second spec, see Your spec below, a piece that is an upgrade for it gains a line as well, named for that spec: `Protection: +14 Stamina (+2%)`. That one is measured against the best gear you hold for the second spec, worn, in your bags, or in your bank, not against what you have on.
+If you have chosen a second spec, see Your spec below, a piece that is an upgrade for it gains a line as well, named for that spec: `Protection  +14 Stamina (+2%)`. That one is measured against the best gear you hold for the second spec, worn, in your bags, or in your bank, not against what you have on.
 
 A piece that takes a level you have not reached is judged against what you wear now, and says the level: `Upgrade at level 21 +22 Attack Power (+3%)`.
 
@@ -103,7 +108,7 @@ Hit and expertise are worth less the more you have. A caster's hit is worth noth
 
 An enchant that adds stats is counted with the piece it is on. A piece offered in place of an enchanted one is taken as it comes, without the enchant, and the tooltip says how much of the gain is the enchant going: put the same enchant on the new piece and you have that back.
 
-A set's bonuses are counted the same way. A piece that would bring the next bonus of its set is worth that bonus more, a piece that takes the place of a set piece is worth less by the last bonus that set gives you, and the bonuses you have are part of the score of everything you wear. Under a set piece's line, the tooltip says what the set's bonuses would add on top as more of its pieces follow: `1 more of the set: +14 (+0.8%)`. That counts the bonuses alone, since what the other pieces add themselves depends on what they replace.
+A set's bonuses are counted the same way. A piece that would bring the next bonus of its set is worth that bonus more, a piece that takes the place of a set piece is worth less by the last bonus that set gives you, and the bonuses you have are part of the score of everything you wear. Under a set piece's line, the tooltip says what the set's bonuses would add on top as more of its pieces follow: `1 more of the set  +14 (+0.8%)`. That counts the bonuses alone, since what the other pieces add themselves depends on what they replace.
 
 The weights are in `Weights.lua`:
 
