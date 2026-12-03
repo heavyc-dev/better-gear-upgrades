@@ -79,8 +79,14 @@ ns.DPS_KEY = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT"
 --   STA and ARMOR on damage specs: 0.6 and 0.02 of an attack power point, or
 --       0.3 of a spell damage point. STA on healers: 0.3 of a healing point.
 --   RDPS on wand users: 1.
--- Tanks are not measured here. A Protection warrior's are the simulator's
--- published weights, and the set marked "estimate" follows them.
+--
+-- A tank is worth how long they last and how much threat they make, half
+-- each: how long is health over the damage the simulator's boss does them a
+-- second, unhealed. A weight is the share a point adds to the one and to the
+-- other, halved and summed, over the same for a point of stamina, so a piece
+-- 2% better makes the tank last 4% longer, or make 4% more threat, or 2% of
+-- each. A paladin's intellect and mana regeneration are the mean of alone
+-- and in a raid, as a caster's are.
 --
 -- The simulator and its published weights are used under its license:
 --   MIT License. Copyright (c) 2022 wowsims team.
@@ -97,15 +103,15 @@ local ARMS = { AP = 1, STR = 2, AGI = 1.71, HIT = 3.45, CRIT = 2.48, HASTE = 2.7
     STA = 0.6, ARMOR = 0.02 }
 local FURY = { AP = 1, STR = 2, AGI = 1.71, HIT = 2.43, CRIT = 2.46, HASTE = 1.17, EXP = 1.02, MDPS = 7.55,
     ODPS = 4.32, STA = 0.6, ARMOR = 0.02 }
-local PROTECTION = { STA = 1.15, STR = 0.62, AGI = 0.66, AP = 0.27, HIT = 0.04, CRIT = 0.43, HASTE = 0.17,
-    EXP = 2.35, DEF = 0.53, DODGE = 0.29, PARRY = 0.26, BV = 0.76, ARMOR = 0.06, MDPS = 1.42 }
+local PROTECTION = { STA = 1, STR = 0.34, AGI = 0.47, AP = 0.16, HIT = 0.52, CRIT = 0.23, HASTE = 0.13, EXP = 1.12,
+    DEF = 0.6, DODGE = 0.42, PARRY = 0.34, BV = 0.48, ARMOR = 0.04, MDPS = 0.68 }
 
 -- A crit gives a paladin mana back and Holy Shock again sooner.
 local HOLY_PALADIN = { HEAL = 1, SCRIT = 1.67, HASTE = 0.82, INT = 0.82, SPI = 0.18, MP5 = 0.86, STA = 0.3 }
--- Estimate: Protection warrior, plus the spell damage a paladin holds threat with.
-local PROTECTION_PALADIN = { STA = 1.15, STR = 0.62, AGI = 0.66, AP = 0.27, INT = 0.2, DMG = 0.3, HIT = 0.04,
-    CRIT = 0.43, HASTE = 0.17, EXP = 2.35, DEF = 0.53, DODGE = 0.29, PARRY = 0.26, BV = 0.76, ARMOR = 0.06,
-    MDPS = 1.42 }
+-- A paladin's threat is Holy Shield's as much as the weapon's: block more, and mana to keep casting.
+local PROTECTION_PALADIN = { STA = 1, STR = 0.13, AGI = 0.39, AP = 0.06, INT = 0.55, DMG = 0.32, MP5 = 0.9, HIT = 0.55,
+    CRIT = 0.11, HASTE = 0.1, EXP = 0.79, DEF = 0.81, DODGE = 0.36, PARRY = 0.3, BLOCK = 0.73, BV = 0.12, ARMOR = 0.03,
+    MDPS = 0.8 }
 local RETRIBUTION = { AP = 1, STR = 2.2, AGI = 2.16, INT = 2.07, DMG = 2.17, HOLY = 2.17, PIERCE = 0.63, HIT = 5.49,
     CRIT = 3.29, HASTE = 1.58, EXP = 4.02, MDPS = 14.21, STA = 0.6, ARMOR = 0.02 }
 
@@ -206,12 +212,12 @@ end
 -- the DPS one more point of the stat adds is what the whole character is worth in
 -- points; less this addon's score of that build's gear and enchants, this is
 -- left.
--- A healer's is the same in healing, mana counted as it is for the weights.
--- Estimates, where the simulator has no build to measure: a tank from the
--- health it has unclothed.
+-- A healer's is the same in healing, mana counted as it is for the weights,
+-- and a tank's in lasting and threat: one over the share of its worth a point
+-- of stamina adds.
 local BASE = {
-    [ARMS] = 435, [FURY] = 620, [PROTECTION] = 300,
-    [HOLY_PALADIN] = 550, [PROTECTION_PALADIN] = 300, [RETRIBUTION] = 1410,
+    [ARMS] = 435, [FURY] = 620, [PROTECTION] = 125,
+    [HOLY_PALADIN] = 550, [PROTECTION_PALADIN] = 130, [RETRIBUTION] = 1410,
     [HUNTER_BM] = 680, [HUNTER_MM] = 440, [HUNTER_SV] = 405,
     [ASSASSINATION] = 1090, [COMBAT] = 560, [SUBTLETY] = 700,
     [DISCIPLINE] = 390, [HOLY] = 255, [SHADOW] = 645,
@@ -234,18 +240,22 @@ local BASE = {
 -- at 65. The ratings are what gear must carry given the build's talents: a
 -- character with fewer talents for hit than the build has, or more, meets
 -- the cap later or sooner than this says.
--- Estimate, with no build to measure: a tank's expertise.
+-- A tank's are measured the same way, on what the tank is worth: expertise
+-- is worth about half past 65, when attacks can no longer be dodged, and
+-- nothing past 140, when they cannot be parried either.
 --
 -- Crit is worth the same to the last point for most. A Retribution paladin's
 -- is worth less the more there is, across the whole of what gear carries,
 -- and a dual wielder's falls off far past what gear before raids has.
 local EXPERTISE_CAP = { { 65, 1 } }
+local TANK_EXPERTISE = { { 65, 1 }, { 140, 0.55 } }
 local ROGUE_CRIT = { { 390, 1 }, { math.huge, 0.6 } }
 local CAPS = {
     [ARMS] = { HIT = { { 60, 1 } }, EXP = EXPERTISE_CAP },
     [FURY] = { HIT = { { 80, 1 }, { 170, 0.68 }, { math.huge, 0.35 } }, EXP = EXPERTISE_CAP,
         CRIT = { { 240, 1 }, { 340, 0.8 }, { math.huge, 0.6 } } },
-    [PROTECTION] = { EXP = EXPERTISE_CAP }, [PROTECTION_PALADIN] = { EXP = EXPERTISE_CAP },
+    [PROTECTION] = { HIT = { { 80, 1 }, { math.huge, 0.06 } }, EXP = TANK_EXPERTISE },
+    [PROTECTION_PALADIN] = { HIT = { { 50, 1 }, { 140, 0.17 } }, EXP = TANK_EXPERTISE },
     [RETRIBUTION] = { HIT = { { 70, 1 }, { 160, 0.1 } }, EXP = EXPERTISE_CAP,
         CRIT = { { 50, 1.3 }, { 100, 1.15 }, { 150, 1 }, { math.huge, 0.85 } } },
     [HUNTER_BM] = { HIT = { { 60, 1 } } }, [HUNTER_MM] = { HIT = { { 60, 1 } } },

@@ -682,12 +682,12 @@ class AddonTest(unittest.TestCase):
         self.boot(**{"class": "DRUID", "classID": 11})
         self.assertEqual(self.w.hoverItem(99001), "Upgrade +4.7 Attack Power (+1.3%)")
         self.assertEqual(self.w.hoverItem(10399), "Upgrade +26 Attack Power (+6.9%)")
-        # Protection is counted in stamina: 10 stamina is 10.
+        # Protection is counted in stamina: 10 stamina is 10, of the 39.6 the warrior is worth at 19.
         self.boot(**{"class": "WARRIOR", "classID": 1})
         self.w.spent = self.lua.table_from([0, 0, 5])
         self.item(99050, name="Stout Vest", stats={"ITEM_MOD_STAMINA_SHORT": 10},
                   loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
-        self.assertEqual(self.w.hoverItem(99050), "Upgrade +10 Stamina (+11%)")
+        self.assertEqual(self.w.hoverItem(99050), "Upgrade +10 Stamina (+25%)")
 
     def test_no_line_for_a_difference_too_small_to_matter(self):
         self.boot()

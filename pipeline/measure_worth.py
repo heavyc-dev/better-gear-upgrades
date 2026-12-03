@@ -42,6 +42,17 @@ a rotation written here, the last two in the priest healer's gear. The
 simulator has no druid heals at all: --patch adds ours, sim/druid_heals.go,
 written the way its priest's are. A healer it cannot run is skipped.
 
+With --tanks: the weights of the tanks, and their worth. A tank is worth how
+long they last and how much threat they make, half each:
+
+    lasts  = health / damage taken a second, against the simulator's boss
+    threat = threat a second
+    value of a point = HALF the share it adds to the one + HALF to the other
+
+so that a piece 2% better makes the tank last 4% longer, or make 4% more
+threat, or 2% of each. Unbuffed, as everything is. A paladin's intellect and
+mana regeneration are the mean of that and a raid, as a caster's are.
+
 To run it, with Go and protoc on the path:
 
     git clone https://github.com/wowsims/forever && cd forever
@@ -53,6 +64,7 @@ To run it, with Go and protoc on the path:
     python path/to/measure_worth.py --weights . /some/dir
     python path/to/measure_worth.py --caps . /some/dir
     python path/to/measure_worth.py --healers . /some/dir
+    python path/to/measure_worth.py --tanks . /some/dir
     python path/to/measure_worth.py . /some/dir     # after Weights.lua has the weights
 
 Needs `lupa` (pip install lupa), to score gear with Weights.lua itself.
@@ -72,8 +84,9 @@ from build_data import STAT_KEY as KEY  # noqa: E402
 REPO = Path(__file__).resolve().parent.parent
 ITERATIONS = 30000
 FIGHTS = (45, 60, 90)  # seconds
-STRENGTH, AGILITY, INTELLECT, HEALING, SPELL_DAMAGE, SPIRIT, ATTACK_POWER, RANGED_ATTACK_POWER = 0, 1, 3, 4, 5, 13, 14, 15
+STRENGTH, AGILITY, STAMINA, INTELLECT, HEALING, SPELL_DAMAGE, SPIRIT, ATTACK_POWER, RANGED_ATTACK_POWER = 0, 1, 2, 3, 4, 5, 13, 14, 15
 HIT, CRIT, HASTE, EXPERTISE, MANA, MP5 = 17, 18, 19, 21, 30, 31
+DEFENSE, BLOCK, BLOCK_VALUE, DODGE, PARRY, ARMOR = 22, 23, 24, 25, 26, 27
 MAIN_HAND, OFF_HAND, RANGED = 14, 15, 16
 # Weapon damage per second is one of the simulator's other stats: its numbers for those start here,
 # and a request must give every one of them.
@@ -204,6 +217,17 @@ def one_heal(cli, request, extra, seconds):
     return {"healing": player["hps"]["avg"] * seconds, "gained": gained, "spent": spent}
 
 
+def healer_worth(cli, request):
+    """What the healer is worth as they stand, in healing over the fight: what they heal with mana
+    that never runs out, less the share of it that the mana they lack would have bought."""
+    with ThreadPoolExecutor(2) as pool:
+        free = pool.submit(one_heal, cli, request, {MANA: BOTTOMLESS}, HEALER_FIGHT)
+        dry = pool.submit(one_heal, cli, request, {}, DRY_FIGHT)
+        free, dry = free.result(), dry.result()
+    return free["healing"] + MANA_SHARE * free["healing"] / free["spent"] * (
+        dry["spent"] - dry["gained"] + free["gained"] - free["spent"])
+
+
 def healer_values(cli, request):
     """The value of a point of each stat a healer weighs, {key: healing over the fight}, and the
     value of the healer as they stand, in the same."""
@@ -254,6 +278,103 @@ def measure_healers(sim, requests):
               f"which leaves a base of {whole / unit - gear:.0f}", flush=True)
         print("{ " + ", ".join(f"{key} = {value / unit:.2f}" for key, value in values.items() if value / unit >= 0.02) + " }",
               flush=True)
+
+
+# Tanks: lasting and threat, half each. The simulator's build -> the addon's class and tree.
+TANK = {STAMINA: ("STA", 60), STRENGTH: ("STR", 60), AGILITY: ("AGI", 60), ATTACK_POWER: ("AP", 120), HIT: ("HIT", 30),
+        CRIT: ("CRIT", 56), HASTE: ("HASTE", 50), EXPERTISE: ("EXP", 30), DEFENSE: ("DEF", 40), DODGE: ("DODGE", 48),
+        PARRY: ("PARRY", 60), BLOCK: ("BLOCK", 40), BLOCK_VALUE: ("BV", 60), ARMOR: ("ARMOR", 600), PSEUDO + 0: ("MDPS", 8)}
+TANKS = {"ProtectionWarrior": ("WARRIOR", 3, TANK),
+         "Protection": ("PALADIN", 2, {**TANK, INTELLECT: ("INT", 100), SPELL_DAMAGE: ("DMG", 60), MP5: ("MP5", 40)})}
+LASTING_SHARE, TANK_ITERATIONS = 0.5, 6000
+
+
+def unbuffed(request):
+    request = copy.deepcopy(request)
+    raid = request["raid"]
+    raid.pop("buffs", None)
+    raid.pop("debuffs", None)
+    for party in raid["parties"]:
+        party.pop("buffs", None)
+        for player in party.get("players", ()):
+            player.pop("buffs", None)
+            player.pop("consumables", None)
+    return request
+
+
+def one_tank(cli, request, extra=None):
+    """How long the tank lasts unhealed, in seconds, and the threat they make a second."""
+    request = copy.deepcopy(request)
+    stats, pseudo = [0.0] * 40, [0.0] * PSEUDO_STATS
+    for stat, value in (extra or {}).items():
+        if stat >= PSEUDO:
+            pseudo[stat - PSEUDO] = value
+        else:
+            stats[stat] = value
+    request["raid"]["parties"][0]["players"][0]["bonusStats"] = {"stats": stats, "pseudoStats": pseudo}
+
+    def run(options):
+        request["simOptions"] = options
+        with tempfile.TemporaryDirectory() as tmp:
+            infile, outfile = Path(tmp) / "in.json", Path(tmp) / "out.json"
+            infile.write_text(json.dumps(request), encoding="utf-8")
+            subprocess.run([str(cli), "sim", "--infile", str(infile), "--outfile", str(outfile)], check=True,
+                           capture_output=True)
+            return json.loads(outfile.read_text(encoding="utf-8"))
+
+    # The simulator reports no health: its log of one fight states it with the first that is lost.
+    health = float(re.search(r"health from .*?\) of ([\d.]+) total", run({"iterations": 1, "randomSeed": 4242, "debug": True})["logs"]).group(1))
+    player = run({"iterations": TANK_ITERATIONS, "randomSeed": 4242})["raidMetrics"]["parties"][0]["players"][0]
+    return health / player["dtps"]["avg"], player["threat"]["avg"]
+
+
+def tank_gain(before, after):
+    """The share a change adds to a tank's worth."""
+    return (LASTING_SHARE * (after[0] / before[0] - 1) + (1 - LASTING_SHARE) * (after[1] / before[1] - 1))
+
+
+def measure_tanks(sim, requests):
+    count_pseudo_stats(sim)
+    from lupa import lua51
+
+    lua = lua51.LuaRuntime(unpack_returned_tuples=True)
+    ns = lua.table()
+    lua.eval("function(src) return assert(loadstring(src, '@Weights.lua')) end")(
+        (REPO / "Weights.lua").read_text(encoding="utf-8"))("BetterGearUpgrades", ns)
+    cli = next(path for path in (sim / "bin" / "wowsimcli.exe", sim / "bin" / "wowsimcli") if path.exists())
+    items, suffixes, enchants = database(sim)
+    for name, (cls, tree, weighed) in TANKS.items():
+        if ONLY and name not in ONLY:
+            continue
+        raid = json.loads((requests / f"Test{name}-Average-Default.json").read_text(encoding="utf-8"))
+        request = unbuffed(raid)
+        on_gear, _ = worn(request, items, suffixes, enchants)
+
+        def gains(request):
+            plain = one_tank(cli, request)
+
+            def gain(stat):
+                step = weighed[stat][1]
+                # Hit and expertise below what is worn, as for damage.
+                if stat in (HIT, EXPERTISE) and on_gear.get(stat, 0) >= step:
+                    return tank_gain(one_tank(cli, request, {stat: -step}), plain) / step
+                return tank_gain(plain, one_tank(cli, request, {stat: step})) / step
+
+            with ThreadPoolExecutor(4) as pool:
+                return dict(zip(weighed, pool.map(gain, weighed))), plain
+
+        found, plain = gains(request)
+        unit = found[STAMINA]
+        weights = {weighed[stat][0]: found[stat] / unit for stat in weighed}
+        if INTELLECT in weighed:
+            in_raid, _ = gains(raid)
+            for stat in (INTELLECT, MP5):
+                key = weighed[stat][0]
+                weights[key] = (weights[key] + in_raid[stat] / in_raid[STAMINA]) / 2
+        gear = gear_score(*worn(request, items, suffixes, enchants), ns.WeightsFor(cls, tree))
+        print(f"-- {name}: {cls} {tree}, lasts {plain[0]:.1f} s, {plain[1]:.0f} threat a second; worth {1 / unit:.0f}; its gear "
+              f"scores {gear:.0f} with Weights.lua as it is, which leaves a base of {1 / unit - gear:.0f}", flush=True)
+        print("{ " + ", ".join(f"{key} = {weight:.2f}" for key, weight in weights.items() if weight >= 0.02) + " }", flush=True)
 
 
 # The talents and gear of the simulator's site for each rogue tree. Its tests write out one rogue.
@@ -524,7 +645,7 @@ def measure(sim, requests):
 ONLY = set()
 
 if __name__ == "__main__":
-    modes = {"--weights": measure_weights, "--caps": measure_caps, "--healers": measure_healers}
+    modes = {"--weights": measure_weights, "--caps": measure_caps, "--healers": measure_healers, "--tanks": measure_tanks}
     if len(sys.argv) == 3 and sys.argv[1] == "--patch":
         patch(Path(sys.argv[2]))
     elif len(sys.argv) >= 4 and sys.argv[1] in modes:
