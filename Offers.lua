@@ -10,13 +10,18 @@ local RETRY_DELAY, RETRIES = 0.3, 5
 -- The label's name on the client's own frames: ours, so nothing of theirs is touched.
 local LABEL = "BetterGearUpgradesGain"
 
--- What an offered item gains, as text; nil when it is no upgrade for this
--- character. The second value is true while the client is still loading it.
+-- On a reward's button, where there is room for little: "Arms +3%".
+local SHORT = "%s %s"
+
+-- What an offered item gains, as text, and the spec it gains it for; nil
+-- when it is no upgrade for this character. The last value is true while the
+-- client is still loading it.
 local function Gain(link)
-    if not link or not C_Item.GetItemInfo(link) then return nil, true end
+    if not link or not C_Item.GetItemInfo(link) then return nil, nil, true end
     if C_TooltipInfo.GetHyperlink and ns.Unusable(C_TooltipInfo.GetHyperlink(link)) then return nil end
     local gain = ns.Compare(link)
-    return gain and ns.GainText(gain) or nil
+    if not gain then return nil end
+    return ns.GainText(gain), ns.ScoredAs()
 end
 
 -- Write `text` on a frame of the client's, in the green of the tooltip's
@@ -53,8 +58,8 @@ local function MarkRewards()
     for _, button in pairs(buttons) do
         local text
         if button:IsShown() and button.type and (button.objectType == nil or button.objectType == "item") then
-            local loading
-            text, loading = Gain(linkOf(button.type, button:GetID()))
+            local gain, spec, loading = Gain(linkOf(button.type, button:GetID()))
+            text = gain and SHORT:format(spec, gain)
             waiting = waiting or loading
         end
         -- A button is used again for other rewards: say nothing where there
@@ -88,8 +93,8 @@ end
 
 local function MarkRoll(frame, again)
     local link = frame.rollID and GetLootRollItemLink(frame.rollID)
-    local text, loading = Gain(link)
-    Write(frame, text and (ns.UPGRADE .. " " .. text), PlaceOnRoll)
+    local gain, spec, loading = Gain(link)
+    Write(frame, gain and (ns.UPGRADE_FOR:format(spec) .. " " .. gain), PlaceOnRoll)
     if loading and not again then
         local rollID = frame.rollID
         C_Timer.After(RETRY_DELAY, function()

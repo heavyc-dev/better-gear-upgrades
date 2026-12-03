@@ -6,7 +6,7 @@
 -- stale, and redraws the open lists.
 local _, ns = ...
 
-local UPGRADE, NEXT_UPGRADE = "Upgrade", "Next upgrade"
+local NEXT_UPGRADE = "Next upgrade"
 -- What a piece is, for the spec named: "Arms upgrade", and under it for a
 -- second spec "Protection upgrade".
 local UPGRADE_FOR, DOWNGRADE_FOR = "%s upgrade", "%s downgrade"
@@ -22,7 +22,7 @@ local MORE_OF_SET = "%d more of the set"
 local ENCHANT_LOST = "Enchant lost"
 -- What sets a line that explains the one above it in from the edge.
 local INDENT = "  "
-ns.UPGRADE = UPGRADE
+ns.UPGRADE_FOR = UPGRADE_FOR
 -- How long after items load, or after an event that comes in bursts, the open
 -- lists are drawn again.
 local REFRESH_DELAY, SETTLE_DELAY = 0.2, 0.5

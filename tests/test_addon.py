@@ -939,9 +939,9 @@ class AddonTest(unittest.TestCase):
         self.equip(s5=99001, s16=2140)  # worn: 2 and 1
         # The armor and the barb are upgrades; the vest cannot be worn; the knife is what is on.
         self.assertEqual(self.w.offer(self.lua.table_from([10399, 5191, 99022, 2140])),
-                         "+4.1% | +0.9% |  | ")
+                         "Beast Mastery +4.1% | Beast Mastery +0.9% |  | ")
         # The quest log shows rewards with the same buttons: nothing stays written from before.
-        self.assertEqual(self.w.offer(self.lua.table_from([2140, 10399]), True), " | +4.1%")
+        self.assertEqual(self.w.offer(self.lua.table_from([2140, 10399]), True), " | Beast Mastery +4.1%")
 
     def test_quest_reward_fills_in_once_the_item_loads(self):
         self.boot()
@@ -949,13 +949,13 @@ class AddonTest(unittest.TestCase):
         self.w.loaded[10399] = False
         self.assertEqual(self.w.offer(self.lua.table_from([10399])), "")
         self.w.loaded[10399] = True
-        self.assertEqual(self.w.written(), "+4.1%")
+        self.assertEqual(self.w.written(), "Beast Mastery +4.1%")
         self.assertEqual(len(self.w.timers), 0)  # and it stops looking
 
     def test_loot_roll_says_when_the_item_is_an_upgrade(self):
         self.boot()
         self.equip(s5=99001, s16=5191)
-        self.assertEqual(self.w.roll(10399), "Upgrade +4.1%")
+        self.assertEqual(self.w.roll(10399), "Beast Mastery upgrade +4.1%")
         self.assertEqual(self.w.roll(2140), "")  # the window is used again: nothing left from the last roll
         self.assertEqual(self.w.roll(1275), "")  # mail, on a hunter under 40
 
