@@ -47,6 +47,8 @@ wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
 UnitClassBase = function() return W.class, W.classID end
 UnitClass = function() return W.class, W.class, W.classID end
 UnitLevel = function() return W.level end
+-- W.health is the player's health. A client that does not say has none.
+UnitHealthMax = function() return W.health end
 -- The clock stands still unless a test moves it.
 W.now = 0
 GetTime = function() return W.now end
@@ -713,6 +715,19 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.choose(self.w.grouping, "Score as > Auto (Fury)"), "Auto (Fury), Arms, Fury, [Protection]")
         self.assertEqual(self.lua.globals().BetterGearUpgradesPanel.TitleText.text, "Upgrades: Fury")
 
+    def test_a_tank_is_worth_what_their_health_says(self):
+        # Half a tank's worth is how long they last: 10 stamina is 150 health, a quarter more than
+        # 600, so an eighth more worth. Whatever the level and whatever is worn.
+        self.boot(health=600, **{"class": "WARRIOR", "classID": 1})
+        self.w.spent = self.lua.table_from([0, 0, 5])
+        self.item(99050, name="Stout Vest", stats={"ITEM_MOD_STAMINA_SHORT": 10},
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.assertEqual(self.w.hoverItem(99050), "Protection upgrade +13%")
+        # A damage spec's worth is not its health.
+        self.w.spent = self.lua.table_from([5, 0, 0])
+        self.w.fire("TRAIT_CONFIG_UPDATED")
+        self.assertEqual(self.w.hoverItem(99050), "Arms upgrade +4.4%")
+
     def test_a_druid_can_be_scored_as_a_bear(self):
         # Talents do not tell a bear from a cat: the tree is scored as a cat until the player says.
         self.boot(**{"class": "DRUID", "classID": 11})
@@ -764,7 +779,8 @@ class AddonTest(unittest.TestCase):
         self.boot(**{"class": "DRUID", "classID": 11})
         self.assertEqual(self.w.hoverItem(99001), "Feral upgrade +1.3%")
         self.assertEqual(self.w.hoverItem(10399), "Feral upgrade +6.9%")
-        # Protection is counted in stamina: 10 stamina is 10, of the 39.6 the warrior is worth at 19.
+        # Protection is counted in stamina: 10 stamina is 10, of the 39.6 the warrior is worth at 19
+        # where the client does not say what their health is.
         self.boot(**{"class": "WARRIOR", "classID": 1})
         self.w.spent = self.lua.table_from([0, 0, 5])
         self.item(99050, name="Stout Vest", stats={"ITEM_MOD_STAMINA_SHORT": 10},

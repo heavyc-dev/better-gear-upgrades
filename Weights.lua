@@ -226,6 +226,15 @@ local BASE = {
     [BALANCE] = 270, [FERAL] = 1170, [FERAL_BEAR] = 400, [RESTORATION_DRUID] = 1885,
 }
 
+-- A tank's worth is known better than by BASE: half of it is how long they
+-- last, which is their health over the damage they take, so a point of
+-- stamina adds half the share of their health that it adds. The health a
+-- point of worth is, which is half the health a point of stamina gives the
+-- simulator's build: 15, and 18 a bear in its form. The character's health
+-- over this is what they are worth at any level and in any gear, see Whole in
+-- Score.lua, where BASE is right only near the build it was measured on.
+local LIFE = { [PROTECTION] = 7.5, [PROTECTION_PALADIN] = 7.5, [FERAL_BEAR] = 9 }
+
 -- Where more of a stat stops being worth what it was: hit and expertise,
 -- and for a few specs crit.
 -- For each, { { rating on gear up to which this holds, the share of the
@@ -370,7 +379,7 @@ function ns.CanEquip(class, level, itemClass, subclass, equipLoc)
 end
 
 -- The weights for one talent tree of a class as { [GetItemStats key] = weight,
--- MDPS = weight, ODPS = weight, RDPS = weight, BASE = what the character is worth at level 60 with
+-- MDPS = weight, ODPS = weight, RDPS = weight, LIFE = see LIFE above, BASE = what the character is worth at level 60 with
 -- no gear, CAPS = the stats that stop being worth what they were, each as
 -- { keys = its GetItemStats keys, weight = its weight, stretches = see CAPS
 -- above } and with no weight under its keys }, scaled so that a point of the
@@ -393,7 +402,7 @@ function ns.WeightsFor(class, tree, build)
     if not weights then
         local unit = unitOf[short]
         local caps = CAPS[short] or {}
-        weights = { BASE = BASE[short] or 0, CAPS = {} }
+        weights = { BASE = BASE[short] or 0, LIFE = LIFE[short], CAPS = {} }
         for name, weight in pairs(short) do
             weight = weight / short[unit]
             if DPS_WEIGHTS[name] then

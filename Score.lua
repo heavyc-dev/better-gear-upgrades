@@ -463,9 +463,13 @@ local function PairChange(items, ...)
 end
 
 -- Everything the character is worth: what is worn, and what the character is
--- with nothing on, which grows with level.
+-- with nothing on, which grows with level. A tank's is told by their health
+-- instead, as it stands: see LIFE in Weights.lua.
 local function Whole()
-    return WornScore() + Weights().BASE * math.min(UnitLevel("player"), MAX_LEVEL) / MAX_LEVEL
+    local w = Weights()
+    local health = w.LIFE and UnitHealthMax and UnitHealthMax("player") or 0
+    if health > 0 then return health / w.LIFE end
+    return WornScore() + w.BASE * math.min(UnitLevel("player"), MAX_LEVEL) / MAX_LEVEL
 end
 
 -- How much better `item` is than what it would replace.

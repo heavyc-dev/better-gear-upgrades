@@ -125,7 +125,7 @@ The weights are in `Weights.lua`:
 
 `+3%` is the gain as a share of everything your character is worth: the score of what you wear, and what the character is worth with nothing on, which is its own stats, its talents, and the damage its spells and swings do with no gear behind them.
 
-For a damage spec that is close to the share of your damage the piece adds, and for a healer of your healing, but not exactly: stamina, and armor on a damage spec, count for a little as well, because staying alive is worth something. For a tank it is half how long you last and half the threat you make. So read `+3%` as the piece making your character about 3% better at its job.
+For a damage spec that is close to the share of your damage the piece adds, and for a healer of your healing, but not exactly: stamina, and armor on a damage spec, count for a little as well, because staying alive is worth something. For a tank it is half how long you last and half the threat you make. A tank's is worked out from the health you have as you stand, so it holds at any level and in any gear; a druid's is right while in bear form, and reads high out of it. So read `+3%` as the piece making your character about 3% better at its job.
 
 The score behind the percent is counted in one stat of the spec's own, attack power for melee and so on, and a piece's other stats are weighed against that one. The addon does not show it: "+22 attack power" reads as what the piece has on it, which it is not.
 
