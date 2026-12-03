@@ -1,4 +1,5 @@
--- One line on an item's tooltip when it is an upgrade or a downgrade, and two
+-- One line on an item's tooltip when it is an upgrade or a downgrade, with
+-- what its set would go on to add, and two
 -- lines on a character-panel slot's tooltip naming the next upgrade for that
 -- slot and where it comes from. Also listens for the events that make answers
 -- stale, and redraws the open lists.
@@ -7,6 +8,9 @@ local _, ns = ...
 local UPGRADE, DOWNGRADE, NEXT_UPGRADE = "Upgrade", "Downgrade", "Next upgrade"
 -- Under the line, for a piece that fits two slots: which of the two worn it was compared with.
 local IN_PLACE_OF = "In place of %s"
+-- Under those, for a piece of a set: what the set's bonuses add on top as so
+-- many more of its pieces follow this one.
+local MORE_OF_SET = "%d more of the set: %s"
 ns.UPGRADE = UPGRADE
 -- How long after items load, or after an event that comes in bursts, the open
 -- lists are drawn again.
@@ -32,6 +36,9 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
     local wornLink = choice and GetInventoryItemLink("player", slot)
     local wornName = wornLink and C_Item.GetItemInfo(wornLink)
     if wornName then tooltip:AddLine(IN_PLACE_OF:format(wornName), GRAY_FONT_COLOR:GetRGB()) end
+    for _, rung in ipairs(ns.SetLadder(link, slot) or {}) do
+        tooltip:AddLine(MORE_OF_SET:format(rung[1], ns.GainText(rung[2])), GRAY_FONT_COLOR:GetRGB())
+    end
 end)
 
 -- The slot being hovered while its candidate items are still loading.

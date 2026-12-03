@@ -748,6 +748,23 @@ class AddonTest(unittest.TestCase):
         # 3 more agility, and the second piece brings 20 attack power at 0.34 each.
         self.assertEqual(self.w.hoverItem(99211), "Upgrade +9.8 Agility (+5.6%)")
 
+    def test_a_set_piece_says_what_more_of_the_set_would_add(self):
+        self.boot()
+        garb = ("Stalker's Garb", 5, (2, "+20 Attack Power."), (3, "Your pet grows larger."),
+                (4, "+40 Attack Power."), (4, "+10 Agility."))
+        self.item(99230, name="Stalker's Vest", stats={AGI: 5}, set=garb, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.item(99231, name="Stalker's Cap", stats={AGI: 5}, set=garb, loc="INVTYPE_HEAD", **{"class": 4, "sub": 2})
+        self.equip(s5=99001)
+        # The vest is 3 over the shirt. A second piece brings 20 attack power, 6.8; a third nothing
+        # that is a stat; a fourth 40 more and 10 agility, 23.6: 30.4 by then.
+        self.assertEqual(self.w.hoverItem(99230).split("\n"), [
+            "Upgrade +3 Agility (+1.8%)", "1 more of the set: +6.8 (+4%)", "3 more of the set: +30 (+18%)"])
+        # With the cap on, the vest is the second piece: its bonus is in the gain, and one rung is left.
+        self.equip(s1=99231, s5=99001)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertEqual(self.w.hoverItem(99230).split("\n"), [
+            "Upgrade +9.8 Agility (+5.6%)", "2 more of the set: +24 (+13%)"])
+
     def test_a_set_bonus_is_lost_with_a_piece_taken_from_the_set(self):
         self.boot()
         self.set_pieces()

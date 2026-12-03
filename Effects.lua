@@ -118,7 +118,8 @@ end
 -- stats is { [GetItemStats key] = amount } for its "Equip:" effects. set is
 -- nil for a piece of no set, and otherwise { name = the set's, active = the
 -- stats of the bonuses the player has, last = those of the last of them,
--- next = those of the bonuses one more piece would bring }.
+-- next = those of the bonuses one more piece would bring, later = { [pieces]
+-- = those of the bonuses that take that many, more than one more } }.
 function ns.Effects(tooltipData, listed)
     local stats, set = {}, nil
     for _, line in ipairs(tooltipData and tooltipData.lines or {}) do
@@ -128,11 +129,17 @@ function ns.Effects(tooltipData, listed)
         if effect then
             Add(stats, effect, listed)
         elseif name and not set then
-            set = { name = name, worn = tonumber(worn), active = {}, next = {} }
+            set = { name = name, worn = tonumber(worn), active = {}, next = {}, later = {} }
         elseif set then
             local pieces, bonus = text:match(SET_GRAY)
             if pieces then
-                if tonumber(pieces) == set.worn + 1 then Add(set.next, bonus) end
+                pieces = tonumber(pieces)
+                if pieces == set.worn + 1 then
+                    Add(set.next, bonus)
+                elseif pieces > set.worn + 1 then
+                    set.later[pieces] = set.later[pieces] or {}
+                    Add(set.later[pieces], bonus)
+                end
             else
                 bonus = text:match(SET_ACTIVE)
                 if bonus then

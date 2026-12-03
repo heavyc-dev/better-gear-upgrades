@@ -196,6 +196,31 @@ local function SetChange(item, ...)
     return change
 end
 
+-- What the set of `item` goes on to give, once the item is on in `slot`, as
+-- more of the set's pieces follow it.
+--   rungs = ns.SetLadder(item, slot)
+-- rungs holds { how many more pieces, what the bonuses they have brought by
+-- then are worth }, fewest first, for each number of pieces that brings a
+-- bonus worth something. It counts the bonuses alone: what the pieces
+-- themselves would add is not known until they are seen. Nil for a piece of
+-- no set, and for one that takes the place of a piece of its own set.
+function ns.SetLadder(item, slot)
+    local set, replaced = SetOf(item), SetOf(GetInventoryItemLink("player", slot))
+    if not set or (replaced and replaced.name == set.name) then return nil end
+    local counts = {}
+    for pieces in pairs(set.later) do counts[#counts + 1] = pieces end
+    table.sort(counts)
+    local rungs, total = {}, 0
+    for _, pieces in ipairs(counts) do
+        local worth = Worth(set.later[pieces])
+        if worth > 0 then
+            total = total + worth
+            rungs[#rungs + 1] = { pieces - set.worn - 1, total }
+        end
+    end
+    return rungs
+end
+
 -- The client's "Requires Level %d" line, as a pattern. Some languages number
 -- the argument: "%1$d".
 local LEVEL_LINE = "^" .. ((ITEM_MIN_LEVEL or "Requires Level %d"):gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0")
