@@ -728,6 +728,11 @@ class AddonTest(unittest.TestCase):
         # The banked vest is the one compared with, so it is no upgrade itself; nor is anything
         # for the spec already scored.
         self.assertEqual(self.w.hoverItem(99050), "")
+        # A piece that is an upgrade for both says so for the spec played first.
+        self.item(99053, name="Stout and Strong Vest", **vest,
+                  stats={"ITEM_MOD_STRENGTH_SHORT": 30, "ITEM_MOD_STAMINA_SHORT": 10})
+        self.assertEqual(self.w.hoverItem(99053).split("\n"),
+                         ["Upgrade +26 Attack Power (+15%)", "Protection: +10 Stamina (+21%)"])
         self.w.choose(self.w.grouping, "Also show for > Arms")
         self.assertEqual(self.w.hoverItem(99051), "")
 

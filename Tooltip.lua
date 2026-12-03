@@ -22,13 +22,8 @@ ns.UPGRADE = UPGRADE
 -- lists are drawn again.
 local REFRESH_DELAY, SETTLE_DELAY = 0.2, 0.5
 
-TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
-    -- Not the comparison tooltips: those show what is already worn.
-    if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
-    local _, link = TooltipUtil.GetDisplayedItem(tooltip)
-    if not link or ns.Unusable(data) then return end
-    local second, secondGain = ns.CompareSecond(link)
-    if second then tooltip:AddLine(FOR_SECOND:format(second, secondGain), GREEN_FONT_COLOR:GetRGB()) end
+-- The lines for the spec everything is scored as.
+local function MainLines(tooltip, link)
     local gain, slot, choice, enchant = ns.Compare(link, nil, nil, true)
     if not gain then return end
     if gain < 0 then
@@ -48,6 +43,17 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
     for _, rung in ipairs(ns.SetLadder(link, slot) or {}) do
         tooltip:AddLine(MORE_OF_SET:format(rung[1], ns.GainText(rung[2])), GRAY_FONT_COLOR:GetRGB())
     end
+end
+
+TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+    -- Not the comparison tooltips: those show what is already worn.
+    if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
+    local _, link = TooltipUtil.GetDisplayedItem(tooltip)
+    if not link or ns.Unusable(data) then return end
+    MainLines(tooltip, link)
+    -- The second spec comes last, under everything said for the one played.
+    local second, secondGain = ns.CompareSecond(link)
+    if second then tooltip:AddLine(FOR_SECOND:format(second, secondGain), GREEN_FONT_COLOR:GetRGB()) end
 end)
 
 -- The slot being hovered while its candidate items are still loading.
