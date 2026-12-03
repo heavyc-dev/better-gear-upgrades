@@ -97,11 +97,12 @@ A set's bonuses are counted the same way. A piece that would bring the next bonu
 
 The weights are in `Weights.lua`:
 
-- **Damage weights** are the level 60 pre-raid weights published by the [wowsims/forever](https://github.com/wowsims/forever) simulator. That includes damage to one school of magic, which is worth the share of your spec's damage that is of that school, and spell penetration, which is worth what it is against a boss.
-- **Stamina and armor** on a damage spec are set by hand, because a damage simulation cannot value staying alive. A caster's intellect, spirit and mana regeneration are worth what the simulator finds them to add to damage, which is little.
-- **Mage and Warlock** have no published weights: theirs are measured here with the simulator, on its default build for each talent tree, the same way it measures its own.
+- **Damage weights** are measured with the [wowsims/forever](https://github.com/wowsims/forever) simulator, on its default build for each spec at level 60, in one situation: no buffs from anyone else, no consumables, against a boss, in fights of 45 to 90 seconds. That is nearer to how most of the game is played than the raid the simulator's own published weights are for, where hit and haste are worth more. Damage to one school of magic is worth the share of your spec's damage that is of that school.
+- **Intellect, spirit and mana regeneration** are worth very different amounts depending on whether a fight outlasts your mana. Theirs is the mean of what they are worth alone and what they are worth in a raid.
+- **Healers and tanks** are not measured: priests and Protection warriors have the simulator's published weights.
+- **Stamina and armor** on a damage spec are set by hand, because a damage simulation cannot value staying alive.
 - **Holy and Protection Paladin, and Restoration Druid and Shaman** have neither, and follow the nearest spec that does.
-- **All three Hunter trees** share one set of weights, the simulator's ranged build, and a wand's damage is given a weight by hand.
+- **All three Hunter trees** share one set of weights, the simulator's ranged build, and **all three Rogue trees** its one rogue build. A wand's damage is given a weight by hand.
 
 ### The two numbers
 
@@ -134,7 +135,7 @@ A piece is listed only if all of these hold:
 
 - **The weights are for level 60.** Below that, hit, crit, haste, and expertise are likely worth somewhat less than scored.
 - **Hit and expertise are capped by what your gear carries**, at the rating the simulator finds they stop helping its build for your spec against a boss. Hit or expertise from talents the build does not have, or lacks, moves your own cap from that. Crit, haste and armor are worth the same to the last point.
-- **The percent is truest at level 60, unbuffed, against a boss**, which is what was measured. With raid buffs and consumables a character is worth about a third more, so the same piece adds a smaller share than shown. Below 60 the share is an estimate. For healers and tanks, which the simulator has no damage build to measure, it is an estimate at any level.
+- **The numbers are truest at level 60, unbuffed, against a boss, in a fight of about a minute**, which is what was measured. With raid buffs and consumables a character is worth about a third more, so the same piece adds a smaller share than shown, and hit and haste are worth more than scored. Below 60 the share is an estimate. For healers and tanks, which the simulator has no damage build to measure, it is an estimate at any level.
 - **Scores do not count** procs or weapon speed. An enchant that is a proc, as Crusader is, counts for nothing.
 - **Only effects that are a stat are scored.** A "Use:" effect, a proc, a resistance, or attack power against one kind of creature counts for nothing, on a piece or as a set bonus, so a piece worth only such an effect, as most trinkets are, is never called an upgrade or a downgrade. The effects are known by their English wording: in another language they count for nothing.
 - **A set bonus you have is counted as lost with any piece of the set.** A tooltip does not say how many pieces that bonus takes, so replacing a set piece costs the set's last bonus even when the set has a piece to spare.
@@ -189,4 +190,4 @@ The addon's files, in load order:
 GPL-3.0-or-later, see `LICENSE`.
 
 - `Data.lua` is derived from QuestieDB, which the Questie team offers under GPLv3 terms; see QuestieDB's `LICENSE.md` for the status of its historic contributions. Its list of gear made with a profession is from the item database of wowsims/forever, under the MIT license.
-- The stat weights in `Weights.lua` come from wowsims/forever under the MIT license; its notice is in that file.
+- The stat weights in `Weights.lua` are measured with, and for healers and tanks taken from, wowsims/forever under the MIT license; its notice is in that file.

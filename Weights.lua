@@ -40,22 +40,38 @@ local STAT_KEYS = {
 local DPS_WEIGHTS = { MDPS = true, ODPS = true, RDPS = true }
 ns.DPS_KEY = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT"
 
--- Damage weights are the level 60 pre-raid weights published by the
--- wowsims/forever simulator (MIT, https://github.com/wowsims/forever), in its
--- own scale for each spec. Hit, crit, haste and the like are per point of
--- rating, which is the unit the client reports them in (1% crit is 14). A simulation of damage cannot value staying alive,
--- so these are set by hand, and a caster's mana stats are worth only what the
--- simulator finds them to add to damage:
+-- What a point of each stat is worth, in the scale of each spec's own stat.
+-- Hit, crit, haste and the like are per point of rating, which is the unit
+-- the client reports them in (1% crit is 14).
+--
+-- Damage weights are measured with the wowsims/forever simulator (MIT,
+-- https://github.com/wowsims/forever), see pipeline/measure_worth.py, in the
+-- one situation all of this addon's numbers are for: the simulator's default
+-- build for the spec at level 60, with no buffs from others and no
+-- consumables, against a boss, in fights of 45 to 90 seconds. A weight is the
+-- DPS a point of the stat adds over the DPS a point of the spec's own stat
+-- adds. The simulator's published weights are for a raid, buffed and with
+-- mana to spare, where hit and haste are worth more than they are alone.
+--
+-- Intellect, spirit and mana regeneration are the exception: how much they
+-- are worth turns on whether the fight outlasts the mana, far more than
+-- anything else does. Theirs is the mean of what they are worth alone, as
+-- above, and what they are worth in a raid.
+--
+-- Damage to one school is worth the share of the spec's damage that is of
+-- that school, and PIERCE is spell penetration against a boss. A stat the
+-- simulator finds to cost damage, as haste does a Shadow priest, has no
+-- weight rather than one below nothing.
+--
+-- A simulation of damage cannot value staying alive, so these are set by hand:
 --   STA and ARMOR on damage specs: 0.6 and 0.02 of an attack power point, or
 --       0.3 of a spell damage point.
 --   RDPS on wand users: 1.
--- Sets marked "estimate" are trees the simulator has no weights for; they
--- follow its nearest spec.
--- Damage to one school is worth the share of the spec's damage that is of
--- that school, and PIERCE is spell penetration against the simulator's
--- target, a boss: both are the simulator's too, except where marked.
+-- Healers and tanks are not measured here. The priests' are the simulator's
+-- published weights, a Protection warrior's too, and sets marked "estimate"
+-- follow the nearest of those.
 --
--- The simulator's weights are used under its license:
+-- The simulator and its published weights are used under its license:
 --   MIT License. Copyright (c) 2022 wowsims team.
 --   Permission is hereby granted, free of charge, to any person obtaining a
 --   copy of this software and associated documentation files (the
@@ -66,10 +82,10 @@ ns.DPS_KEY = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT"
 --   following conditions: The above copyright notice and this permission
 --   notice shall be included in all copies or substantial portions of the
 --   Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
-local ARMS = { STR = 2.2, AGI = 1.76, AP = 1, HIT = 5.03, CRIT = 2.32, HASTE = 1.29, EXP = 1.57,
-    MDPS = 16.71, STA = 0.6, ARMOR = 0.02 }
-local FURY = { STR = 2.2, AGI = 1.7, AP = 1, HIT = 1.69, CRIT = 2.26, HASTE = 1.76, EXP = 2.35,
-    MDPS = 12.59, ODPS = 2.66, STA = 0.6, ARMOR = 0.02 }
+local ARMS = { AP = 1, STR = 2, AGI = 1.71, HIT = 3.45, CRIT = 2.48, HASTE = 2.78, EXP = 0.89, MDPS = 15.08,
+    STA = 0.6, ARMOR = 0.02 }
+local FURY = { AP = 1, STR = 2, AGI = 1.71, HIT = 2.43, CRIT = 2.46, HASTE = 1.17, EXP = 1.02, MDPS = 7.55,
+    ODPS = 4.32, STA = 0.6, ARMOR = 0.02 }
 local PROTECTION = { STA = 1.15, STR = 0.62, AGI = 0.66, AP = 0.27, HIT = 0.04, CRIT = 0.43, HASTE = 0.17,
     EXP = 2.35, DEF = 0.53, DODGE = 0.29, PARRY = 0.26, BV = 0.76, ARMOR = 0.06, MDPS = 1.42 }
 
@@ -79,57 +95,51 @@ local HOLY_PALADIN = { HEAL = 1, SCRIT = 0.5, HASTE = 0.3, INT = 0.35, SPI = 0.1
 local PROTECTION_PALADIN = { STA = 1.15, STR = 0.62, AGI = 0.66, AP = 0.27, INT = 0.2, DMG = 0.3, HIT = 0.04,
     CRIT = 0.43, HASTE = 0.17, EXP = 2.35, DEF = 0.53, DODGE = 0.29, PARRY = 0.26, BV = 0.76, ARMOR = 0.06,
     MDPS = 1.42 }
-local RETRIBUTION = { STR = 2.4, AGI = 1.91, INT = 1.48, AP = 1, DMG = 1.95, HOLY = 1.59, PIERCE = 0.66,
-    HIT = 7.76, CRIT = 2.74, HASTE = 3.53, EXP = 5.45, MDPS = 14.14, STA = 0.6, ARMOR = 0.02 }
+local RETRIBUTION = { AP = 1, STR = 2.2, AGI = 2.16, INT = 2.07, DMG = 2.17, HOLY = 2.17, PIERCE = 0.63, HIT = 5.49,
+    CRIT = 3.29, HASTE = 1.58, EXP = 4.02, MDPS = 14.21, STA = 0.6, ARMOR = 0.02 }
 
 -- The simulator's ranged build, for all three trees.
-local HUNTER = { AGI = 1, INT = 0.64, RAP = 0.34, AP = 0.34, HIT = 1.26, CRIT = 0.87, HASTE = 0.75, MP5 = 0.41,
-    RDPS = 3.29, STA = 0.2, ARMOR = 0.01 }
+local HUNTER = { AGI = 1, INT = 1.54, RAP = 0.31, AP = 0.14, HIT = 1.18, CRIT = 0.87, HASTE = 0.58, MP5 = 1,
+    RDPS = 2.38, STA = 0.2, ARMOR = 0.01 }
 
-local ASSASSINATION = { AGI = 2.06, STR = 1.1, AP = 1, HIT = 2.8, CRIT = 2.02, HASTE = 1.93, EXP = 2.77,
-    PIERCE = 0.65, MDPS = 8.44, ODPS = 4.16, STA = 0.6, ARMOR = 0.02 }
-local COMBAT = { AGI = 1.96, STR = 1.1, AP = 1, HIT = 2.42, CRIT = 1.7, HASTE = 1.72, EXP = 2.55,
-    PIERCE = 0.19, MDPS = 10.57, ODPS = 2.93, STA = 0.6, ARMOR = 0.02 }
-local SUBTLETY = { AGI = 1.93, STR = 1.1, AP = 1, HIT = 2.12, CRIT = 1.63, HASTE = 1.43, EXP = 2.42,
-    PIERCE = 0.16, MDPS = 10.47, ODPS = 2.27, STA = 0.6, ARMOR = 0.02 }
+-- The simulator's one build, for all three trees.
+local ROGUE = { AP = 1, STR = 1, AGI = 1.55, HIT = 1.04, CRIT = 1.14, HASTE = 0.83, EXP = 1.35, MDPS = 7.85,
+    ODPS = 2.31, STA = 0.6, ARMOR = 0.02 }
+local ASSASSINATION, COMBAT, SUBTLETY = ROGUE, ROGUE, ROGUE
 
 local DISCIPLINE = { HEAL = 1, SCRIT = 0.7, HASTE = 0.15, INT = 0.2, SPI = 0.15, MP5 = 0.4, STA = 0.3 }
 local HOLY = { HEAL = 1, SCRIT = 0.3, HASTE = 0.5, INT = 0.35, SPI = 0.3, MP5 = 0.6, STA = 0.3 }
-local SHADOW = { DMG = 1, SHADOW = 1, PIERCE = 2.49, SHIT = 1.2, SCRIT = 0.99, INT = 0.26, MP5 = 0.01,
+local SHADOW = { DMG = 1, SHADOW = 1, PIERCE = 2.03, SHIT = 1, SCRIT = 0.84, INT = 0.4, SPI = 0.14, MP5 = 0.28,
     STA = 0.3, RDPS = 1 }
 
-local ELEMENTAL = { DMG = 1, FIRE = 0.31, NATURE = 0.69, PIERCE = 1.81, SHIT = 1.18, SCRIT = 0.61, HASTE = 1.23,
-    INT = 0.19, SPI = 0.02, MP5 = 0.04, STA = 0.3 }
-local ENHANCEMENT = { STR = 2.2, AGI = 1.32, INT = 1.99, AP = 1, DMG = 1.27, FIRE = 0.69, NATURE = 0.72,
-    PIERCE = 2.52, HIT = 5.2, CRIT = 2.42, HASTE = 2.81, EXP = 3.5, MDPS = 14.18, STA = 0.6, ARMOR = 0.02 }
+local ELEMENTAL = { DMG = 1, FIRE = 0.12, NATURE = 0.88, PIERCE = 1.75, SHIT = 1.16, SCRIT = 0.62, HASTE = 0.4,
+    INT = 0.62, SPI = 0.19, MP5 = 0.54, STA = 0.3 }
+local ENHANCEMENT = { AP = 1, STR = 2, AGI = 1.32, INT = 3.42, DMG = 1.42, FIRE = 0.62, NATURE = 0.8, PIERCE = 2.43,
+    HIT = 5.95, CRIT = 2.7, HASTE = 1.72, EXP = 3.87, MDPS = 13.98, STA = 0.6, ARMOR = 0.02 }
 -- Estimate: Holy priest, with less use for spirit.
 local RESTORATION_SHAMAN = { HEAL = 1, SCRIT = 0.3, HASTE = 0.5, INT = 0.35, SPI = 0.1, MP5 = 0.8, STA = 0.3 }
 
--- The simulator publishes no weights for mages and warlocks. These are
--- measured on its default build for each tree as it measures its own, see
--- pipeline/measure_worth.py: the DPS a point of the stat adds over the DPS a
--- point of spell damage adds. Affliction and Demonology have two builds
--- each, which differ most in the school they cast: theirs are the mean.
-local ARCANE_MAGE = { DMG = 1, ARCANE = 0.9, FIRE = 0.1, PIERCE = 2.6, SHIT = 1.48, SCRIT = 0.71, HASTE = 0.96,
-    INT = 0.99, SPI = 0.28, MP5 = 0.29, STA = 0.3, RDPS = 1 }
-local FIRE_MAGE = { DMG = 1, ARCANE = 0.12, FIRE = 0.88, PIERCE = 2.25, SHIT = 1.52, SCRIT = 0.75, HASTE = 0.28,
-    INT = 0.38, SPI = 0.08, MP5 = 0.13, STA = 0.3, RDPS = 1 }
-local FROST_MAGE = { DMG = 1, FROST = 1, PIERCE = 2.13, SHIT = 1.49, SCRIT = 0.6, HASTE = 1, INT = 0.5, SPI = 0.28,
-    MP5 = 0.65, STA = 0.3, RDPS = 1 }
+local ARCANE_MAGE = { DMG = 1, ARCANE = 0.89, FIRE = 0.11, PIERCE = 2.08, SHIT = 0.74, SCRIT = 0.58, HASTE = 0.42,
+    INT = 1.13, SPI = 0.34, MP5 = 0.4, STA = 0.3, RDPS = 1 }
+local FIRE_MAGE = { DMG = 1, ARCANE = 0.11, FIRE = 0.89, PIERCE = 1.76, SHIT = 0.83, SCRIT = 0.53, HASTE = 0.24,
+    INT = 0.38, SPI = 0.09, MP5 = 0.14, STA = 0.3, RDPS = 1 }
+local FROST_MAGE = { DMG = 1, FROST = 1, PIERCE = 1.66, SHIT = 0.89, SCRIT = 0.48, HASTE = 0.91, INT = 0.37,
+    SPI = 0.17, MP5 = 0.39, STA = 0.3, RDPS = 1 }
+-- Affliction and Demonology have two builds each in the simulator, which
+-- differ most in the school they cast: theirs are the mean of the two.
 -- More stamina than other casters by hand: health is a warlock's mana.
-local AFFLICTION = { DMG = 1, SHADOW = 0.96, FIRE = 0.05, PIERCE = 0.7, SHIT = 0.84, SCRIT = 0.78, HASTE = 0.6,
-    INT = 0.3, SPI = 0.06, MP5 = 0.21, STA = 0.5, RDPS = 1 }
-local DEMONOLOGY = { DMG = 1, SHADOW = 0.55, FIRE = 0.49, PIERCE = 1.33, SHIT = 1.36, SCRIT = 0.68, HASTE = 0.68,
-    INT = 0.36, SPI = 0.08, MP5 = 0.3, STA = 0.5, RDPS = 1 }
-local DESTRUCTION = { DMG = 1, SHADOW = 0.35, FIRE = 0.67, PIERCE = 1.43, SHIT = 1.11, SCRIT = 0.73, HASTE = 0.53,
-    INT = 0.32, SPI = 0.11, MP5 = 0.28, STA = 0.5, RDPS = 1 }
+local AFFLICTION = { DMG = 1, SHADOW = 0.96, FIRE = 0.05, PIERCE = 0.48, SHIT = 0.59, SCRIT = 0.58, HASTE = 0.46,
+    INT = 0.34, SPI = 0.06, MP5 = 0.2, STA = 0.5, RDPS = 1 }
+local DEMONOLOGY = { DMG = 1, SHADOW = 0.53, FIRE = 0.52, PIERCE = 0.98, SHIT = 0.98, SCRIT = 0.53, HASTE = 0.53,
+    INT = 0.43, SPI = 0.08, MP5 = 0.28, STA = 0.5, RDPS = 1 }
+local DESTRUCTION = { DMG = 1, SHADOW = 0.34, FIRE = 0.68, PIERCE = 1.07, SHIT = 0.94, SCRIT = 0.57, HASTE = 0.53,
+    INT = 0.41, SPI = 0.1, MP5 = 0.29, STA = 0.5, RDPS = 1 }
 
-local BALANCE = { DMG = 1, ARCANE = 0.62, NATURE = 0.38, SHIT = 1.15, SCRIT = 0.72, HASTE = 1, INT = 0.23,
-    SPI = 0.02, MP5 = 0.08, STA = 0.3 }
-
+local BALANCE = { DMG = 1, ARCANE = 0.62, NATURE = 0.38, PIERCE = 1.44, SHIT = 0.85, SCRIT = 0.56, HASTE = 0.72,
+    INT = 0.2, SPI = 0.01, MP5 = 0.06, STA = 0.3 }
 -- Cat. A druid with most points in Feral is scored as a cat, not a bear.
-local FERAL = { STR = 0.59, AGI = 0.65, AP = 0.24, HIT = 0.52, CRIT = 0.51, HASTE = 0.39, EXP = 0.49,
-    MDPS = 2.14, STA = 0.15, ARMOR = 0.005 }
+local FERAL = { AP = 1, STR = 2.2, AGI = 2.34, HIT = 1.3, CRIT = 1.91, HASTE = 0.67, EXP = 1.25, MDPS = 7.37,
+    STA = 0.6, ARMOR = 0.02 }
 
 -- The stat each set's scores are counted in, so that a score reads as so
 -- much of something the player knows: a point is worth one point of that
@@ -160,23 +170,23 @@ end
 -- spells and swings do with no gear behind them. A gain over this and the
 -- score of what is worn is the gain's true share of the character's damage.
 --
--- Measured with the simulator, see pipeline/measure_worth.py: the DPS of its
--- default build for the spec, unbuffed and with no consumables, over the DPS
--- one more point of the stat adds, is what the whole character is worth in
+-- Measured with the simulator in the situation the weights are for, see
+-- pipeline/measure_worth.py: the DPS of its default build for the spec over
+-- the DPS one more point of the stat adds is what the whole character is worth in
 -- points; less this addon's score of that build's gear and enchants, this is
 -- left.
 -- Estimates, where the simulator has no build to measure: a healer as the
 -- casters come out on average, a tank from the health it has unclothed.
 local BASE = {
-    [ARMS] = 255, [FURY] = 505, [PROTECTION] = 300,
-    [HOLY_PALADIN] = 310, [PROTECTION_PALADIN] = 300, [RETRIBUTION] = 1025,
-    [HUNTER] = 455,
-    [ASSASSINATION] = 190, [COMBAT] = 190, [SUBTLETY] = 190,
-    [DISCIPLINE] = 310, [HOLY] = 310, [SHADOW] = 610,
-    [ELEMENTAL] = 365, [ENHANCEMENT] = 1205, [RESTORATION_SHAMAN] = 310,
-    [ARCANE_MAGE] = 395, [FIRE_MAGE] = 345, [FROST_MAGE] = 265,
-    [AFFLICTION] = 155, [DEMONOLOGY] = 235, [DESTRUCTION] = 205,
-    [BALANCE] = 210, [FERAL] = 885,
+    [ARMS] = 435, [FURY] = 620, [PROTECTION] = 300,
+    [HOLY_PALADIN] = 340, [PROTECTION_PALADIN] = 300, [RETRIBUTION] = 1485,
+    [HUNTER] = 550,
+    [ROGUE] = 655,
+    [DISCIPLINE] = 340, [HOLY] = 340, [SHADOW] = 645,
+    [ELEMENTAL] = 355, [ENHANCEMENT] = 1440, [RESTORATION_SHAMAN] = 340,
+    [ARCANE_MAGE] = 435, [FIRE_MAGE] = 410, [FROST_MAGE] = 345,
+    [AFFLICTION] = 155, [DEMONOLOGY] = 235, [DESTRUCTION] = 200,
+    [BALANCE] = 270, [FERAL] = 1170,
 }
 
 -- Where more of a stat stops being worth what it was: hit and expertise.
@@ -200,8 +210,7 @@ local CAPS = {
     [PROTECTION] = { EXP = EXPERTISE_CAP }, [PROTECTION_PALADIN] = { EXP = EXPERTISE_CAP },
     [RETRIBUTION] = { HIT = { { 70, 1 }, { 160, 0.1 } }, EXP = EXPERTISE_CAP },
     [HUNTER] = { HIT = { { 60, 1 } } },
-    [ASSASSINATION] = { HIT = ROGUE_HIT, EXP = EXPERTISE_CAP }, [COMBAT] = { HIT = ROGUE_HIT, EXP = EXPERTISE_CAP },
-    [SUBTLETY] = { HIT = ROGUE_HIT, EXP = EXPERTISE_CAP },
+    [ROGUE] = { HIT = ROGUE_HIT, EXP = EXPERTISE_CAP },
     [SHADOW] = { SHIT = { { 120, 1 } } },
     [ELEMENTAL] = { SHIT = { { 120, 1 } } },
     [ENHANCEMENT] = { HIT = { { 60, 1 }, { 150, 0.28 } }, EXP = EXPERTISE_CAP },
