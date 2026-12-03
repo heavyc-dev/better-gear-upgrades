@@ -129,7 +129,7 @@ For a damage spec that is close to the share of your damage the piece adds, and 
 
 The score behind the percent is counted in one stat of the spec's own, attack power for melee and so on, and a piece's other stats are weighed against that one. The addon does not show it: "+22 attack power" reads as what the piece has on it, which it is not.
 
-What a character is worth with nothing on is measured with the simulator, for each spec it has a build for: the damage of that build, unbuffed, over the damage one more point adds, less the score of the build's gear. It is measured at level 60 and taken to grow evenly with level below that.
+What a character is worth with nothing on is measured with the simulator, for each spec it has a build for: the damage of that build, unbuffed, over the damage one more point adds, less the score of the build's gear. It is measured at level 60. Below that, a melee's or a hunter's is taken to grow evenly with level, as their own strength and agility do. A caster's or a healer's follows their spells, which grow faster the higher the level: by the game's own numbers for each rank of the main spells, a spell with no gear behind it is at level 30 under a third of what it is at 60, not half. A tank's does not use this at all: it is told by their health.
 
 A difference of less than half a percent of everything the character is worth is treated as none: the piece is neither an upgrade nor a downgrade.
 

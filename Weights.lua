@@ -113,7 +113,7 @@ local PROTECTION = { STA = 1, STR = 0.34, AGI = 0.47, AP = 0.16, HIT = 0.52, CRI
 -- A crit gives a paladin mana back and Holy Shock again sooner.
 local HOLY_PALADIN = { HEAL = 1, SCRIT = 1.93, HASTE = 1.15, INT = 1.14, SPI = 0.28, MP5 = 1.37, STA = 0.3 }
 -- A paladin's threat is Holy Shield's as much as the weapon's: block more, and mana to keep casting.
-local PROTECTION_PALADIN = { STA = 1, STR = 0.13, AGI = 0.39, AP = 0.06, INT = 0.55, DMG = 0.32, MP5 = 0.9, HIT = 0.55,
+local PROTECTION_PALADIN = { STA = 1, STR = 0.13, AGI = 0.39, AP = 0.06, INT = 0.55, DMG = 0.32, HOLY = 0.32, MP5 = 0.9, HIT = 0.55,
     CRIT = 0.11, HASTE = 0.1, EXP = 0.79, DEF = 0.81, DODGE = 0.36, PARRY = 0.3, BLOCK = 0.73, BV = 0.12, ARMOR = 0.03,
     MDPS = 0.8 }
 local RETRIBUTION = { AP = 1, STR = 2.2, AGI = 2.16, INT = 2.07, DMG = 2.17, HOLY = 2.17, PIERCE = 0.63, HIT = 5.49,
@@ -228,6 +228,20 @@ local BASE = {
     [AFFLICTION] = 155, [AFFLICTION_WRACK] = 150, [DEMONOLOGY] = 235, [DEMONOLOGY_FIRE] = 270, [DEMONOLOGY_SHADOW] = 205, [DESTRUCTION] = 200,
     [BALANCE] = 270, [FERAL] = 1170, [FERAL_BEAR] = 400, [RESTORATION_DRUID] = 1885,
 }
+
+-- How BASE grows with level, as { level, the share of BASE a character of
+-- that level is worth }, straight between them. Without one, evenly: what a
+-- melee or a hunter is with nothing on is their own strength and agility,
+-- which a level adds about the same of each time.
+-- A caster or a healer is their spells, and those grow faster the higher the
+-- level: a spell's damage or healing with no gear behind it, over what a point
+-- of spell power adds to it, is at 30 under a third of what it is at 60, not
+-- half. From the game's rows for each rank of Fireball, Frostbolt, Shadow
+-- Bolt, Lightning Bolt, Starfire, Healing Touch, Healing Wave and Holy Light
+-- at the level it is learned, which agree to within a few hundredths: see
+-- pipeline/sim/levels_test.go.
+local SPELL_GROWTH = { { 1, 0.07 }, { 10, 0.12 }, { 20, 0.19 }, { 30, 0.3 }, { 40, 0.46 }, { 50, 0.68 }, { 60, 1 } }
+local GROWTH = { DMG = SPELL_GROWTH, HEAL = SPELL_GROWTH }
 
 -- A tank's worth is known better than by BASE: half of it is how long they
 -- last, which is their health over the damage they take, so a point of
@@ -384,7 +398,8 @@ function ns.CanEquip(class, level, itemClass, subclass, equipLoc)
 end
 
 -- The weights for one talent tree of a class as { [GetItemStats key] = weight,
--- MDPS = weight, ODPS = weight, RDPS = weight, LIFE = see LIFE above, BASE = what the character is worth at level 60 with
+-- MDPS = weight, ODPS = weight, RDPS = weight, LIFE = see LIFE above,
+-- GROWTH = see GROWTH above, BASE = what the character is worth at level 60 with
 -- no gear, CAPS = the stats that stop being worth what they were, each as
 -- { keys = its GetItemStats keys, weight = its weight, stretches = see CAPS
 -- above } and with no weight under its keys }, scaled so that a point of the
@@ -408,7 +423,7 @@ function ns.WeightsFor(class, tree, build)
     if not weights then
         local unit = unitOf[short]
         local caps = CAPS[short] or {}
-        weights = { BASE = BASE[short] or 0, LIFE = LIFE[short], CAPS = {} }
+        weights = { BASE = BASE[short] or 0, LIFE = LIFE[short], GROWTH = GROWTH[unit], CAPS = {} }
         for name, weight in pairs(short) do
             weight = weight / short[unit]
             if DPS_WEIGHTS[name] then

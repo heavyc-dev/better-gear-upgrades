@@ -528,7 +528,7 @@ class AddonTest(unittest.TestCase):
         self.boot()
         self.equip(s16=2140)
         # Hunter: a melee weapon is worth only its stats, 1 per agility. Knife 1, Barb 3:
-        # 2 points more. A hunter is worth 680 at 60 with nothing on, so 215 at 19, and 1 for the knife.
+        # 2 points more. A hunter is worth 635 at 60 with nothing on, so 201 at 19, and 1 for the knife.
         self.assertEqual(self.w.hoverItem(5191), "Beast Mastery upgrade +1%")
         # A blank line sets the addon's lines apart from the item's own; with nothing to say, none is added.
         self.assertTrue(self.w.blank)
@@ -571,7 +571,7 @@ class AddonTest(unittest.TestCase):
         self.boot()
         self.item(99030, name="Stout Helm", stats={AGI: 150}, loc="INVTYPE_HEAD", **{"class": 4, "sub": 2})
         self.equip(s1=99030, s16=2140, s5=99001)
-        # Worn: 150 + 1 + 2 = 153, and the hunter under it is worth 215 at 19: 368.
+        # Worn: 150 + 1 + 2 = 153, and the hunter under it is worth 201 at 19.
         # The armor is 9 more than the shirt, the barb 2 more than the knife;
         # small changes get a decimal.
         self.assertEqual(self.w.hoverItem(10399), "Beast Mastery upgrade +2.5%")
@@ -643,8 +643,8 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.hoverItem(99007), "")  # no points: Shadow
         self.w.spent = self.lua.table_from([5, 0, 0])
         self.w.fire("TRAIT_CONFIG_UPDATED")
-        # A Discipline priest is worth 945 at 60 with nothing on, so 299 at 19.
-        self.assertEqual(self.w.hoverItem(99007), "Discipline upgrade +3.3%")
+        # A Discipline priest is worth 945 at 60 with nothing on, and a caster at 19 0.183 of that: 173.
+        self.assertEqual(self.w.hoverItem(99007), "Discipline upgrade +5.8%")
 
     def test_no_line_against_a_worn_trinket_it_cannot_score(self):
         self.boot()
@@ -694,8 +694,8 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.hoverItem(99007), "")
         self.w.spent = self.lua.table_from([0, 5, 0])
         self.w.fire("ACTIVE_TALENT_GROUP_CHANGED")
-        # A Holy priest is worth 665 at 60 with nothing on, so 211 at 19.
-        self.assertEqual(self.w.hoverItem(99007), "Holy upgrade +4.7%")
+        # A Holy priest is worth 665 at 60 with nothing on, and a caster at 19 0.183 of that: 122.
+        self.assertEqual(self.w.hoverItem(99007), "Holy upgrade +8.2%")
 
     def test_the_player_can_choose_the_spec_to_score_as(self):
         self.boot(**{"class": "WARRIOR", "classID": 1})
@@ -864,19 +864,19 @@ class AddonTest(unittest.TestCase):
             return self.w.hoverItem(item)
 
         # Each is the robe's 100 points at the build's weight, of what the build is worth at 19 with
-        # nothing on: its worth at 60 times 19/60.
-        # Affliction: haste is worth 0.57 a point, 57 of 49.1; with Wrack 0.34, 34 of 47.5.
-        self.assertEqual(gain(99260, "WARLOCK", 9, [5, 0, 0]), "Affliction upgrade +116%")
-        self.assertEqual(gain(99260, "WARLOCK", 9, [5, 0, 0], d135440=1), "Affliction upgrade +72%")
-        # Demonology: fire is 0.84 of the damage with the imp's talent, 84 of 85.5; 0.2 with the
-        # succubus's, 20 of 64.9; and the mean of the two builds with neither, 52 of 74.4.
-        self.assertEqual(gain(99261, "WARLOCK", 9, [0, 5, 0], d135439=3), "Demonology upgrade +98%")
-        self.assertEqual(gain(99261, "WARLOCK", 9, [0, 5, 0], d135432=3), "Demonology upgrade +31%")
-        self.assertEqual(gain(99261, "WARLOCK", 9, [0, 5, 0]), "Demonology upgrade +70%")
+        # nothing on: 0.183 of its worth at 60, a caster's spells being that much of what they will be.
+        # Affliction: haste is worth 0.57 a point, 57 of 28.4; with Wrack 0.34, 34 of 27.5.
+        self.assertEqual(gain(99260, "WARLOCK", 9, [5, 0, 0]), "Affliction upgrade +201%")
+        self.assertEqual(gain(99260, "WARLOCK", 9, [5, 0, 0], d135440=1), "Affliction upgrade +124%")
+        # Demonology: fire is 0.84 of the damage with the imp's talent, 84 of 49.4; 0.2 with the
+        # succubus's, 20 of 37.5; and the mean of the two builds with neither, 52 of 43.
+        self.assertEqual(gain(99261, "WARLOCK", 9, [0, 5, 0], d135439=3), "Demonology upgrade +170%")
+        self.assertEqual(gain(99261, "WARLOCK", 9, [0, 5, 0], d135432=3), "Demonology upgrade +53%")
+        self.assertEqual(gain(99261, "WARLOCK", 9, [0, 5, 0]), "Demonology upgrade +121%")
         # A Fire mage with the Frost points for Frostfire Bolt has three times the use for haste:
-        # 24 of 129.8, and 78 of 82.3.
-        self.assertEqual(gain(99260, "MAGE", 8, [0, 20, 3]), "Fire upgrade +18%")
-        self.assertEqual(gain(99260, "MAGE", 8, [0, 20, 15]), "Fire upgrade +95%")
+        # 24 of 75, and 78 of 47.6.
+        self.assertEqual(gain(99260, "MAGE", 8, [0, 20, 3]), "Fire upgrade +32%")
+        self.assertEqual(gain(99260, "MAGE", 8, [0, 20, 15]), "Fire upgrade +164%")
 
     def test_hit_past_the_cap_is_worth_nothing(self):
         self.boot()
@@ -905,21 +905,21 @@ class AddonTest(unittest.TestCase):
                   effects=["Improves your chance to get a critical strike by 1.0%.",
                            "Increases damage and healing done by magical spells and effects by up to 17."],
                   loc="INVTYPE_SHOULDER", **{"class": 4, "sub": 1})
-        self.assertEqual(self.w.hoverItem(19050), "Balance upgrade +32%")
+        self.assertEqual(self.w.hoverItem(19050), "Balance upgrade +56%")
 
     def test_damage_to_one_school_is_worth_the_share_of_damage_done_in_it(self):
         robe = {"loc": "INVTYPE_ROBE", "class": 4, "sub": 1}
         effect = ["Increases damage done by Shadow spells and effects by up to 20."]
         self.boot(**{"class": "PRIEST", "classID": 5})  # no points: Shadow, whose damage is all shadow
         self.item(99220, name="Shadow Robe", stats={}, effects=effect, **robe)
-        self.assertEqual(self.w.hoverItem(99220), "Shadow upgrade +9.8%")
+        self.assertEqual(self.w.hoverItem(99220), "Shadow upgrade +17%")
         self.boot(**{"class": "DRUID", "classID": 11})
         self.w.spent = self.lua.table_from([5, 0, 0])  # Balance casts no shadow, and 0.38 of its damage is nature
         self.item(99220, name="Shadow Robe", stats={}, effects=effect, **robe)
         self.item(99221, name="Nature Robe", stats={},
                   effects=["Increases damage done by Nature spells and effects by up to 20."], **robe)
         self.assertEqual(self.w.hoverItem(99220), "")
-        self.assertEqual(self.w.hoverItem(99221), "Balance upgrade +8.9%")
+        self.assertEqual(self.w.hoverItem(99221), "Balance upgrade +15%")
 
     TRACKER = ("Tracker's Garb", 3, (2, "+20 Attack Power."), (3, "Your pet grows larger."))
 

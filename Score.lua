@@ -520,6 +520,22 @@ local function PairChange(items, ...)
     return change
 end
 
+-- The share of what a spec is worth at 60 with nothing on that it is worth
+-- at the player's level: see GROWTH in Weights.lua.
+local function Grown(growth)
+    local level = math.min(UnitLevel("player"), MAX_LEVEL)
+    if not growth then return level / MAX_LEVEL end
+    local from = growth[1]
+    for _, to in ipairs(growth) do
+        if level <= to[1] then
+            if to[1] == from[1] then return to[2] end
+            return from[2] + (to[2] - from[2]) * (level - from[1]) / (to[1] - from[1])
+        end
+        from = to
+    end
+    return 1
+end
+
 -- Everything the character is worth: what is worn, and what the character is
 -- with nothing on, which grows with level. A tank's is told by their health
 -- instead, as it stands: see LIFE in Weights.lua.
@@ -527,7 +543,7 @@ local function Whole()
     local w = Weights()
     local health = w.LIFE and UnitHealthMax and UnitHealthMax("player") or 0
     if health > 0 then return health / w.LIFE end
-    return WornScore() + w.BASE * math.min(UnitLevel("player"), MAX_LEVEL) / MAX_LEVEL
+    return WornScore() + w.BASE * Grown(w.GROWTH)
 end
 
 -- How much better `item` is than what it would replace.
