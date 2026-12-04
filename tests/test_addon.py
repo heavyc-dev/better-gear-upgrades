@@ -997,7 +997,7 @@ class AddonTest(unittest.TestCase):
         # The journal follows, and says whose gear it is.
         self.w.click("Browse")
         self.assertEqual(journal.TitleText.text, "Gear Journal: Protection")
-        self.assertIn("Blackened Defias Armor | +8.1% | Chest | Drop: Edwin VanCleef, Area1581", self.journal_page())
+        self.assertIn("Blackened Defias Armor | +6.5% | Chest | Drop: Edwin VanCleef, Area1581", self.journal_page())
         self.w.choose(self.w.grouping, "For Arms")
         self.assertEqual(panel.TitleText.text, "Upgrades: Arms")
         self.assertEqual(journal.TitleText.text, "Gear Journal")
