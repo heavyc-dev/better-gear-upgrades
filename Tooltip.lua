@@ -10,6 +10,8 @@ local NEXT_UPGRADE = "Next upgrade"
 -- What a piece is, for the spec named: "Arms upgrade", and under it for a
 -- second spec "Protection upgrade".
 local UPGRADE_FOR, DOWNGRADE_FOR = "%s upgrade", "%s downgrade"
+-- For the piece that is the best the player holds for the second spec's slot.
+local BEST_HELD = "%s: best you hold"
 -- For a piece that takes a level the player has yet to reach: "Arms upgrade at level 21".
 local AT_LEVEL = "%s at level %d"
 -- Under the line, for a piece that fits two slots: which of the two worn it was compared with.
@@ -88,10 +90,17 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
     local Row, Detail = Block(tooltip)
     MainLines(Row, Detail, link, level)
     -- The second spec comes last, under everything said for the one played.
-    local second, secondGain = ns.CompareSecond(link, level)
-    if second then
-        local word = UPGRADE_FOR:format(second)
-        Row(level and AT_LEVEL:format(word, level) or word, secondGain, GREEN_FONT_COLOR)
+    -- A piece the player holds says where it stands for that spec whatever
+    -- it is: with only upgrades said, the gear kept for the second spec read
+    -- as a downgrade for the one played and as nothing for its own.
+    local held = C_Item.GetItemCount(C_Item.GetItemInfoInstant(link), true) > 0
+    local second, secondGain = ns.CompareSecond(link, level, held)
+    if second and not secondGain then
+        Row(BEST_HELD:format(second), nil, HIGHLIGHT_FONT_COLOR)
+    elseif second then
+        local loss = secondGain:sub(1, 1) == "-"
+        local word = (loss and DOWNGRADE_FOR or UPGRADE_FOR):format(second)
+        Row(level and AT_LEVEL:format(word, level) or word, secondGain, loss and RED_FONT_COLOR or GREEN_FONT_COLOR)
     end
 end)
 

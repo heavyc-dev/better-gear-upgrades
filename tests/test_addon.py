@@ -756,6 +756,8 @@ class AddonTest(unittest.TestCase):
         self.item(99050, name="Stout Vest", stats={"ITEM_MOD_STAMINA_SHORT": 10}, **vest)
         self.item(99051, name="Stouter Vest", stats={"ITEM_MOD_STAMINA_SHORT": 14}, **vest)
         self.item(99052, name="Strong Vest", stats={"ITEM_MOD_STRENGTH_SHORT": 20}, **vest)
+        self.item(99054, name="Thin Vest", stats={"ITEM_MOD_STAMINA_SHORT": 4}, **vest)
+        self.w.bags[99054] = 1  # carried, and worse than the others for either spec
         self.equip(s5=99052)
         # Arms: 14 stamina is worth less than the 20 strength worn, and there is no second spec to say more.
         self.assertEqual(self.w.hoverItem(99051), "")
@@ -769,9 +771,11 @@ class AddonTest(unittest.TestCase):
         self.w.fire("BANKFRAME_OPENED")
         self.w.fire("BANKFRAME_CLOSED")
         self.assertEqual(self.w.hoverItem(99051), "Protection upgrade +8.1%")
-        # The banked vest is the one compared with, so it is no upgrade itself; nor is anything
-        # for the spec already scored.
-        self.assertEqual(self.w.hoverItem(99050), "")
+        # The banked vest is the one compared with, and says so. The vest worn is held too, and
+        # 3.2 worse than it for a tank, of 49.6: gear held says where it stands for the second spec
+        # whatever it is.
+        self.assertEqual(self.w.hoverItem(99050), "Protection: best you hold")
+        self.assertEqual(self.w.hoverItem(99054), "Arms downgrade -21%\nProtection downgrade -12%")
         # A piece that is an upgrade for both says so for the spec played first.
         self.item(99053, name="Stout and Strong Vest", **vest,
                   stats={"ITEM_MOD_STRENGTH_SHORT": 30, "ITEM_MOD_STAMINA_SHORT": 10})
