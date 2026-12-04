@@ -93,10 +93,12 @@ local unreleased, closed = {}, {}
 for id in (ns.unreleased or ""):gmatch("%d+") do unreleased[tonumber(id)] = true end
 for area in (ns.unreleasedZones or ""):gmatch("%d+") do closed[tonumber(area)] = true end
 
--- [npcID] = true for a creature that was in the game for an event and is
--- gone: the data still has it, and what it dropped. Super Hogger, of the end
--- of the beta, dropped legendaries anyone could wield at level 1.
-local GONE = { [278256] = true }
+-- The pieces made for the event at the end of the beta, by the numbers the
+-- game has them under, first and last: copies of Molten Core's gear at item
+-- level 30 that the creatures of the starting zones dropped, and legendaries
+-- anyone could wield at level 1, which Super Hogger did. The data still has
+-- them, and the creatures no longer drop them.
+local EVENT_FIRST, EVENT_LAST = 288823, 289334
 
 local function BuildCandidates(level)
     candidates = {}
@@ -110,7 +112,8 @@ local function BuildCandidates(level)
                 id = tonumber(id)
                 local entry = entries[id]
                 if entry == nil then
-                    local slots = not unreleased[id] and ns.SlotsFor(id, math.max(level, bucketLevel))
+                    local slots = not unreleased[id] and (id < EVENT_FIRST or id > EVENT_LAST)
+                        and ns.SlotsFor(id, math.max(level, bucketLevel))
                     entry = slots and { id, sources, bucketLevel } or false
                     entries[id] = entry
                     for _, slot in ipairs(slots or {}) do
@@ -216,7 +219,7 @@ local function SourceText(sources, level, itemID)
             local name, area = strsplit("^", ns.objects[id])
             sourceText, sourcePlace, sourceArea = Place(LABEL.O, name, area)
             sourceArea = tonumber(area)
-        elseif not GONE[id] then
+        else
             local name, area, friendly, npcLevel = strsplit("^", ns.npcs[id])
             sourceArea = tonumber(area)
             if code == "V" then

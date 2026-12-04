@@ -1653,8 +1653,9 @@ class AddonTest(unittest.TestCase):
 
     def test_gear_of_a_creature_that_is_gone_is_not_offered(self):
         # 289294: the Thunderfury that Super Hogger dropped at the end of the beta, to wear at 1.
-        self.assertIn("289294:D278256", dict(self.ns_items())[1])
-        self.boot(level=1)
+        # Item level 45 with nothing to say a level, the data has it for 40; the event is over.
+        self.assertIn("289294:D278256", dict(self.ns_items())[40])
+        self.boot(level=40)
         self.item(289294, name="Thunderfury, Blessed Blade of the Windseeker", req=1, stats={AGI: 30},
                   loc="INVTYPE_WEAPON", **{"class": 2, "sub": 7})
         self.assertEqual(self.w.hoverSlot(16), "")

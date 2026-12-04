@@ -40,11 +40,13 @@ MAX_DROPPERS = 3
 MAX_SOURCES = 3
 # A creature this many levels above the player is not a realistic kill.
 DROP_LEVEL_SLACK = 3
-# A piece's item level is about this far over the level it is made for. One with no level of its
-# own that is bought or found, with no quest or creature to say when, opens at the level its item
-# level makes it for: the upgraded dungeon sets are item level 65, ask no level, and were offered
-# to a character of level 1.
-MADE_FOR = 5
+# A piece's item level is about this far over the level it is made for. Where nothing says a level
+# for a piece, it asks none and neither does its quest, its vendor says nothing and its creature's
+# level is not known, and its item level makes it for a level more than FAR_OVER above the first,
+# it opens at the level it is made for. The upgraded dungeon sets are item level 65, ask no level
+# and are sold; a class's relics ask level 1 and are sold; the fishing contest's prizes are item
+# level 65 from a quest anyone can take. Each was offered to a character of level 1.
+MADE_FOR, FAR_OVER = 5, 10
 
 ITEM_NAME, ITEM_NPCS, ITEM_OBJECTS, ITEM_QUESTS = 1, 2, 3, 6
 ITEM_REQ_LEVEL, ITEM_CLASS, ITEM_VENDORS = 10, 12, 14
@@ -315,14 +317,18 @@ def build(db, sim_db=None):
         if not row or row.get(ITEM_CLASS) not in GEAR_CLASSES:
             continue
         req = row.get(ITEM_REQ_LEVEL) or 0
-        # The level a piece opens at where nothing but the piece says: see MADE_FOR.
-        made_for = req or min(MAX_LEVEL, max(0, (row.get(ITEM_LEVEL) or 0) - MADE_FOR))
+        made_for = min(MAX_LEVEL, (row.get(ITEM_LEVEL) or 0) - MADE_FOR)
+
+        def opens(level):
+            """The level a source opens at: its own, or see MADE_FOR."""
+            return made_for if level <= 1 and made_for - level > FAR_OVER else level
+
         sources = []  # (code, id, level a player can first get it from this source, factions it is open to)
 
         for quest_id in db.table("Item", item_id, ITEM_QUESTS, row) or ():
             q = quest(quest_id)
             if q:
-                sources.append(("Q", quest_id, max(req, q["level"]), q["faction"] or "AH"))
+                sources.append(("Q", quest_id, opens(max(req, q["level"])), q["faction"] or "AH"))
 
         vendors = db.table("Item", item_id, ITEM_VENDORS, row) or ()
         seen_factions = set()
@@ -331,20 +337,20 @@ def build(db, sim_db=None):
             # One vendor per faction is enough to send anyone somewhere.
             if n and n["friendly"] not in seen_factions:
                 seen_factions.add(n["friendly"])
-                sources.append(("V", npc_id, made_for, n["friendly"] or "AH"))
+                sources.append(("V", npc_id, opens(req), n["friendly"] or "AH"))
 
         droppers = db.table("Item", item_id, ITEM_NPCS, row) or ()
         if len(droppers) <= MAX_DROPPERS:
             for npc_id in droppers:
                 n = npc(npc_id)
                 if n:
-                    sources.append(("D", npc_id, max(req, n["level"] - DROP_LEVEL_SLACK), "AH"))
+                    sources.append(("D", npc_id, opens(max(req, n["level"] - DROP_LEVEL_SLACK)), "AH"))
 
         objects = db.table("Item", item_id, ITEM_OBJECTS, row) or ()
         if len(objects) <= MAX_DROPPERS:
             for object_id in objects:
                 if obj(object_id):
-                    sources.append(("O", object_id, made_for, "AH"))
+                    sources.append(("O", object_id, opens(req), "AH"))
 
         sources = [s for s in sources if s[2] <= MAX_LEVEL][:MAX_SOURCES]
         if not sources:
