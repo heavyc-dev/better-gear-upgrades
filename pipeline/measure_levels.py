@@ -23,6 +23,12 @@ character is worth with no gear. Then it changes pieces of the gear for others o
 the share of damage each change really makes beside the share the addon would show, by the level's
 own weights and by the ones it has now: level 60's, with the worth of no gear scaled down.
 
+Tanks and healers are measured the same way, each by what measure_worth.py says one is worth at
+60: a tank by how long they last and the threat they make, half each, against the simulator's boss
+brought to the level, striking as a creature of the level does for one of 60; a healer by the
+healing of a fight of three minutes, mana counted as there. A healer is the simulator's priest, or
+the build measure_worth.py makes of the class, in the gear of the level.
+
 What it finds is kept in <requests>/../levels/<level>.json, a spec a key.
 """
 import copy
@@ -162,6 +168,9 @@ def spells(sim, folder, level):
 
     def at_level(spell):
         return rank(named[spell]) if spell in named else spell
+
+    # Which rank a spell is, where a rotation says that beside the spell.
+    at_level.number = lambda spell: ladders[named[spell]].index(spell) + 1 if spell in named else None
     return rank, at_level
 
 
@@ -182,6 +191,8 @@ def brought_down(node, at_level, unlearned):
                 out[key] = value
         else:
             out[key] = brought_down(value, at_level, unlearned)
+    if isinstance(out.get("spellId"), int) and "rank" in out and at_level.number(out["spellId"]):
+        out["rank"] = at_level.number(out["spellId"])
     return out
 
 
@@ -275,8 +286,11 @@ def pools(items, level, folder, at_60, now):
         if kind != WEAPON:
             return True
         hand, wanted = item.get("handType"), worn.get("handType")
-        if (item.get("weaponType") == HELD) != (worn.get("weaponType") == HELD) or item.get("weaponType") == SHIELD:
-            return False
+        for held in (HELD, SHIELD):
+            if (item.get("weaponType") == held) != (worn.get("weaponType") == held):
+                return False
+        if item.get("weaponType") in (HELD, SHIELD):
+            return True
         if (hand == TWO_HAND) != (wanted == TWO_HAND):
             return False
         if hand == TWO_HAND:
@@ -322,12 +336,15 @@ def character(sim, request, level, items, now):
     if options:
         options["ammo"] = next(arrow for at, arrow in ARROWS if level >= at)
         options["quiverBonus"] = "HuntingQuiver"
-    creature = re.search(rf"\b{level}:\s*\{{Health: ([\d.]+), Armor: ([\d.]+)",
-                         (sim / "sim/core/base_stats_auto_gen.go").read_text(encoding="utf-8"))
+    table = (sim / "sim/core/base_stats_auto_gen.go").read_text(encoding="utf-8")
+    creature, at_60 = (re.search(rf"\b{at}:\s*\{{Health: ([\d.]+), Armor: ([\d.]+), AutoAttackDps: ([\d.]+)", table)
+                       for at in (level, LEVEL_60))
     for target in request["encounter"]["targets"]:
         target["level"] = level
         target["stats"][mw.ARMOR] = float(creature.group(2))
         target["canCrush"] = False
+        if target.get("minBaseDamage"):
+            target["minBaseDamage"] *= float(creature.group(3)) / float(at_60.group(3))
     return request, rotations, rank, slots
 
 
@@ -357,6 +374,38 @@ def grown(growth, level):
     return 1
 
 
+def kinds(sim, cli, requests):
+    """What is measured: for each build, the addon's class and tree, what is weighed, the variant of
+    the tree, its level 60 request, what a request comes to, the share a change adds to that, and
+    which of two of those is the better played."""
+    def damage(request, extra=None):
+        return mw.dps(cli, request, extra)
+
+    def tank(request, extra=None):
+        return mw.one_tank(cli, request, extra)
+
+    def healer(request, extra=None):
+        extra = extra or {}
+        free = mw.one_heal(cli, request, {**extra, mw.MANA: mw.BOTTOMLESS}, mw.HEALER_FIGHT)
+        return mw.healer_mix(free, mw.mana_pool(cli, request, extra))
+
+    def more(before, after):
+        return after / before - 1
+
+    out = {}
+    for name, (cls, tree, weighed, variant) in mw.SPEC.items():
+        out[name] = (cls, tree, weighed, variant, lambda name=name: json.loads(
+            (requests / f"Test{name}-Average-Default.json").read_text(encoding="utf-8")), damage, more, lambda value: value)
+    for name, (cls, tree, weighed, variant) in mw.TANKS.items():
+        out[name] = (cls, tree, weighed, variant, lambda name=name: mw.unbuffed(json.loads(
+            (requests / f"Test{name}-Average-Default.json").read_text(encoding="utf-8"))), tank, mw.tank_gain,
+            lambda value: value[1])
+    for name, (cls, tree, made) in mw.HEALERS.items():
+        out[name] = (cls, tree, mw.HEALER, None, lambda made=made: mw.healer_request(sim, made), healer, more,
+                     lambda value: value)
+    return out
+
+
 def main(sim, requests, level, only):
     sim, requests, level = Path(sim), Path(requests), int(level)
     mw.FIGHTS = FIGHTS
@@ -371,53 +420,57 @@ def main(sim, requests, level, only):
     kept = requests.parent / "levels" / f"{level}.json"
     kept.parent.mkdir(exist_ok=True)
     found = json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else {}
+    measured = kinds(sim, cli, requests)
 
-    for name in only or mw.SPEC:
-        cls, tree, weighed, variant = mw.SPEC[name]
+    for name in only or measured:
+        cls, tree, weighed, variant, at_60, value, share, better = measured[name]
         now = ns.WeightsFor(cls, tree, variant)
-        request, rotations, rank, slots = character(
-            sim, json.loads((requests / f"Test{name}-Average-Default.json").read_text(encoding="utf-8")), level, items, now)
+        request, rotations, rank, slots = character(sim, at_60(), level, items, now)
         player = request["raid"]["parties"][0]["players"][0]
         for which, priorities in WRITTEN[name](rank).items() if name in WRITTEN else ():
             rotations[which] = {"type": "TypeAPL", "priorityList": priorities}
 
         def played(rotation):
             player["rotation"] = rotation
-            return mw.dps(cli, request)
+            return value(request)
 
         plays = {which: played(rotation) for which, rotation in rotations.items()}
-        which = max(plays, key=plays.get)
+        which = max(plays, key=lambda which: better(plays[which]))
         player["rotation"], plain = rotations[which], plays[which]
         # A step as large as at 60 would be most of what a character of the level has.
         scale = max(0.25, level / LEVEL_60)
         steps = {stat: max(1, round(step * scale)) for stat, (_, step) in weighed.items()}
 
         def gain(stat):
-            return (mw.dps(cli, request, {stat: steps[stat]}) - plain) / steps[stat]
+            return share(plain, value(request, {stat: steps[stat]})) / steps[stat]
 
         with ThreadPoolExecutor(6) as pool:
             gains = dict(zip(weighed, pool.map(gain, weighed)))
         unit = next(iter(weighed))
         weights = {weighed[stat][0]: gains[stat] / gains[unit] for stat in weighed}
         stats, weapons = mw.worn(request, items, {}, {})
-        whole = plain / gains[unit]
-        # What the addon counts on gear that is not damage, stamina and armor, is not measured here
-        # and stays in its score at the weight it has: the worth of no gear is what is left of the
-        # whole after both.
+        whole = 1 / gains[unit]
+
+        # What the addon counts on gear that is not measured here, a damage spec's stamina and
+        # armor, stays in its score at the weight it has: the worth of no gear is what is left of
+        # the whole after both.
         def beside(stats):
             return sum((now[mw.KEY[stat]] or 0) * amount for stat, amount in stats.items()
                        if stat in mw.KEY and stat not in weighed)
 
         gear = score(stats, weapons, weights, weighed) + beside(stats)
-        print(f"-- {name} at {level}: talents {player['talentsString']}, {plain:.1f} dps, {gains[unit]:.4f} a point of the unit;"
-              f" rotation: {which} of " + ", ".join(f"{w} {d:.1f}" for w, d in plays.items()))
+        does = " and ".join(f"{part:.1f}" for part in (plain if isinstance(plain, tuple) else (plain,)))
+        print(f"-- {name} at {level}: talents {player['talentsString']}, does {does}, {gains[unit]:.6f} of it a point of the unit;"
+              f" rotation: {which} of " + ", ".join(f"{w} {better(d):.1f}" for w, d in plays.items()))
         print("   gear:", ", ".join(items[piece["id"]]["name"] for piece in player["equipment"]["items"] if piece))
         print("   weights  { " + ", ".join(f"{stat} = {weight:.2f}" for stat, weight in weights.items() if weight >= 0.02) + " }")
         # Weights.lua keeps a stat's weight under the game's own name for the stat, a weapon's under ours.
         at_60 = {key: now[mw.KEY[stat] if stat < mw.PSEUDO else key] or 0 for stat, (key, _) in weighed.items()}
         print("   at 60    { " + ", ".join(f"{stat} = {weight:.2f}" for stat, weight in at_60.items() if weight) + " }")
-        none_now = now.BASE * grown(now.GROWTH, level)
         gear_now = mw.gear_score(stats, weapons, now)
+        # A tank's worth is told by their health at any level, see LIFE in Weights.lua: what is
+        # measured here stands for it.
+        none_now = whole - gear_now if now.LIFE else now.BASE * grown(now.GROWTH, level)
         whole_now = gear_now + none_now
         print(f"   worth {whole:.0f} = gear {gear:.0f} + none {whole - gear:.0f};"
               f" the addon now: {whole_now:.0f}, of which none {none_now:.0f}")
@@ -434,22 +487,23 @@ def main(sim, requests, level, only):
                 swaps.append((slot, piece, changed))
 
         with ThreadPoolExecutor(6) as pool:
-            reals = list(pool.map(lambda swap: mw.dps(cli, swap[2]) / plain - 1, swaps))
+            reals = list(pool.map(lambda swap: share(plain, value(swap[2])), swaps))
         lines, errors = [], {"level": [], "now": []}
-        for (slot, piece, changed), share in zip(swaps, reals):
+        for (slot, piece, changed), real in zip(swaps, reals):
             new_stats, new_weapons = mw.worn(changed, items, {}, {})
-            # The damage alone, as what is set beside it is: not what stamina and armor add to a score.
+            # What was measured alone, as what is set beside it is: not what stamina and armor add
+            # to a damage spec's score.
             by_level = (score(new_stats, new_weapons, weights, weighed) + beside(stats) - gear) / whole
             by_now = (mw.gear_score(new_stats, new_weapons, now) - beside(new_stats) + beside(stats) - gear_now) / whole_now
-            errors["level"].append(abs(by_level - share))
-            errors["now"].append(abs(by_now - share))
-            lines.append(f"   {piece['name'][:38]:38} {share:+7.1%} {by_level:+7.1%} {by_now:+7.1%}")
+            errors["level"].append(abs(by_level - real))
+            errors["now"].append(abs(by_now - real))
+            lines.append(f"   {piece['name'][:38]:38} {real:+7.1%} {by_level:+7.1%} {by_now:+7.1%}")
         if "--swaps" in sys.argv:
             print(f"   {'in place of what is worn':38} {'real':>7} {'level':>7} {'now':>7}\n" + "\n".join(lines))
         miss = {which: sum(misses) / len(misses) for which, misses in errors.items()}
         print(f"   mean miss over {len(swaps)} changes: {miss['level']:.2%} of the character by the level's weights,"
               f" {miss['now']:.2%} by the ones now", flush=True)
-        found[name] = {"talents": player["talentsString"], "dps": round(plain, 2), "rotation": which,
+        found[name] = {"talents": player["talentsString"], "does": better(plain), "rotation": which,
                        "weights": {key: round(weight, 3) for key, weight in weights.items()},
                        "worth": round(whole, 1), "gear": round(gear, 1), "none": round(whole - gear, 1),
                        "none_now": round(none_now, 1), "miss": round(miss["level"], 5), "miss_now": round(miss["now"], 5)}

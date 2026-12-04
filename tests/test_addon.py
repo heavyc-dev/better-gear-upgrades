@@ -646,7 +646,7 @@ class AddonTest(unittest.TestCase):
         self.w.spent = self.lua.table_from([5, 0, 0])
         self.w.fire("TRAIT_CONFIG_UPDATED")
         # A Discipline priest is worth 945 at 60 with nothing on, and a caster at 19 0.183 of that: 173.
-        self.assertEqual(self.w.hoverItem(99007), "Discipline upgrade +5.8%")
+        self.assertEqual(self.w.hoverItem(99007), "Discipline upgrade +5%")
 
     def test_no_line_against_a_worn_trinket_it_cannot_score(self):
         self.boot()
@@ -697,7 +697,7 @@ class AddonTest(unittest.TestCase):
         self.w.spent = self.lua.table_from([0, 5, 0])
         self.w.fire("ACTIVE_TALENT_GROUP_CHANGED")
         # A Holy priest is worth 665 at 60 with nothing on, and a caster at 19 0.183 of that: 122.
-        self.assertEqual(self.w.hoverItem(99007), "Holy upgrade +8.2%")
+        self.assertEqual(self.w.hoverItem(99007), "Holy upgrade +6.2%")
 
     def test_the_player_can_choose_the_spec_to_score_as(self):
         self.boot(**{"class": "WARRIOR", "classID": 1})
@@ -706,12 +706,12 @@ class AddonTest(unittest.TestCase):
         # No talents: Arms, to which 10 stamina is 6 attack power of the 138 an Arms warrior is worth at 19.
         self.assertEqual(self.w.hoverItem(99050), "Arms upgrade +6.3%")
         self.assertEqual(self.w.choose(self.w.grouping, "Score as > Protection"), "[Auto (Arms)], Arms, Fury, Protection")
-        self.assertEqual(self.w.hoverItem(99050), "Protection upgrade +25%")
+        self.assertEqual(self.w.hoverItem(99050), "Protection upgrade +19%")
         self.assertEqual(self.lua.globals().BetterGearUpgradesPanel.TitleText.text, "Upgrades: Protection")
         # The choice outlasts a change of talents, and is kept for the next session.
         self.w.spent = self.lua.table_from([0, 5, 0])
         self.w.fire("TRAIT_CONFIG_UPDATED")
-        self.assertEqual(self.w.hoverItem(99050), "Protection upgrade +25%")
+        self.assertEqual(self.w.hoverItem(99050), "Protection upgrade +19%")
         self.assertEqual(self.lua.globals().BetterGearUpgradesDB.spec, 3)
         # Back to what the talents say, which is Fury now.
         self.assertEqual(self.w.choose(self.w.grouping, "Score as > Auto (Fury)"), "Auto (Fury), Arms, Fury, [Protection]")
@@ -766,23 +766,23 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.choose(self.w.grouping, "Also show for > Protection"), "[None], Arms, Fury, Protection")
         # To a tank the vest worn is worth 6.8 stamina, 20 strength at 0.34: 7.2 more, of the 46.4 a
         # tank is worth at 19 with it on.
-        self.assertEqual(self.w.hoverItem(99051), "Protection upgrade +16%")
+        self.assertEqual(self.w.hoverItem(99051), "Protection upgrade +14%")
         # A better vest for a tank is in the bank, seen when the bank was last open: that is what
         # the tank would wear, and the piece is 4 better than it, of 49.6.
         self.w.bank[1] = 99050
         self.w.fire("BANKFRAME_OPENED")
         self.w.fire("BANKFRAME_CLOSED")
-        self.assertEqual(self.w.hoverItem(99051), "Protection upgrade +8.1%")
+        self.assertEqual(self.w.hoverItem(99051), "Protection upgrade +6.5%")
         # The banked vest is the one compared with, and says so. The vest worn is held too, and
         # 3.2 worse than it for a tank, of 49.6: gear held says where it stands for the second spec
         # whatever it is.
         self.assertEqual(self.w.hoverItem(99050), "Protection: best you hold")
-        self.assertEqual(self.w.hoverItem(99054), "Arms downgrade -28%\nProtection downgrade -12%")
+        self.assertEqual(self.w.hoverItem(99054), "Arms downgrade -28%\nProtection downgrade -9.8%")
         # A piece that is an upgrade for both says so for the spec played first.
         self.item(99053, name="Stout and Strong Vest", **vest,
                   stats={"ITEM_MOD_STRENGTH_SHORT": 30, "ITEM_MOD_STAMINA_SHORT": 10})
         self.assertEqual(self.w.hoverItem(99053).split("\n"),
-                         ["Arms upgrade +19%", "Protection upgrade +21%"])
+                         ["Arms upgrade +19%", "Protection upgrade +15%"])
         self.w.choose(self.w.grouping, "Also show for > Arms")
         self.assertEqual(self.w.hoverItem(99051), "")
 
@@ -806,7 +806,7 @@ class AddonTest(unittest.TestCase):
         self.w.spent = self.lua.table_from([0, 0, 5])
         self.item(99050, name="Stout Vest", stats={"ITEM_MOD_STAMINA_SHORT": 10},
                   loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
-        self.assertEqual(self.w.hoverItem(99050), "Protection upgrade +25%")
+        self.assertEqual(self.w.hoverItem(99050), "Protection upgrade +19%")
 
     def test_no_line_for_a_difference_too_small_to_matter(self):
         self.boot()
@@ -985,7 +985,7 @@ class AddonTest(unittest.TestCase):
                          "[For Arms], For Protection, [By slot], By location, Best location, Route")
         self.assertEqual(panel.TitleText.text, "Upgrades: Protection")
         # As the tooltip has it: 7.2 over the vest worn, of the 46.4 a tank is worth with it on.
-        self.assertIn("Blackened Defias Armor | +16% | Drop: Edwin VanCleef, Area1581", self.w.panelRows())
+        self.assertIn("Blackened Defias Armor | +14% | Drop: Edwin VanCleef, Area1581", self.w.panelRows())
         # The slot on the character still speaks for the spec played.
         self.assertNotIn("Blackened Defias Armor", self.w.hoverSlot(5))
         # A better vest for a tank in the bank is what the list's gains are over.
@@ -993,7 +993,7 @@ class AddonTest(unittest.TestCase):
         self.w.fire("BANKFRAME_OPENED")
         self.w.fire("BANKFRAME_CLOSED")
         self.w.runTimers()
-        self.assertIn("Blackened Defias Armor | +8.1% | Drop: Edwin VanCleef, Area1581", self.w.panelRows())
+        self.assertIn("Blackened Defias Armor | +6.5% | Drop: Edwin VanCleef, Area1581", self.w.panelRows())
         # The journal follows, and says whose gear it is.
         self.w.click("Browse")
         self.assertEqual(journal.TitleText.text, "Gear Journal: Protection")
@@ -1025,7 +1025,7 @@ class AddonTest(unittest.TestCase):
         self.assertNotIn("Protection", self.w.hoverItem(99242))
         # 45 more than the helm, less the 30: 15, of the 40 the two and their bonus score and the
         # 39.6 a tank is worth at 19.
-        self.assertEqual(self.w.hoverItem(99243).split("\n")[-1], "Protection upgrade +19%")
+        self.assertEqual(self.w.hoverItem(99243).split("\n")[-1], "Protection upgrade +16%")
 
     # Quest rewards and loot rolls ---------------------------------------
 
@@ -1672,8 +1672,8 @@ class AddonTest(unittest.TestCase):
         self.assertAlmostEqual(weights(10).NONE, weights(20).NONE / 2)
         # Stamina was not measured, and is worth what it is at 60.
         self.assertEqual(weights(30)["ITEM_MOD_STAMINA_SHORT"], weights(60)["ITEM_MOD_STAMINA_SHORT"])
-        # A tank is not measured below 60: its weights are level 60's.
-        self.assertIsNone(self.ns.WeightsFor("WARRIOR", 3, None, 30).NONE)
+        # A tank's worth is told by their health at every level: a bear's is a Dire Bear's from 40.
+        self.assertEqual([self.ns.WeightsFor("DRUID", 2, "bear", level).LIFE for level in (39, 40, 60)], [7.5, 9, 9])
 
     def test_a_level_gained_is_weighed_anew(self):
         # 99001 Plain Shirt: 2 agility, over nothing worn.

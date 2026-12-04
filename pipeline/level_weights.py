@@ -23,13 +23,16 @@ SETS = {
     "Affliction": "AFFLICTION", "AfflictionWrack": "AFFLICTION_WRACK",
     "DemonologyFireBrand": "DEMONOLOGY_FIRE", "DemonologyShadowBrand": "DEMONOLOGY_SHADOW",
     "Destruction": "DESTRUCTION", "Balance": "BALANCE", "FeralCat": "FERAL",
+    "ProtectionWarrior": "PROTECTION", "Protection": "PROTECTION_PALADIN", "FeralBear": "FERAL_BEAR",
+    "HealerDisc": "DISCIPLINE", "HealerHoly": "HOLY", "HealerPaladin": "HOLY_PALADIN",
+    "HealerShaman": "RESTORATION_SHAMAN", "HealerDruid": "RESTORATION_DRUID",
 }
 # A set that is the mean of two others, as it is at 60: Demonology with neither demon's talent.
 MEANS = {"DEMONOLOGY": ("DEMONOLOGY_FIRE", "DEMONOLOGY_SHADOW")}
-ORDER = ["ARMS", "FURY", "FURY_2H", "RETRIBUTION", "HUNTER_BM", "HUNTER_MM", "HUNTER_SV", "ASSASSINATION", "COMBAT",
-         "SUBTLETY", "SHADOW", "ELEMENTAL", "ENHANCEMENT", "ARCANE_MAGE", "FIRE_MAGE", "FROSTFIRE_MAGE", "FROST_MAGE",
+ORDER = ["ARMS", "FURY", "FURY_2H", "PROTECTION", "HOLY_PALADIN", "PROTECTION_PALADIN", "RETRIBUTION", "HUNTER_BM", "HUNTER_MM", "HUNTER_SV", "ASSASSINATION", "COMBAT",
+         "SUBTLETY", "DISCIPLINE", "HOLY", "SHADOW", "ELEMENTAL", "ENHANCEMENT", "RESTORATION_SHAMAN", "ARCANE_MAGE", "FIRE_MAGE", "FROSTFIRE_MAGE", "FROST_MAGE",
          "AFFLICTION", "AFFLICTION_WRACK", "DEMONOLOGY", "DEMONOLOGY_FIRE", "DEMONOLOGY_SHADOW", "DESTRUCTION",
-         "BALANCE", "FERAL"]
+         "BALANCE", "FERAL", "FERAL_BEAR", "RESTORATION_DRUID"]
 # A weight under this is the measurement's noise, and one below nothing a stat that costs damage:
 # neither is worth anything.
 LEAST = 0.02
@@ -40,7 +43,7 @@ def rows(folder):
     out = {}
     for path in sorted(Path(folder).glob("*.json"), key=lambda path: int(path.stem)):
         for build, found in json.loads(path.read_text(encoding="utf-8")).items():
-            assert found["dps"] > 1 and found["none"] > 0, f"{build} at {path.stem} does no damage, or is worth nothing"
+            assert found.get("does", found.get("dps")) > 1 and found["none"] > 0, f"{build} at {path.stem} does nothing, or is worth nothing"
             weights = {stat: (round(weight, 2) if weight >= LEAST else 0) for stat, weight in found["weights"].items()}
             assert max(weights.values()) < 60, f"{build} at {path.stem} has a weight no stat has"
             # A hunter's attack power is worth the ranged attack power it comes with, as at 60: the
