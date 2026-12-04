@@ -35,6 +35,10 @@ local MAX_DROPPERS = 3
 local MAX_SOURCES = 3
 -- A creature this many levels above the player is not a realistic kill.
 local DROP_LEVEL_SLACK = 3
+-- A piece's item level is about this far over the level it is made for. One
+-- with no level of its own that is bought or found opens at the level its item
+-- level makes it for, as in pipeline/build_data.py.
+local MADE_FOR = 5
 local GEAR = { [2] = true, [4] = true }  -- weapon, armor
 -- Reading the items through must never be felt. A frame spends no longer on
 -- it than this, in seconds, and reads no more items than that whatever the
@@ -198,6 +202,8 @@ local function AddItem(id)
     -- the kind of item is read past that, so that only gear is kept.
     if not GEAR[Item.GetRaw(id, "class")] then return end
     local required = Item.Get(id, "requiredLevel") or 0
+    local madeFor = required
+    if required == 0 then madeFor = math.min(MAX_LEVEL, math.max(0, (Item.Get(id, "itemLevel") or 0) - MADE_FOR)) end
     -- { code, id, level a player can first get it here, factions it is open to }
     local sources = {}
     local function Add(code, sourceID, level, open)
@@ -216,7 +222,7 @@ local function AddItem(id)
         local npc = NpcInfo(npcID)
         if npc and not sold[npc[3]] then
             sold[npc[3]] = true
-            Add("V", npcID, required, npc[3] ~= "" and npc[3] or "AH")
+            Add("V", npcID, madeFor, npc[3] ~= "" and npc[3] or "AH")
         end
     end
     local droppers = Item.Get(id, "npcDrops") or {}
@@ -229,7 +235,7 @@ local function AddItem(id)
     local objects = Item.Get(id, "objectDrops") or {}
     if #objects <= MAX_DROPPERS then
         for _, objectID in ipairs(objects) do
-            if Clean(Object.Get(objectID, "name")) then Add("O", objectID, required, "AH") end
+            if Clean(Object.Get(objectID, "name")) then Add("O", objectID, madeFor, "AH") end
         end
     end
     if #sources == 0 then return end

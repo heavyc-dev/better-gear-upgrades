@@ -40,9 +40,15 @@ MAX_DROPPERS = 3
 MAX_SOURCES = 3
 # A creature this many levels above the player is not a realistic kill.
 DROP_LEVEL_SLACK = 3
+# A piece's item level is about this far over the level it is made for. One with no level of its
+# own that is bought or found, with no quest or creature to say when, opens at the level its item
+# level makes it for: the upgraded dungeon sets are item level 65, ask no level, and were offered
+# to a character of level 1.
+MADE_FOR = 5
 
 ITEM_NAME, ITEM_NPCS, ITEM_OBJECTS, ITEM_QUESTS = 1, 2, 3, 6
 ITEM_REQ_LEVEL, ITEM_CLASS, ITEM_VENDORS = 10, 12, 14
+ITEM_LEVEL = 9
 NPC_NAME, NPC_MIN_LEVEL, NPC_ZONE, NPC_FRIENDLY = 1, 4, 9, 13
 QUEST_NAME, QUEST_STARTED_BY, QUEST_REQ_LEVEL = 1, 2, 4
 QUEST_RACES, QUEST_CLASSES, QUEST_ZONE = 6, 7, 17
@@ -309,6 +315,8 @@ def build(db, sim_db=None):
         if not row or row.get(ITEM_CLASS) not in GEAR_CLASSES:
             continue
         req = row.get(ITEM_REQ_LEVEL) or 0
+        # The level a piece opens at where nothing but the piece says: see MADE_FOR.
+        made_for = req or min(MAX_LEVEL, max(0, (row.get(ITEM_LEVEL) or 0) - MADE_FOR))
         sources = []  # (code, id, level a player can first get it from this source, factions it is open to)
 
         for quest_id in db.table("Item", item_id, ITEM_QUESTS, row) or ():
@@ -323,7 +331,7 @@ def build(db, sim_db=None):
             # One vendor per faction is enough to send anyone somewhere.
             if n and n["friendly"] not in seen_factions:
                 seen_factions.add(n["friendly"])
-                sources.append(("V", npc_id, req, n["friendly"] or "AH"))
+                sources.append(("V", npc_id, made_for, n["friendly"] or "AH"))
 
         droppers = db.table("Item", item_id, ITEM_NPCS, row) or ()
         if len(droppers) <= MAX_DROPPERS:
@@ -336,7 +344,7 @@ def build(db, sim_db=None):
         if len(objects) <= MAX_DROPPERS:
             for object_id in objects:
                 if obj(object_id):
-                    sources.append(("O", object_id, req, "AH"))
+                    sources.append(("O", object_id, made_for, "AH"))
 
         sources = [s for s in sources if s[2] <= MAX_LEVEL][:MAX_SOURCES]
         if not sources:

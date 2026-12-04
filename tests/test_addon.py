@@ -436,6 +436,8 @@ LibQuestieDB = {
         -- An Alliance quest's reward at 14, and sold to the Horde at 12.
         [99100] = { class = 4, requiredLevel = 12, questRewards = { 90002 }, vendors = { 90010 } },
         [99101] = { class = 0, vendors = { 90010 } },  -- not gear
+        -- Asks no level and is sold: made for 60 by its item level.
+        [99102] = { class = 4, itemLevel = 65, vendors = { 90010 } },
     }),
     Quest = entity({
         [90000] = { name = "First", requiredLevel = 10 },
@@ -1657,6 +1659,13 @@ class AddonTest(unittest.TestCase):
                   loc="INVTYPE_WEAPON", **{"class": 2, "sub": 7})
         self.assertEqual(self.w.hoverSlot(16), "")
 
+    def test_sold_gear_that_asks_no_level_opens_at_the_level_it_is_made_for(self):
+        # 226772 Feralheart Sash, of the upgraded dungeon set: item level 65, sold, and asking no
+        # level. It was offered to a character of level 1.
+        items = dict(self.ns_items())
+        self.assertIn("226772:V", items[60])
+        self.assertNotIn("226772:V", items[1])
+
     def ns_items(self):
         self.boot()
         return self.ns["items"].items()
@@ -1687,7 +1696,7 @@ class AddonTest(unittest.TestCase):
         self.assertFalse(self.lua.eval("rawequal")(self.ns["items"], shipped))
         # An item is listed for the level each faction can first get it.
         self.assertEqual(dict(self.ns["items"].items()),
-                         {12: "99100:Q90002,V90010", 14: "99100:Q90002,V90010", 17: "10399:D639"})
+                         {12: "99100:Q90002,V90010", 14: "99100:Q90002,V90010", 17: "10399:D639", 60: "99102:V90010"})
         # A quest with no zone of its own is where it starts, and its chain is counted.
         self.assertEqual(self.ns.quests[90002], "The Last Vest^14^A^0^14^90000,90001")
         self.assertEqual(self.w.hoverSlot(5), "Next upgrade: Tailored Vest|r +8.9%\nQuest: The Last Vest, Area14 (chain of 3, 3 left)")
