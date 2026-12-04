@@ -103,9 +103,9 @@ local function Resolve(context)
         if context == second and not key then
             context.weights = false
         elseif type(key) == "string" then
-            context.weights = ns.WeightsFor(class, nil, key) or false
+            context.weights = ns.WeightsFor(class, nil, key, UnitLevel("player")) or false
         else
-            context.weights = ns.WeightsFor(class, key, build) or false
+            context.weights = ns.WeightsFor(class, key, build, UnitLevel("player")) or false
         end
     end
     return context.weights
@@ -520,30 +520,16 @@ local function PairChange(items, ...)
     return change
 end
 
--- The share of what a spec is worth at 60 with nothing on that it is worth
--- at the player's level: see GROWTH in Weights.lua.
-local function Grown(growth)
-    local level = math.min(UnitLevel("player"), MAX_LEVEL)
-    if not growth then return level / MAX_LEVEL end
-    local from = growth[1]
-    for _, to in ipairs(growth) do
-        if level <= to[1] then
-            if to[1] == from[1] then return to[2] end
-            return from[2] + (to[2] - from[2]) * (level - from[1]) / (to[1] - from[1])
-        end
-        from = to
-    end
-    return 1
-end
-
 -- Everything the character is worth: what is worn, and what the character is
--- with nothing on, which grows with level. A tank's is told by their health
--- instead, as it stands: see LIFE in Weights.lua.
+-- with nothing on, which grows with level: measured at the level where the
+-- spec's weights are, see LEVELS in Weights.lua, and else a share of what it
+-- is at 60, see GROWTH there. A tank's is told by their health instead, as it
+-- stands: see LIFE.
 local function Whole()
     local w = Weights()
     local health = w.LIFE and UnitHealthMax and UnitHealthMax("player") or 0
     if health > 0 then return health / w.LIFE end
-    return WornScore() + w.BASE * Grown(w.GROWTH)
+    return WornScore() + (w.NONE or w.BASE * ns.Grown(w.GROWTH, UnitLevel("player")))
 end
 
 -- How much better `item` is than what it would replace.

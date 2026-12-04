@@ -154,14 +154,14 @@ local function RefreshSettled()
 end
 
 -- What each event means. LOADED: an item's data arrived. TALENTS: the weights
--- may have changed. BURST: the event comes many at a time, when looting,
+-- may have changed, as they do with a level. BURST: the event comes many at a time, when looting,
 -- fighting or questing, so the open lists wait for it to settle. The rest
 -- are single events and the open lists are drawn again at once.
 local LOADED, TALENTS, BURST, ONCE = 1, 2, 3, 4
 local EVENTS = {
     ITEM_DATA_LOAD_RESULT = LOADED,
     TRAIT_CONFIG_UPDATED = TALENTS, TRAIT_CONFIG_LIST_UPDATED = TALENTS, ACTIVE_TALENT_GROUP_CHANGED = TALENTS,
-    PLAYER_EQUIPMENT_CHANGED = ONCE, PLAYER_LEVEL_UP = ONCE,
+    PLAYER_EQUIPMENT_CHANGED = ONCE, PLAYER_LEVEL_UP = TALENTS,
     QUEST_TURNED_IN = ONCE, QUEST_ACCEPTED = ONCE, QUEST_REMOVED = ONCE,
     BAG_UPDATE_DELAYED = BURST, QUEST_LOG_UPDATE = BURST,
     -- The bank is seen only while it is open: see Held.lua.

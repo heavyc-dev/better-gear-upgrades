@@ -1,0 +1,86 @@
+"""Write into Weights.lua what measure_levels.py found at each level below 60.
+
+    python pipeline/level_weights.py <levels folder>
+
+The folder holds <level>.json, one for each level measured, as measure_levels.py leaves them. LEVELS
+in Weights.lua is written anew between its two marks, a set a row for each level: the level, what the
+character is worth at it with no gear, and each stat's weight. Every stat that was measured is named,
+at 0 where it adds nothing: one not named is one not measured, which Weights.lua takes from level 60.
+"""
+import json
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+BEGIN, END = "-- BEGIN LEVELS: written by pipeline/level_weights.py\n", "-- END LEVELS\n"
+# The simulator's build -> the set of Weights.lua it is measured for.
+SETS = {
+    "Arms": "ARMS", "DpsWarrior": "FURY", "Fury2H": "FURY_2H", "Retribution": "RETRIBUTION",
+    "HunterBM": "HUNTER_BM", "HunterMM": "HUNTER_MM", "HunterSV": "HUNTER_SV",
+    "RogueAssassination": "ASSASSINATION", "RogueCombat": "COMBAT", "RogueSubtlety": "SUBTLETY",
+    "ShadowPriest": "SHADOW", "Elemental": "ELEMENTAL", "Enhancement": "ENHANCEMENT",
+    "Arcane": "ARCANE_MAGE", "Fire": "FIRE_MAGE", "FFB": "FROSTFIRE_MAGE", "Frost": "FROST_MAGE",
+    "Affliction": "AFFLICTION", "AfflictionWrack": "AFFLICTION_WRACK",
+    "DemonologyFireBrand": "DEMONOLOGY_FIRE", "DemonologyShadowBrand": "DEMONOLOGY_SHADOW",
+    "Destruction": "DESTRUCTION", "Balance": "BALANCE", "FeralCat": "FERAL",
+}
+# A set that is the mean of two others, as it is at 60: Demonology with neither demon's talent.
+MEANS = {"DEMONOLOGY": ("DEMONOLOGY_FIRE", "DEMONOLOGY_SHADOW")}
+ORDER = ["ARMS", "FURY", "FURY_2H", "RETRIBUTION", "HUNTER_BM", "HUNTER_MM", "HUNTER_SV", "ASSASSINATION", "COMBAT",
+         "SUBTLETY", "SHADOW", "ELEMENTAL", "ENHANCEMENT", "ARCANE_MAGE", "FIRE_MAGE", "FROSTFIRE_MAGE", "FROST_MAGE",
+         "AFFLICTION", "AFFLICTION_WRACK", "DEMONOLOGY", "DEMONOLOGY_FIRE", "DEMONOLOGY_SHADOW", "DESTRUCTION",
+         "BALANCE", "FERAL"]
+# A weight under this is the measurement's noise, and one below nothing a stat that costs damage:
+# neither is worth anything.
+LEAST = 0.02
+
+
+def rows(folder):
+    """{set: [(level, worth with no gear, {stat: weight})]}, lowest level first."""
+    out = {}
+    for path in sorted(Path(folder).glob("*.json"), key=lambda path: int(path.stem)):
+        for build, found in json.loads(path.read_text(encoding="utf-8")).items():
+            assert found["dps"] > 1 and found["none"] > 0, f"{build} at {path.stem} does no damage, or is worth nothing"
+            weights = {stat: (round(weight, 2) if weight >= LEAST else 0) for stat, weight in found["weights"].items()}
+            assert max(weights.values()) < 60, f"{build} at {path.stem} has a weight no stat has"
+            # A hunter's attack power is worth the ranged attack power it comes with, as at 60: the
+            # one measured is the attack power of a swing alone, which no piece carries.
+            if "RAP" in weights:
+                weights["AP"] = weights["RAP"]
+            out.setdefault(SETS[build], []).append((int(path.stem), found["none"], weights))
+    for name, (one, other) in MEANS.items():
+        out[name] = [(level, (none + none_2) / 2,
+                      {stat: round((weights[stat] + weights_2.get(stat, 0)) / 2, 2) for stat in weights})
+                     for (level, none, weights), (_, none_2, weights_2) in zip(out[one], out[other])]
+    return out
+
+
+def number(value):
+    return f"{value:.2f}".rstrip("0").rstrip(".")
+
+
+def lua(found):
+    lines = ["local LEVELS = {\n"]
+    for name in ORDER:
+        if name not in found:
+            continue
+        lines.append(f"    [{name}] = {{\n")
+        for level, none, weights in found[name]:
+            stats = ", ".join(f"{stat} = {number(weight)}" for stat, weight in weights.items())
+            lines.append(f"        {{ {level}, {round(none)}, {{ {stats} }} }},\n")
+        lines.append("    },\n")
+    lines.append("}\n")
+    return "".join(lines)
+
+
+def main(folder):
+    path = REPO / "Weights.lua"
+    source = path.read_text(encoding="utf-8")
+    start, end = source.index(BEGIN) + len(BEGIN), source.index(END)
+    found = rows(folder)
+    path.write_text(source[:start] + lua(found) + source[end:], encoding="utf-8", newline="")
+    print(f"{len(found)} sets at {sorted({level for levels in found.values() for level, _, _ in levels})}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

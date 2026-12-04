@@ -12,9 +12,7 @@ With --weights: for each build, the DPS a point of each stat adds over the DPS
 a point of the spec's own stat adds. Hit is measured below what the build
 wears, so that a build at its cap still has a weight for the points before it.
 Intellect, spirit and mana regeneration are measured in a raid as well, the
-build as the simulator has it, and theirs is the mean of the two. Not a
-hunter's: alone it is out of mana inside a minute, and the mean makes too
-little of that.
+build as the simulator has it, and theirs is the mean of the two.
 
 With --caps: the DPS each ten more hit and expertise rating adds, from none on
 gear to 240, to see where they stop being worth what they were.
@@ -593,7 +591,7 @@ def measure_weights(sim, requests):
         unit = gains[first]
         weights = {weighed[stat][0]: gains[stat] / unit for stat in weighed}
         for stat in (INTELLECT, SPIRIT, MP5):
-            if stat in weighed and weighed is not HUNTER:
+            if stat in weighed:
                 in_raid = raid_gain(cli, request, first, weighed[first][1], stat, weighed[stat][1])
                 weights[weighed[stat][0]] = (weights[weighed[stat][0]] + in_raid) / 2
         print(f"-- {name}: {cls} {tree} {variant or ''}, {plain:.0f} dps, {unit:.3f} a point", flush=True)

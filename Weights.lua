@@ -121,15 +121,15 @@ local RETRIBUTION = { AP = 1, STR = 2.2, AGI = 2.16, INT = 2.07, DMG = 2.17, HOL
 
 -- Each tree on the simulator's site's build for it, all three ranged. Attack
 -- power on gear is ranged attack power too, and is worth what that is.
--- Intellect and mana regeneration are as measured alone, not the mean with a
--- raid: a hunter with no one's buffs is out of mana inside a minute, and with
--- the mean a change of gear came to a quarter to a half more than was said.
--- They are measured on a gain. A loss costs more, by up to half again.
-local HUNTER_BM = { AGI = 1, INT = 1.43, RAP = 0.36, AP = 0.36, HIT = 1.29, CRIT = 1, HASTE = 0.47, MP5 = 1, RDPS = 2.96,
+-- Intellect and mana regeneration are the mean of alone and a raid, as every
+-- caster's are. Alone a hunter is out of mana inside a minute and intellect is
+-- worth more than agility, 1.4 to 2 a point, which put a caster's staff in a
+-- hunter's hands; in a raid it is worth 0.36 and mana regeneration nothing.
+local HUNTER_BM = { AGI = 1, INT = 0.9, RAP = 0.36, AP = 0.36, HIT = 1.29, CRIT = 1, HASTE = 0.47, MP5 = 0.5, RDPS = 2.96,
     STA = 0.2, ARMOR = 0.01 }
-local HUNTER_MM = { AGI = 1, INT = 2, RAP = 0.38, AP = 0.38, HIT = 1.17, CRIT = 0.87, HASTE = 0.57, MP5 = 1.42, RDPS = 3.5,
+local HUNTER_MM = { AGI = 1, INT = 1.19, RAP = 0.38, AP = 0.38, HIT = 1.17, CRIT = 0.87, HASTE = 0.57, MP5 = 0.73, RDPS = 3.5,
     STA = 0.2, ARMOR = 0.01 }
-local HUNTER_SV = { AGI = 1, INT = 1.62, RAP = 0.34, AP = 0.34, HIT = 1, CRIT = 0.76, HASTE = 0.57, MP5 = 1.22, RDPS = 3.13,
+local HUNTER_SV = { AGI = 1, INT = 0.98, RAP = 0.34, AP = 0.34, HIT = 1, CRIT = 0.76, HASTE = 0.57, MP5 = 0.62, RDPS = 3.13,
     STA = 0.2, ARMOR = 0.01 }
 
 -- Each tree on the simulator's site's build for it: Mutilate, Sinister Strike with a slow main hand, Hemorrhage.
@@ -220,7 +220,7 @@ end
 local BASE = {
     [ARMS] = 435, [FURY] = 620, [FURY_2H] = 425, [PROTECTION] = 125,
     [HOLY_PALADIN] = 1075, [PROTECTION_PALADIN] = 130, [RETRIBUTION] = 1410,
-    [HUNTER_BM] = 635, [HUNTER_MM] = 375, [HUNTER_SV] = 350,
+    [HUNTER_BM] = 675, [HUNTER_MM] = 440, [HUNTER_SV] = 400,
     [ASSASSINATION] = 1090, [COMBAT] = 560, [SUBTLETY] = 700,
     [DISCIPLINE] = 945, [HOLY] = 665, [SHADOW] = 645,
     [ELEMENTAL] = 355, [ENHANCEMENT] = 1440, [RESTORATION_SHAMAN] = 1040,
@@ -302,6 +302,176 @@ local CAPS = {
     [BALANCE] = { SHIT = { { 120, 1 } } },
     [FERAL] = { HIT = { { 60, 1 } }, EXP = EXPERTISE_CAP },
 }
+
+-- What a spec's stats are worth on the way to 60, where they are not worth
+-- what they are at 60: agility gives a low level more crit a point, and a crit
+-- less damage, and what a character is with nothing on is another share of it.
+-- For each set, { level, what the character is worth at it with no gear, the
+-- weights measured at it }, lowest level first. Between two levels, and
+-- between the last and 60, a weight is straight from one to the other; below
+-- the first it is the first's.
+--
+-- Measured with the simulator set to the level, see pipeline/level_sim.py and
+-- pipeline/measure_levels.py: the spec's build as far as the level's talents
+-- reach, its spells at the ranks the level has, typical gear of the level, and
+-- an enemy of the level in fights of 20, 30 and 60 seconds. Damage specs only:
+-- a tank's and a healer's are their level 60 weights at every level.
+-- A stat not named in a row was not measured, stamina and armor, and is worth
+-- what it is at 60.
+-- BEGIN LEVELS: written by pipeline/level_weights.py
+local LEVELS = {
+    [ARMS] = {
+        { 20, 101, { AP = 1, STR = 2, AGI = 0.59, HIT = 0.51, CRIT = 0.36, HASTE = 0.46, EXP = 0.51, MDPS = 13.29, ODPS = 0 } },
+        { 30, 406, { AP = 1, STR = 2, AGI = 1.2, HIT = 1.05, CRIT = 1.02, HASTE = 1.06, EXP = 1.05, MDPS = 12.58, ODPS = 0 } },
+        { 40, 751, { AP = 1, STR = 2, AGI = 1.5, HIT = 1.67, CRIT = 1.56, HASTE = 0.93, EXP = 1.67, MDPS = 12.75, ODPS = 0 } },
+        { 50, 746, { AP = 1, STR = 2, AGI = 1.48, HIT = 2.12, CRIT = 1.82, HASTE = 1.57, EXP = 2.12, MDPS = 13.36, ODPS = 0 } },
+    },
+    [FURY] = {
+        { 20, 124, { AP = 1, STR = 2, AGI = 0.61, HIT = 0.59, CRIT = 0.39, HASTE = 0.49, EXP = 0.59, MDPS = 8.3, ODPS = 4.23 } },
+        { 30, 178, { AP = 1, STR = 2, AGI = 0.68, HIT = 0.82, CRIT = 0.57, HASTE = 0.68, EXP = 0.88, MDPS = 7.6, ODPS = 4.96 } },
+        { 40, 356, { AP = 1, STR = 2, AGI = 0.69, HIT = 1.43, CRIT = 0.73, HASTE = 0.73, EXP = 1.4, MDPS = 7.66, ODPS = 5.22 } },
+        { 50, 429, { AP = 1, STR = 2, AGI = 0.78, HIT = 1.42, CRIT = 0.96, HASTE = 0.77, EXP = 1.44, MDPS = 7.57, ODPS = 5.15 } },
+    },
+    [FURY_2H] = {
+        { 20, 121, { AP = 1, STR = 2, AGI = 0.59, HIT = 0.58, CRIT = 0.38, HASTE = 0.42, EXP = 0.6, MDPS = 12.88, ODPS = 0 } },
+        { 30, 217, { AP = 1, STR = 2, AGI = 0.67, HIT = 0.8, CRIT = 0.56, HASTE = 0.99, EXP = 0.84, MDPS = 12.49, ODPS = 0 } },
+        { 40, 307, { AP = 1, STR = 2, AGI = 0.86, HIT = 1.39, CRIT = 0.89, HASTE = 1.2, EXP = 1.35, MDPS = 12.63, ODPS = 0 } },
+        { 50, 453, { AP = 1, STR = 2, AGI = 0.9, HIT = 1.89, CRIT = 1.1, HASTE = 1.39, EXP = 1.93, MDPS = 12.31, ODPS = 0 } },
+    },
+    [RETRIBUTION] = {
+        { 20, 425, { AP = 1, STR = 2, AGI = 0.77, HIT = 0.94, CRIT = 0.55, HASTE = 0.42, EXP = 0.64, MDPS = 14.11, ODPS = 0, INT = 0.57, DMG = 2.1, ARCANE = 0, FIRE = 0, FROST = 0, HOLY = 2.1, NATURE = 0, SHADOW = 0, PIERCE = 0.23 } },
+        { 30, 411, { AP = 1, STR = 2, AGI = 0.79, HIT = 1.38, CRIT = 0.69, HASTE = 0, EXP = 1.14, MDPS = 14.28, ODPS = 0, INT = 0.22, DMG = 1.31, ARCANE = 0, FIRE = 0, FROST = 0, HOLY = 1.31, NATURE = 0, SHADOW = 0, PIERCE = 0.12 } },
+        { 40, 856, { AP = 1, STR = 2, AGI = 1.39, HIT = 2.28, CRIT = 1.5, HASTE = 1.81, EXP = 1.74, MDPS = 13.93, ODPS = 0, INT = 1.97, DMG = 1.97, ARCANE = 0, FIRE = 0, FROST = 0, HOLY = 1.97, NATURE = 0, SHADOW = 0, PIERCE = 0.25 } },
+        { 50, 1254, { AP = 1, STR = 2.18, AGI = 1.61, HIT = 3.37, CRIT = 2.04, HASTE = 1.05, EXP = 2.57, MDPS = 13.85, ODPS = 0, INT = 3.19, DMG = 2.22, ARCANE = 0, FIRE = 0, FROST = 0, HOLY = 2.22, NATURE = 0, SHADOW = 0, PIERCE = 0.32 } },
+    },
+    [HUNTER_BM] = {
+        { 20, 193, { AGI = 1, INT = 0.08, RAP = 0.42, AP = 0.42, HIT = 0.31, CRIT = 0.21, HASTE = 0.14, MP5 = 0.13, RDPS = 3.8 } },
+        { 30, 318, { AGI = 1, INT = 0.11, RAP = 0.42, AP = 0.42, HIT = 0.47, CRIT = 0.32, HASTE = 0.2, MP5 = 0.18, RDPS = 3.68 } },
+        { 40, 462, { AGI = 1, INT = 0, RAP = 0.4, AP = 0.4, HIT = 0.65, CRIT = 0.51, HASTE = 0.27, MP5 = 0, RDPS = 3.3 } },
+        { 50, 655, { AGI = 1, INT = 0.16, RAP = 0.4, AP = 0.4, HIT = 0.86, CRIT = 0.65, HASTE = 0.37, MP5 = 0, RDPS = 3.19 } },
+    },
+    [HUNTER_MM] = {
+        { 20, 127, { AGI = 1, INT = 0, RAP = 0.44, AP = 0.44, HIT = 0.21, CRIT = 0.15, HASTE = 0.15, MP5 = 0, RDPS = 4.02 } },
+        { 30, 208, { AGI = 1, INT = 0.65, RAP = 0.43, AP = 0.43, HIT = 0.36, CRIT = 0.25, HASTE = 0.22, MP5 = 0.35, RDPS = 3.75 } },
+        { 40, 332, { AGI = 1, INT = 0.55, RAP = 0.41, AP = 0.41, HIT = 0.51, CRIT = 0.45, HASTE = 0.27, MP5 = 0.23, RDPS = 3.26 } },
+        { 50, 428, { AGI = 1, INT = 0.56, RAP = 0.4, AP = 0.4, HIT = 0.72, CRIT = 0.6, HASTE = 0.27, MP5 = 0.25, RDPS = 3.18 } },
+    },
+    [HUNTER_SV] = {
+        { 20, 124, { AGI = 1, INT = 0.03, RAP = 0.44, AP = 0.44, HIT = 0.22, CRIT = 0.15, HASTE = 0.14, MP5 = 0.05, RDPS = 4.14 } },
+        { 30, 191, { AGI = 1, INT = 0.12, RAP = 0.44, AP = 0.44, HIT = 0.35, CRIT = 0.24, HASTE = 0.21, MP5 = 0.2, RDPS = 4.07 } },
+        { 40, 266, { AGI = 1, INT = 0, RAP = 0.39, AP = 0.39, HIT = 0.4, CRIT = 0.3, HASTE = 0.28, MP5 = 0, RDPS = 3.46 } },
+        { 50, 369, { AGI = 1, INT = 0.46, RAP = 0.37, AP = 0.37, HIT = 0, CRIT = 0.44, HASTE = 0.36, MP5 = 0.13, RDPS = 3.32 } },
+    },
+    [ASSASSINATION] = {
+        { 20, 116, { AP = 1, STR = 1, AGI = 1.46, HIT = 0.45, CRIT = 0.35, HASTE = 0.28, EXP = 0.4, MDPS = 9.4, ODPS = 3.37 } },
+        { 30, 224, { AP = 1, STR = 1, AGI = 1.51, HIT = 0.63, CRIT = 0.55, HASTE = 0.37, EXP = 0.52, MDPS = 8.71, ODPS = 3.23 } },
+        { 40, 441, { AP = 1, STR = 1, AGI = 1.64, HIT = 0.9, CRIT = 0.88, HASTE = 0.42, EXP = 0.77, MDPS = 7.06, ODPS = 3.74 } },
+        { 50, 688, { AP = 1, STR = 1, AGI = 1.67, HIT = 1.12, CRIT = 1.15, HASTE = 0.53, EXP = 0.96, MDPS = 7, ODPS = 3.69 } },
+    },
+    [COMBAT] = {
+        { 20, 107, { AP = 1, STR = 1, AGI = 1.47, HIT = 0.38, CRIT = 0.35, HASTE = 0.25, EXP = 0.34, MDPS = 10.43, ODPS = 3.07 } },
+        { 30, 195, { AP = 1, STR = 1, AGI = 1.52, HIT = 0.61, CRIT = 0.55, HASTE = 0.33, EXP = 0.55, MDPS = 10.38, ODPS = 3.07 } },
+        { 40, 260, { AP = 1, STR = 1, AGI = 1.51, HIT = 0.75, CRIT = 0.71, HASTE = 0.49, EXP = 0.69, MDPS = 9.37, ODPS = 4.1 } },
+        { 50, 459, { AP = 1, STR = 1, AGI = 1.51, HIT = 0.67, CRIT = 0.87, HASTE = 0.5, EXP = 0.84, MDPS = 9.1, ODPS = 3.51 } },
+    },
+    [SUBTLETY] = {
+        { 20, 83, { AP = 1, STR = 1, AGI = 1.46, HIT = 0.43, CRIT = 0.34, HASTE = 0.29, EXP = 0.38, MDPS = 10.53, ODPS = 3.33 } },
+        { 30, 122, { AP = 1, STR = 1, AGI = 1.47, HIT = 0.6, CRIT = 0.51, HASTE = 0.38, EXP = 0.51, MDPS = 10.65, ODPS = 3.35 } },
+        { 40, 346, { AP = 1, STR = 1, AGI = 1.52, HIT = 0.47, CRIT = 0.72, HASTE = 0.42, EXP = 0.47, MDPS = 8.43, ODPS = 2.73 } },
+        { 50, 488, { AP = 1, STR = 1, AGI = 1.5, HIT = 0.94, CRIT = 0.85, HASTE = 0.65, EXP = 0.8, MDPS = 8.02, ODPS = 2.66 } },
+    },
+    [SHADOW] = {
+        { 20, 111, { DMG = 1, ARCANE = 0, FIRE = 0, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 1, PIERCE = 0.71, SHIT = 0, SCRIT = 0.07, HASTE = 0, INT = 0.13, SPI = 0.07, MP5 = 0.16 } },
+        { 30, 172, { DMG = 1, ARCANE = 0, FIRE = 0, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 1, PIERCE = 1.09, SHIT = 0, SCRIT = 0.12, HASTE = 0, INT = 0.59, SPI = 0.02, MP5 = 0.47 } },
+        { 40, 338, { DMG = 1, ARCANE = 0, FIRE = 0, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 1, PIERCE = 1.33, SHIT = 0, SCRIT = 0.19, HASTE = 0, INT = 0.5, SPI = 0.04, MP5 = 0.34 } },
+        { 50, 524, { DMG = 1, ARCANE = 0, FIRE = 0, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 1, PIERCE = 1.33, SHIT = 0, SCRIT = 0.5, HASTE = 0, INT = 0.19, SPI = 0, MP5 = 0.09 } },
+    },
+    [ELEMENTAL] = {
+        { 20, 104, { DMG = 1, ARCANE = 0, FIRE = 0.18, FROST = 0, HOLY = 0, NATURE = 0.82, SHADOW = 0, PIERCE = 0.79, SHIT = 0.18, SCRIT = 0.07, HASTE = 0.17, INT = 0.55, SPI = 0.02, MP5 = 0.41 } },
+        { 30, 157, { DMG = 1, ARCANE = 0, FIRE = 0.15, FROST = 0, HOLY = 0, NATURE = 0.84, SHADOW = 0, PIERCE = 0.83, SHIT = 0.28, SCRIT = 0.1, HASTE = 0.13, INT = 0.51, SPI = 0.02, MP5 = 0.42 } },
+        { 40, 276, { DMG = 1, ARCANE = 0, FIRE = 0.14, FROST = 0, HOLY = 0, NATURE = 0.86, SHADOW = 0, PIERCE = 1.02, SHIT = 0.48, SCRIT = 0.28, HASTE = 0.25, INT = 0.6, SPI = 0, MP5 = 0.39 } },
+        { 50, 355, { DMG = 1, ARCANE = 0, FIRE = 0.12, FROST = 0, HOLY = 0, NATURE = 0.88, SHADOW = 0, PIERCE = 1.19, SHIT = 0.67, SCRIT = 0.37, HASTE = 0.28, INT = 0.85, SPI = 0.04, MP5 = 0.65 } },
+    },
+    [ENHANCEMENT] = {
+        { 20, 310, { AP = 1, STR = 2, AGI = 0.51, HIT = 0.86, CRIT = 0.42, HASTE = 0, EXP = 0.63, MDPS = 13.27, ODPS = 0, INT = 1.1, DMG = 1.16, ARCANE = 0, FIRE = 0.72, FROST = 0, HOLY = 0, NATURE = 0.44, SHADOW = 0, PIERCE = 0.83 } },
+        { 30, 904, { AP = 1, STR = 2, AGI = 0.97, HIT = 1.93, CRIT = 1.11, HASTE = 0.75, EXP = 1.06, MDPS = 13.29, ODPS = 0, INT = 1.67, DMG = 1.36, ARCANE = 0, FIRE = 0.96, FROST = 0, HOLY = 0, NATURE = 0.4, SHADOW = 0, PIERCE = 1.01 } },
+        { 40, 1034, { AP = 1, STR = 2, AGI = 1.04, HIT = 2.65, CRIT = 1.41, HASTE = 0.65, EXP = 1.65, MDPS = 13.24, ODPS = 0, INT = 2.42, DMG = 1.26, ARCANE = 0, FIRE = 0.66, FROST = 0, HOLY = 0, NATURE = 0.6, SHADOW = 0, PIERCE = 1.31 } },
+        { 50, 1201, { AP = 1, STR = 2, AGI = 1.16, HIT = 3.69, CRIT = 2.03, HASTE = 1.18, EXP = 2.41, MDPS = 13.17, ODPS = 0, INT = 2.77, DMG = 1.25, ARCANE = 0, FIRE = 0.57, FROST = 0, HOLY = 0, NATURE = 0.68, SHADOW = 0, PIERCE = 1.68 } },
+    },
+    [ARCANE_MAGE] = {
+        { 20, 108, { DMG = 1, ARCANE = 1, FIRE = 0, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 0.76, SHIT = 0.19, SCRIT = 0.06, HASTE = 0, INT = 0.03, SPI = 0, MP5 = 0 } },
+        { 30, 200, { DMG = 1, ARCANE = 0.84, FIRE = 0.16, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.1, SHIT = 0.39, SCRIT = 0.12, HASTE = 0.2, INT = 0.69, SPI = 0.11, MP5 = 0.31 } },
+        { 40, 321, { DMG = 1, ARCANE = 0.86, FIRE = 0.14, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.27, SHIT = 0.53, SCRIT = 0.3, HASTE = 0.26, INT = 0.79, SPI = 0.07, MP5 = 0.11 } },
+        { 50, 441, { DMG = 1, ARCANE = 0.87, FIRE = 0.13, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.47, SHIT = 0.73, SCRIT = 0.4, HASTE = 2.03, INT = 0.82, SPI = 0.06, MP5 = 0.09 } },
+    },
+    [FIRE_MAGE] = {
+        { 20, 84, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 0.82, SHIT = 0.17, SCRIT = 0.07, HASTE = 0.12, INT = 0.25, SPI = 0.06, MP5 = 0.17 } },
+        { 30, 166, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.07, SHIT = 0.3, SCRIT = 0.18, HASTE = 0.03, INT = 0.33, SPI = 0.04, MP5 = 0.18 } },
+        { 40, 265, { DMG = 1, ARCANE = 0.23, FIRE = 0.77, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.34, SHIT = 0.5, SCRIT = 0.3, HASTE = 1.14, INT = 0.32, SPI = 0.09, MP5 = 0.12 } },
+        { 50, 377, { DMG = 1, ARCANE = 0.22, FIRE = 0.78, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.26, SHIT = 0.84, SCRIT = 0.42, HASTE = 0.16, INT = 0.38, SPI = 0.12, MP5 = 0.15 } },
+    },
+    [FROSTFIRE_MAGE] = {
+        { 20, 82, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 0.81, SHIT = 0.16, SCRIT = 0.07, HASTE = 0.1, INT = 0.22, SPI = 0.08, MP5 = 0.2 } },
+        { 30, 165, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.06, SHIT = 0.3, SCRIT = 0.18, HASTE = 0.03, INT = 0.33, SPI = 0.06, MP5 = 0.21 } },
+        { 40, 177, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.06, SHIT = 0.39, SCRIT = 0.28, HASTE = 1.3, INT = 0.28, SPI = 0.08, MP5 = 0.14 } },
+        { 50, 294, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.2, SHIT = 0, SCRIT = 0.49, HASTE = 0.62, INT = 0.21, SPI = 0.08, MP5 = 0.03 } },
+    },
+    [FROST_MAGE] = {
+        { 20, 82, { DMG = 1, ARCANE = 0, FIRE = 0, FROST = 1, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 0.74, SHIT = 0, SCRIT = 0.08, HASTE = 0.17, INT = 0.04, SPI = 0, MP5 = 0 } },
+        { 30, 123, { DMG = 1, ARCANE = 0, FIRE = 0, FROST = 1, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 0.85, SHIT = 0, SCRIT = 0.15, HASTE = 0.24, INT = 0.06, SPI = 0, MP5 = 0 } },
+        { 40, 208, { DMG = 1, ARCANE = 0, FIRE = 0, FROST = 1, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.13, SHIT = 0, SCRIT = 0.2, HASTE = 0.33, INT = 0.07, SPI = 0, MP5 = 0 } },
+        { 50, 362, { DMG = 1, ARCANE = 0, FIRE = 0, FROST = 1, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.16, SHIT = 0, SCRIT = 0.33, HASTE = 0.63, INT = 0.12, SPI = 0, MP5 = 0.04 } },
+    },
+    [AFFLICTION] = {
+        { 20, 90, { DMG = 1, ARCANE = 0, FIRE = 0.03, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 1, PIERCE = 0.55, SHIT = 0.02, SCRIT = 0.08, HASTE = 0.07, INT = 0.27, SPI = 0, MP5 = 0.15 } },
+        { 30, 122, { DMG = 1, ARCANE = 0, FIRE = 0, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 1, PIERCE = 0.67, SHIT = 0.03, SCRIT = 0.12, HASTE = 0.17, INT = 0.33, SPI = 0.02, MP5 = 0.2 } },
+        { 40, 135, { DMG = 1, ARCANE = 0, FIRE = 0, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 1, PIERCE = 0, SHIT = 0.03, SCRIT = 0.14, HASTE = 0.18, INT = 0.26, SPI = 0, MP5 = 0.14 } },
+        { 50, 198, { DMG = 1, ARCANE = 0, FIRE = 0.02, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.97, PIERCE = 0.38, SHIT = 0.03, SCRIT = 0.3, HASTE = 0.26, INT = 0.34, SPI = 0.04, MP5 = 0.22 } },
+    },
+    [AFFLICTION_WRACK] = {
+        { 20, 125, { DMG = 1, ARCANE = 0, FIRE = 0.04, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 1, PIERCE = 0.12, SHIT = 0.04, SCRIT = 0.11, HASTE = 0, INT = 0.05, SPI = 0, MP5 = 0 } },
+        { 30, 155, { DMG = 1, ARCANE = 0, FIRE = 0, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 1, PIERCE = 0.1, SHIT = 0.04, SCRIT = 0.2, HASTE = 0, INT = 0.08, SPI = 0, MP5 = 0 } },
+        { 40, 201, { DMG = 1, ARCANE = 0, FIRE = 0, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 1, PIERCE = 0.15, SHIT = 0.04, SCRIT = 0.24, HASTE = 0, INT = 0.08, SPI = 0, MP5 = 0 } },
+        { 50, 276, { DMG = 1, ARCANE = 0, FIRE = 0, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 1, PIERCE = 0.13, SHIT = 0.06, SCRIT = 0.31, HASTE = 0.03, INT = 0.08, SPI = 0, MP5 = 0 } },
+    },
+    [DEMONOLOGY] = {
+        { 20, 72, { DMG = 1, ARCANE = 0, FIRE = 0.61, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.42, PIERCE = 0.4, SHIT = 0.17, SCRIT = 0.07, HASTE = 0.1, INT = 0.44, SPI = 0, MP5 = 0.18 } },
+        { 30, 46, { DMG = 1, ARCANE = 0, FIRE = 0.54, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.46, PIERCE = 0.51, SHIT = 0.21, SCRIT = 0.07, HASTE = 0.15, INT = 0.3, SPI = 0.01, MP5 = 0.2 } },
+        { 40, 188, { DMG = 1, ARCANE = 0, FIRE = 0.52, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.51, PIERCE = 0.57, SHIT = 0.37, SCRIT = 0.14, HASTE = 0.24, INT = 0.34, SPI = 0, MP5 = 0.21 } },
+        { 50, 272, { DMG = 1, ARCANE = 0, FIRE = 0.54, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.48, PIERCE = 0.57, SHIT = 0.52, SCRIT = 0.22, HASTE = 0.34, INT = 0.42, SPI = 0, MP5 = 0.2 } },
+    },
+    [DEMONOLOGY_FIRE] = {
+        { 20, 65, { DMG = 1, ARCANE = 0, FIRE = 0.8, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.23, PIERCE = 0.41, SHIT = 0.18, SCRIT = 0.06, HASTE = 0.1, INT = 0.54, SPI = 0, MP5 = 0.22 } },
+        { 30, 40, { DMG = 1, ARCANE = 0, FIRE = 0.83, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.17, PIERCE = 0.52, SHIT = 0.2, SCRIT = 0.07, HASTE = 0.16, INT = 0.27, SPI = 0, MP5 = 0.19 } },
+        { 40, 182, { DMG = 1, ARCANE = 0, FIRE = 0.83, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.21, PIERCE = 0.57, SHIT = 0.4, SCRIT = 0.13, HASTE = 0.19, INT = 0.33, SPI = 0, MP5 = 0.18 } },
+        { 50, 304, { DMG = 1, ARCANE = 0, FIRE = 0.87, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.13, PIERCE = 0.6, SHIT = 0.56, SCRIT = 0.19, HASTE = 0.28, INT = 0.48, SPI = 0, MP5 = 0.23 } },
+    },
+    [DEMONOLOGY_SHADOW] = {
+        { 20, 79, { DMG = 1, ARCANE = 0, FIRE = 0.42, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.61, PIERCE = 0.39, SHIT = 0.16, SCRIT = 0.07, HASTE = 0.1, INT = 0.33, SPI = 0, MP5 = 0.14 } },
+        { 30, 52, { DMG = 1, ARCANE = 0, FIRE = 0.25, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.75, PIERCE = 0.49, SHIT = 0.21, SCRIT = 0.07, HASTE = 0.13, INT = 0.32, SPI = 0.03, MP5 = 0.2 } },
+        { 40, 194, { DMG = 1, ARCANE = 0, FIRE = 0.2, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.8, PIERCE = 0.57, SHIT = 0.34, SCRIT = 0.15, HASTE = 0.28, INT = 0.36, SPI = 0, MP5 = 0.23 } },
+        { 50, 241, { DMG = 1, ARCANE = 0, FIRE = 0.2, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.83, PIERCE = 0.55, SHIT = 0.47, SCRIT = 0.25, HASTE = 0.39, INT = 0.36, SPI = 0, MP5 = 0.17 } },
+    },
+    [DESTRUCTION] = {
+        { 20, 74, { DMG = 1, ARCANE = 0, FIRE = 0.76, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.28, PIERCE = 0.4, SHIT = 0.17, SCRIT = 0.07, HASTE = 0.08, INT = 0.41, SPI = 0, MP5 = 0.2 } },
+        { 30, 104, { DMG = 1, ARCANE = 0, FIRE = 0.7, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.32, PIERCE = 0.54, SHIT = 0.24, SCRIT = 0.17, HASTE = 0.08, INT = 0.37, SPI = 0, MP5 = 0.2 } },
+        { 40, 131, { DMG = 1, ARCANE = 0, FIRE = 0.72, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.3, PIERCE = 0.71, SHIT = 0.33, SCRIT = 0.2, HASTE = 0.17, INT = 0.39, SPI = 0, MP5 = 0.21 } },
+        { 50, 193, { DMG = 1, ARCANE = 0, FIRE = 0.77, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.23, PIERCE = 0.74, SHIT = 0.03, SCRIT = 0.27, HASTE = 0.23, INT = 0.66, SPI = 0.03, MP5 = 0.31 } },
+    },
+    [BALANCE] = {
+        { 20, 49, { DMG = 1, ARCANE = 0.13, FIRE = 0, FROST = 0, HOLY = 0, NATURE = 0.87, SHADOW = 0, PIERCE = 0.61, SHIT = 0.14, SCRIT = 0.05, HASTE = 0.09, INT = 0.14, SPI = 0, MP5 = 0.19 } },
+        { 30, 70, { DMG = 1, ARCANE = 0.14, FIRE = 0, FROST = 0, HOLY = 0, NATURE = 0.86, SHADOW = 0, PIERCE = 0.56, SHIT = 0, SCRIT = 0.06, HASTE = 0.16, INT = 0.02, SPI = 0, MP5 = 0 } },
+        { 40, 98, { DMG = 1, ARCANE = 0.13, FIRE = 0, FROST = 0, HOLY = 0, NATURE = 0.87, SHADOW = 0, PIERCE = 0.53, SHIT = 0, SCRIT = 0.15, HASTE = 0.2, INT = 0.05, SPI = 0, MP5 = 0 } },
+        { 50, 128, { DMG = 1, ARCANE = 0.13, FIRE = 0, FROST = 0, HOLY = 0, NATURE = 0.87, SHADOW = 0, PIERCE = 0.57, SHIT = 0, SCRIT = 0.18, HASTE = 0.27, INT = 0.05, SPI = 0, MP5 = 0 } },
+    },
+    [FERAL] = {
+        { 20, 191, { AP = 1, STR = 2, AGI = 1.61, HIT = 0.48, CRIT = 0.41, HASTE = 0.35, EXP = 0.45, MDPS = 12.93, ODPS = 0 } },
+        { 30, 377, { AP = 1, STR = 2, AGI = 1.67, HIT = 0.63, CRIT = 0.57, HASTE = 0.37, EXP = 0.61, MDPS = 9.51, ODPS = 0 } },
+        { 40, 543, { AP = 1, STR = 2, AGI = 1.88, HIT = 0.71, CRIT = 0.91, HASTE = 0.32, EXP = 0.69, MDPS = 8.59, ODPS = 0 } },
+        { 50, 846, { AP = 1, STR = 2.23, AGI = 1.89, HIT = 1.2, CRIT = 1.15, HASTE = 1.75, EXP = 1.18, MDPS = 8.63, ODPS = 0 } },
+    },
+}
+-- END LEVELS
 
 -- A tree whose builds are too unlike for one set of weights has one for each,
 -- told apart by a talent. VARIANT[class][tree] is given rank(definitionID),
@@ -408,8 +578,85 @@ end
 -- talents, { rank = function(definitionID), spent = { points in each tree },
 -- twoHand = whether the main hand holds a two-hander },
 -- for the trees that have a set for each of several builds: see VARIANT.
-local expanded = {}
-function ns.WeightsFor(class, tree, build)
+--
+-- `level` is the level the weights are for, 60 without one. Below 60 a set
+-- with LEVELS has NONE as well, what the character is worth at the level with
+-- no gear, and its CAPS are counted from no rating on gear: a weight below 60
+-- is that of the first points.
+local MAX_LEVEL = 60
+
+-- The share of what a spec is worth at 60 with nothing on that it is worth at
+-- a level: see GROWTH.
+function ns.Grown(growth, level)
+    level = math.min(level, MAX_LEVEL)
+    if not growth then return level / MAX_LEVEL end
+    local from = growth[1]
+    for _, to in ipairs(growth) do
+        if level <= to[1] then
+            if to[1] == from[1] then return to[2] end
+            return from[2] + (to[2] - from[2]) * (level - from[1]) / (to[1] - from[1])
+        end
+        from = to
+    end
+    return 1
+end
+
+-- `set` as ns.WeightsFor gives one: { name = weight } with the unit's at 1,
+-- and for a name where its stat stops being worth that.
+local function Expand(short, set, caps)
+    local weights = { BASE = BASE[short] or 0, LIFE = LIFE[short], GROWTH = GROWTH[unitOf[short]], CAPS = {} }
+    for name, weight in pairs(set) do
+        if DPS_WEIGHTS[name] then
+            weights[name] = weight
+        elseif caps[name] then
+            -- Not worth the same to the last point: counted on its own, see Score.lua.
+            table.insert(weights.CAPS, { keys = STAT_KEYS[name], weight = weight, stretches = caps[name] })
+        else
+            for _, key in ipairs(STAT_KEYS[name]) do weights[key] = weight end
+        end
+    end
+    return weights
+end
+
+-- A set's weights at a level below 60, between the two levels measured that it lies between.
+local function AtLevel(short, level)
+    local rows, unit, caps = LEVELS[short], unitOf[short], CAPS[short] or {}
+    -- Level 60 is the last of them: its weights for the first points of each stat.
+    local top, first = {}, {}
+    for name, weight in pairs(short) do
+        top[name] = weight / short[unit] * (caps[name] and caps[name][1][2] or 1)
+    end
+    for name, stretches in pairs(caps) do
+        first[name] = {}
+        for i, stretch in ipairs(stretches) do first[name][i] = { stretch[1], stretch[2] / stretches[1][2] } end
+    end
+    local from, to = rows[1], rows[1]
+    for i = 1, #rows + 1 do
+        to = rows[i] or { MAX_LEVEL, BASE[short] or 0, top }
+        if level <= to[1] then break end
+        from = to
+    end
+    local share = to[1] > from[1] and (level - from[1]) / (to[1] - from[1]) or 0
+    local names, set = {}, {}
+    for _, row in ipairs({ top, from[3], to[3] }) do
+        for name in pairs(row) do names[name] = true end
+    end
+    for name in pairs(names) do
+        local low, high = from[3][name] or top[name] or 0, to[3][name] or top[name] or 0
+        set[name] = low + (high - low) * share
+    end
+    local weights = Expand(short, set, first)
+    weights.NONE = from[2] + (to[2] - from[2]) * share
+    if level < from[1] then
+        -- Below the first level measured: its worth, by how the spec's grows.
+        local growth = GROWTH[unit]
+        weights.NONE = from[2] * ns.Grown(growth, level) / ns.Grown(growth, from[1])
+    end
+    return weights
+end
+
+local expanded, levelled = {}, {}
+function ns.WeightsFor(class, tree, build, level)
     local sets = CLASS_WEIGHTS[class]
     if not sets then return nil end
     local short = sets[tree] or sets[sets.default]
@@ -419,22 +666,16 @@ function ns.WeightsFor(class, tree, build)
     elseif build and variant then
         short = variant(build.rank, build.spent, build) or short
     end
+    if level and level < MAX_LEVEL and LEVELS[short] then
+        levelled[short] = levelled[short] or {}
+        levelled[short][level] = levelled[short][level] or AtLevel(short, level)
+        return levelled[short][level]
+    end
     local weights = expanded[short]
     if not weights then
-        local unit = unitOf[short]
-        local caps = CAPS[short] or {}
-        weights = { BASE = BASE[short] or 0, LIFE = LIFE[short], GROWTH = GROWTH[unit], CAPS = {} }
-        for name, weight in pairs(short) do
-            weight = weight / short[unit]
-            if DPS_WEIGHTS[name] then
-                weights[name] = weight
-            elseif caps[name] then
-                -- Not worth the same to the last point: counted on its own, see Score.lua.
-                table.insert(weights.CAPS, { keys = STAT_KEYS[name], weight = weight, stretches = caps[name] })
-            else
-                for _, key in ipairs(STAT_KEYS[name]) do weights[key] = weight end
-            end
-        end
+        local unit, set = unitOf[short], {}
+        for name, weight in pairs(short) do set[name] = weight / short[unit] end
+        weights = Expand(short, set, CAPS[short] or {})
         expanded[short] = weights
     end
     return weights
