@@ -2,7 +2,8 @@
 -- opened by a button in its title bar. A dropdown chooses what it shows:
 -- every slot's best few, the same by the location they come from, the one
 -- best location, or a route to every slot; and, a level down, the spec to
--- score as and a second to hear about on tooltips. Its Browse button opens the
+-- score as and a second to hear about on tooltips, which the lists can be
+-- turned to. Its Browse button opens the
 -- journal, which is where gear is searched. Built from the game's own frame,
 -- list, dropdown, button and font templates.
 local _, ns = ...
@@ -20,6 +21,9 @@ local GROUPINGS = { "By slot", "By location", "Best location", "Route" }
 -- is scored as, which is the one the talents make unless another is chosen,
 -- and a second, which tooltips say a piece is an upgrade for.
 local SCORE_AS, AUTO, ALSO_FOR, NO_SECOND = "Score as", "Auto (%s)", "Also show for", "None"
+-- Above them all once there is a second spec, one for each of the two: which
+-- the lists are for, here and in the journal.
+local LIST_FOR = "For %s"
 -- Under the best location or a route: what it gains in all, and how many
 -- locations it takes.
 local TOTAL, TOTAL_ONE = "Total: %s in %d locations", "Total: %s in 1 location"
@@ -217,7 +221,7 @@ local function ShowByPlace(list, total)
         local gain = 0
         for _, most in pairs(best) do gain = gain + most end
         elements[#elements + 1] = {
-            header = (places == 1 and TOTAL_ONE or TOTAL):format(ns.GainText(gain), places),
+            header = (places == 1 and TOTAL_ONE or TOTAL):format(ns.Listed(ns.GainText, gain), places),
         }
     end
     scrollBox:SetDataProvider(CreateDataProvider(elements), ScrollBoxConstants.RetainScrollPosition)
@@ -237,17 +241,17 @@ local shown = BY_SLOT
 -- a route, in the order to go. The last two end with what they gain in all.
 local function Refresh()
     -- The title says which spec the numbers are scored for.
-    local spec = ns.ScoredAs()
+    local spec = ns.ListedSpec()
     if panel.TitleText then panel.TitleText:SetText(spec and SCORED:format(TITLE, spec) or TITLE) end
     local list
     if shown == ROUTE then
-        list, loading = ns.Route()
+        list, loading = ns.Listed(ns.Route)
     elseif shown == BEST_PLACE then
-        list, loading = ns.BestPlace()
+        list, loading = ns.Listed(ns.BestPlace)
     elseif shown == BY_PLACE then
-        list, loading = ns.UpgradesByPlace()
+        list, loading = ns.Listed(ns.UpgradesByPlace)
     else
-        list, loading = ns.AllUpgrades(TOP_PER_SLOT, nil, nil, true)
+        list, loading = ns.Listed(ns.AllUpgrades, TOP_PER_SLOT, nil, nil, true)
     end
     if shown == BY_SLOT then
         ShowBySlot(list)
@@ -277,11 +281,31 @@ local function IsSpec(choice)
 end
 local function SetSpec(choice)
     ns.DB()[choice[1]] = choice[2] or nil
+    -- A list for the second spec goes back to the spec played.
+    ns.ListSecond(false)
     ns.ResetWeights()
     ns.ResetUpgrades()
     Refresh()
+    ns.RefreshJournal()
+end
+-- Whether the lists, here and in the journal, are for the second spec.
+local function IsFor(second)
+    return select(2, ns.ListedSpec()) == second
+end
+local function ListFor(second)
+    ns.ListSecond(second)
+    Refresh()
+    ns.RefreshJournal()
+    scrollBox:ScrollToBegin()
 end
 grouping:SetupMenu(function(_, root)
+    -- With a second spec, the lists can be turned to it: "For Protection".
+    local second = ns.SecondSpec()
+    if second then
+        root:CreateRadio(LIST_FOR:format(ns.ScoredAs()), IsFor, ListFor, false)
+        root:CreateRadio(LIST_FOR:format(second), IsFor, ListFor, true)
+        root:CreateDivider()
+    end
     for choice, name in ipairs(GROUPINGS) do root:CreateRadio(name, IsShown, Show, choice) end
     local specs, auto = ns.SpecChoices()
     if #specs == 0 then return end

@@ -961,6 +961,46 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.hoverItem(99213), "Beast Mastery downgrade -2.8%")
         self.assertEqual(self.w.hoverItem(99212), "Beast Mastery upgrade +3.6%")
 
+    def test_the_lists_can_be_turned_to_the_second_spec(self):
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        vest = {"loc": "INVTYPE_CHEST", "class": 4, "sub": 2}
+        self.item(99052, name="Strong Vest", stats={"ITEM_MOD_STRENGTH_SHORT": 20}, **vest)
+        self.item(99050, name="Stout Vest", stats={"ITEM_MOD_STAMINA_SHORT": 10}, **vest)
+        # 10399 Blackened Defias Armor, a real drop: here all stamina, a tank's piece and not Arms'.
+        self.item(10399, name="Blackened Defias Armor", req=15, stats={"ITEM_MOD_STAMINA_SHORT": 14}, **vest)
+        self.equip(s5=99052)
+        self.open_panel()
+        panel, journal = self.lua.globals().BetterGearUpgradesPanel, self.lua.globals().BetterGearUpgradesJournal
+        self.assertNotIn("Blackened Defias Armor", self.w.panelRows())
+        # With no second spec there is nothing to turn the lists to.
+        self.assertEqual(self.w.choose(self.w.grouping, "By slot"), "[By slot], By location, Best location, Route")
+        self.w.choose(self.w.grouping, "Also show for > Protection")
+        self.assertEqual(self.w.choose(self.w.grouping, "For Protection"),
+                         "[For Arms], For Protection, [By slot], By location, Best location, Route")
+        self.assertEqual(panel.TitleText.text, "Upgrades: Protection")
+        # As the tooltip has it: 7.2 over the vest worn, of the 46.4 a tank is worth with it on.
+        self.assertIn("Blackened Defias Armor | +16% | Drop: Edwin VanCleef, Area1581", self.w.panelRows())
+        # The slot on the character still speaks for the spec played.
+        self.assertNotIn("Blackened Defias Armor", self.w.hoverSlot(5))
+        # A better vest for a tank in the bank is what the list's gains are over.
+        self.w.bank[1] = 99050
+        self.w.fire("BANKFRAME_OPENED")
+        self.w.fire("BANKFRAME_CLOSED")
+        self.w.runTimers()
+        self.assertIn("Blackened Defias Armor | +8.1% | Drop: Edwin VanCleef, Area1581", self.w.panelRows())
+        # The journal follows, and says whose gear it is.
+        self.w.click("Browse")
+        self.assertEqual(journal.TitleText.text, "Gear Journal: Protection")
+        self.assertIn("Blackened Defias Armor | +8.1% | Chest | Drop: Edwin VanCleef, Area1581", self.journal_page())
+        self.w.choose(self.w.grouping, "For Arms")
+        self.assertEqual(panel.TitleText.text, "Upgrades: Arms")
+        self.assertEqual(journal.TitleText.text, "Gear Journal")
+        self.assertNotIn("Blackened Defias Armor", self.w.panelRows())
+        # Another second spec, or none, turns the lists back to the spec played.
+        self.w.choose(self.w.grouping, "For Protection")
+        self.w.choose(self.w.grouping, "Also show for > None")
+        self.assertEqual(panel.TitleText.text, "Upgrades: Arms")
+
     def test_a_second_specs_set_is_counted_on_the_gear_held_for_it(self):
         # Two pieces of a tank's set wait in the bank, none of it worn: the tooltip says 0 of 2, but
         # the gear the second spec is compared with has both, and their bonus.

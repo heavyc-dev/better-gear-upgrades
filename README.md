@@ -98,7 +98,7 @@ Your spec is the talent tree with the most points. Until you spend a point, the 
 
 The panel's dropdown can change it. **Score as** lists your class's specs, with **Auto** first, which follows your talents. Choose another and everything is scored for that spec until you choose Auto again, through respecs and between sessions. A druid's list has **Feral (Bear)**, since talents do not tell a bear from a cat.
 
-**Also show for** chooses a second spec, or None. Nothing but item tooltips changes: a piece that is an upgrade for the second spec gains a line saying so. Because you are not wearing your second spec's gear, the piece is compared with the best you hold for that spec in each slot: what you have on, what is in your bags, and what was in your bank when you last opened it. The addon can only see the bank while it is open, so it remembers the gear there, per character.
+**Also show for** chooses a second spec, or None. A piece that is an upgrade for the second spec gains a line on its tooltip saying so. The dropdown also gains two entries at its top, one for each spec, as `For Arms` and `For Protection`: choose the second and the panel's lists and the journal turn to that spec's upgrades, with its name in their titles, until you choose the first again. The slots on your character keep speaking for the spec you play. Because you are not wearing your second spec's gear, the piece is compared with the best you hold for that spec in each slot: what you have on, what is in your bags, and what was in your bank when you last opened it. The addon can only see the bank while it is open, so it remembers the gear there, per character.
 
 ### What a piece is worth
 

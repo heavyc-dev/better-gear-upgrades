@@ -10,6 +10,8 @@
 local _, ns = ...
 
 local NAME, TITLE = "BetterGearUpgradesJournal", "Gear Journal"
+-- The title when the gear is weighed for the second spec: "Gear Journal: Protection".
+local SCORED = "%s: %s"
 local ALL_SLOTS, NOT_FOUND = "All slots", "Nothing found"
 local LOADING = SEARCH_LOADING_TEXT or "Loading..."
 local LEVEL_WORD = LEVEL or "Level"
@@ -189,7 +191,10 @@ end
 -- start again from the first page.
 local function Refresh(first)
     wanted = search:GetText():lower()
-    list, loading = ns.AllUpgrades(math.huge, Matches, "all", true)
+    -- For the spec the panel's lists are for, and named when that is the second.
+    local spec, second = ns.ListedSpec()
+    if journal.TitleText then journal.TitleText:SetText(second and SCORED:format(TITLE, spec) or TITLE) end
+    list, loading = ns.Listed(ns.AllUpgrades, math.huge, Matches, "all", true)
     if first then page = 1 end
     Render()
 end

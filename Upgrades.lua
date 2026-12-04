@@ -66,7 +66,8 @@ local candidates, candidatesFor
 -- be had now, upgrades counting the levels a route looks ahead, and all gear
 -- over those levels, upgrade or not. Each is { upgrades = best first,
 -- waiting = candidates still to load, done = nothing left to wait for }.
-local results = { now = {}, ahead = {}, all = {} }
+-- Kept apart for the spec played and for the second spec: see ns.Listed.
+local results = { main = { now = {}, ahead = {}, all = {} }, second = { now = {}, ahead = {}, all = {} } }
 -- [itemID] = when it was asked for, and whether the client has answered.
 local requested, answered = {}, {}
 local timeoutQueued
@@ -243,7 +244,9 @@ end
 local carried
 
 local function ForgetResults()
-    for _, cache in pairs(results) do wipe(cache) end
+    for _, spec in pairs(results) do
+        for _, cache in pairs(spec) do wipe(cache) end
+    end
     wipe(practised)
     carried = nil
 end
@@ -310,7 +313,7 @@ function ns.SlotUpgrades(slot, scope)
         ForgetResults()
     end
     local ahead, all = scope ~= nil, scope == "all"
-    local cache = results[scope or "now"]
+    local cache = results[ns.ScoringSecond() and "second" or "main"][scope or "now"]
     local state = cache[slot]
     if state and state.done then return state.upgrades, false end
 
@@ -415,7 +418,7 @@ local function HandPieces(slot)
         piece.link, piece.score = link, ns.HandScore(link, slot)
         if piece.score then pieces[#pieces + 1] = piece end
     end
-    local worn = GetInventoryItemLink("player", slot)
+    local worn = ns.ComparedWith(slot)
     if worn then Add(worn, { worn = true }) end
     for _, piece in ipairs(Carried()) do
         local link = piece[1]
@@ -691,6 +694,31 @@ function ns.Route()
         return placeA < placeB
     end)
     return plan, loading
+end
+
+-- Whether the lists are for the second spec, until the player turns them
+-- back; not remembered.
+local listSecond = false
+
+function ns.ListSecond(on)
+    listSecond = on
+end
+
+-- The spec the lists are for: the second when it is asked for and there is
+-- one, and otherwise the one scored. Nil for a class this addon does not know.
+--   name, isSecond = ns.ListedSpec()
+function ns.ListedSpec()
+    local second = listSecond and ns.SecondSpec()
+    if second then return second, true end
+    return ns.ScoredAs(), false
+end
+
+-- Call one of the lists above, or ns.GainText for a total of one, for the
+-- spec the lists are for. The second spec's is of gear better than the best
+-- the player holds for it, worn, carried or banked.
+function ns.Listed(fn, ...)
+    if select(2, ns.ListedSpec()) then return ns.AsSecond(fn, ...) end
+    return fn(...)
 end
 
 -- Gear, bags, level, talents or quests changed: every answer is stale.

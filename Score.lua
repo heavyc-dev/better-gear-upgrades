@@ -33,7 +33,7 @@ local class = UnitClassBase("player")
 --   worn    = the score of that gear, see WornScore
 --   capped  = [n] = how much it has of the nth of the weights' capped stats
 --   pending = whether a piece of it had yet to load when last compared with
--- Everything below scores in `ctx`, which is `main` but for ns.CompareSecond.
+-- Everything below scores in `ctx`, which is `main` but inside ns.AsSecond.
 local main, second = {}, {}
 local ctx = main
 -- A piece that changes what the character is worth by less than this share
@@ -664,21 +664,56 @@ end
 -- Nil when no second spec is chosen, it is the one already scored, or the
 -- item is no upgrade for it. `level` as for ns.Compare.
 function ns.CompareSecond(item, level)
-    local weights = Resolve(second)
-    if not weights or weights == Resolve(main) then return nil end
-    ctx = second
-    local ok, text = pcall(function()
-        if not second.gear then
-            second.gear = {}
-            second.gear = BestHeld()
-        end
+    local name = ns.SecondSpec()
+    if not name then return nil end
+    local text = ns.AsSecond(function()
         local gain = ns.Compare(item, nil, level)
         return gain and gain > 0 and ns.GainText(gain)
     end)
-    ctx = main
-    if not ok then error(text, 0) end
     if not text then return nil end
-    return ns.SpecName(class, second.key), text
+    return name, text
+end
+
+-- The second spec's name: "Protection". Nil when none is chosen, or it is the
+-- one already scored.
+function ns.SecondSpec()
+    local weights = Resolve(second)
+    if not weights or weights == Resolve(main) then return nil end
+    return ns.SpecName(class, second.key)
+end
+
+local function Prepared(fn, ...)
+    if not second.gear then
+        second.gear = {}
+        second.gear = BestHeld()
+    end
+    return fn(...)
+end
+
+local function Back(before, ok, ...)
+    ctx = before
+    if not ok then error((...), 0) end
+    return ...
+end
+
+-- Score as the second spec, against the best the player holds for it, while
+-- fn runs. Only with a second spec: see ns.SecondSpec.
+--   ... = ns.AsSecond(fn, ...)
+function ns.AsSecond(fn, ...)
+    local before = ctx
+    ctx = second
+    return Back(before, pcall(Prepared, fn, ...))
+end
+
+-- Whether scores are the second spec's just now: inside ns.AsSecond.
+function ns.ScoringSecond()
+    return ctx == second
+end
+
+-- What a piece is compared with in a slot: what is worn, or for the second
+-- spec the best held.
+function ns.ComparedWith(slot)
+    return Worn(slot)
 end
 
 -- What a piece is worth in a hand, to rank the pieces to try together. Nil
