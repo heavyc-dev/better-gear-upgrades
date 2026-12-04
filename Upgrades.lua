@@ -92,6 +92,11 @@ local unreleased, closed = {}, {}
 for id in (ns.unreleased or ""):gmatch("%d+") do unreleased[tonumber(id)] = true end
 for area in (ns.unreleasedZones or ""):gmatch("%d+") do closed[tonumber(area)] = true end
 
+-- [npcID] = true for a creature that was in the game for an event and is
+-- gone: the data still has it, and what it dropped. Super Hogger, of the end
+-- of the beta, dropped legendaries anyone could wield at level 1.
+local GONE = { [278256] = true }
+
 local function BuildCandidates(level)
     candidates = {}
     -- [itemID] = its entry, or false for gear that is not this player's to
@@ -210,7 +215,7 @@ local function SourceText(sources, level, itemID)
             local name, area = strsplit("^", ns.objects[id])
             sourceText, sourcePlace, sourceArea = Place(LABEL.O, name, area)
             sourceArea = tonumber(area)
-        else
+        elseif not GONE[id] then
             local name, area, friendly, npcLevel = strsplit("^", ns.npcs[id])
             sourceArea = tonumber(area)
             if code == "V" then
