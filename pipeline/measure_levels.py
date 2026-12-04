@@ -1,22 +1,29 @@
-"""Measure a spec's weights at a level below 60, with a simulator tree that level_sim.py has set to it.
+"""Measure the damage specs' weights at a level below 60, with a simulator that level_sim.py has set to it.
 
     python pipeline/measure_levels.py <simulator tree> <requests> <level> [build ...]
 
-The tree plays one level, the one level_sim.py wrote into it and it was built at. A character of
-that level is made from the spec's level 60 request, which the requests folder has:
+The simulator plays one level, the one level_sim.py wrote into the tree before it was built. It is
+bin/wowsimcli-<level>.exe of the tree if there is one, bin/wowsimcli.exe if not. A character of the
+level is made from the spec's level 60 request, which the requests folder has:
 
   - talents: the points the level gives, level - 9, spent as the level 60 build spends them, from
     the top of its first tree down
-  - spells: a rotation written here for the spec, simpler than the one for 60, with each spell at the
-    rank the level has learned
+  - spells: the level 60 rotation with each spell at the rank the level has learned, and without
+    what it has not learned. Where a rotation is written here for the spec as well, the one of the
+    two that does more damage.
   - gear: for each slot the piece three quarters of the way up what the simulator's database has for
-    the level, green or blue, by the stats the spec wants. Typical gear, not the best there is.
+    the level, green or blue, of the kind the level 60 build wears there and the armor the class
+    wears at the level, by the addon's score as it is. Typical gear, not the best there is.
   - the enemy: a creature of the character's own level, with the armor the game gives one
+  - the fights: 20, 30 and 60 seconds, the three averaged. What is killed on the way to 60 dies
+    sooner than a boss does, and the long fight is the dungeon's.
 
 It prints what measure_worth.py prints at 60: each stat's weight in the spec's unit, and what the
 character is worth with no gear. Then it changes pieces of the gear for others of the level and sets
 the share of damage each change really makes beside the share the addon would show, by the level's
 own weights and by the ones it has now: level 60's, with the worth of no gear scaled down.
+
+What it finds is kept in <requests>/../levels/<level>.json, a spec a key.
 """
 import copy
 import json
@@ -29,11 +36,21 @@ from pathlib import Path
 import measure_worth as mw
 
 LEVEL_60 = 60
+FIGHTS = (20, 30, 60)  # seconds
 UNCOMMON, RARE = 2, 3
-WEAPON, RANGED_TYPE, TWO_HAND, STAFF, WAND = 13, 14, 4, 8, 5
+WEAPON, RANGED_TYPE, TRINKET = 13, 14, 12
+MAIN_HAND_ONLY, ONE_HAND, OFF_HAND_ONLY, TWO_HAND = 1, 2, 3, 4
+DAGGER, HELD, SHIELD, STAFF = 2, 5, 7, 8
+SHOOTERS, BOWS = {1, 2, 3}, {1, 2}
 # The simulator's item type for each slot of a request's gear, in the request's order.
-SLOT_TYPES = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 11, 12, 12, WEAPON, None, RANGED_TYPE)
+SLOT_TYPES = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 11, TRINKET, TRINKET, WEAPON, WEAPON, RANGED_TYPE)
 ARMOR_SLOTS = {1, 3, 5, 6, 7, 8, 9, 10}
+# The armor a class wears before the level it learns a heavier one, and from it.
+HEAVIER_AT = 40
+ARMOR = {"warrior": (3, 4), "paladin": (3, 4), "hunter": (2, 3), "shaman": (2, 3), "rogue": (2, 2), "druid": (2, 2),
+         "mage": (1, 1), "priest": (1, 1), "warlock": (1, 1)}
+# The arrows a vendor sells, by the level that can shoot them.
+ARROWS = ((40, "JaggedArrow"), (25, "RazorArrow"), (10, "SharpArrow"), (1, "RoughArrow"))
 
 
 def cast(spell, **more):
@@ -52,55 +69,149 @@ def const(value):
     return {"const": {"val": str(value)}}
 
 
-def arms(rank):
-    """Battle stance: the shout kept up, Bloodrage, Overpower when a dodge opens it, Execute at the
-    end, Rend kept on, and Heroic Strike with rage to spare."""
-    shout, rend, strike = rank("BattleShout"), rank("Rend"), rank("HeroicStrike")
-    actions = [
-        when({"auraIsInactive": {"auraId": {"spellId": shout}}}, cast(shout)),
-        {"action": cast(rank("Bloodrage"))},
-        {"action": cast(rank("Overpower"))},
-    ]
+def casts(rank, *names):
+    """Each of the spells the level has learned, cast when it can be, the first first."""
+    return [{"action": cast(rank(name))} for name in names if rank(name)]
+
+
+def kept_up(rank, name):
+    """A spell that leaves something on the caster or the enemy, cast when that is gone."""
+    spell = rank(name)
+    if not spell:
+        return []
+    return [when({"and": {"vals": [{"auraIsInactive": {"auraId": {"spellId": spell}}},
+                                   compare("OpLe", {"dotRemainingTime": {"spellId": {"spellId": spell}}}, const("0s"))]}},
+                 cast(spell))]
+
+
+def warrior(rank):
+    """The shout kept up, Bloodrage, the tree's strike, Overpower when a dodge opens it, Execute at
+    the end, Rend kept on, and Heroic Strike with rage to spare."""
+    actions = kept_up(rank, "BattleShout") + casts(rank, "Bloodrage", "Bloodthirst", "MortalStrike", "Whirlwind", "Overpower")
     if rank("Execute"):
         actions.append(when({"isExecutePhase": {"threshold": "E20"}}, cast(rank("Execute"))))
-    actions += [
-        when(compare("OpLe", {"dotRemainingTime": {"spellId": {"spellId": rend}}}, const("0s")), cast(rend)),
-        when(compare("OpGe", {"currentRage": {}}, const(40)), cast(strike, tag=1)),
-    ]
-    return actions
+    actions += kept_up(rank, "Rend")
+    actions.append(when(compare("OpGe", {"currentRage": {}}, const(40)), cast(rank("HeroicStrike"), tag=1)))
+    return {"written": actions}
+
+
+def rogue(rank):
+    """Slice and Dice kept up, Eviscerate at five points, and the strike the build and its weapon
+    have for making them."""
+    points = {"currentComboPoints": {}}
+    actions = []
+    if rank("SliceAndDice"):
+        dice = rank("SliceAndDice")
+        actions.append(when({"and": {"vals": [{"auraIsInactive": {"auraId": {"spellId": dice}}},
+                                              compare("OpGe", points, const(2))]}}, cast(dice)))
+    actions.append(when(compare("OpGe", points, const(5)), cast(rank("Eviscerate"))))
+    return {"written": actions + casts(rank, "Mutilate", "Hemorrhage", "Backstab", "SinisterStrike")}
+
+
+def hunter(rank):
+    """The Hawk, Serpent Sting kept on, and the shots as they come ready."""
+    return {"written": kept_up(rank, "AspectOfTheHawk") + kept_up(rank, "SerpentSting")
+            + casts(rank, "AimedShot", "MultiShot", "ArcaneShot"),
+            "written, few shots": kept_up(rank, "AspectOfTheHawk") + kept_up(rank, "SerpentSting") + casts(rank, "MultiShot")}
+
+
+def balance(rank):
+    """Moonfire and Insect Swarm kept on, and Wrath or Starfire between."""
+    dots = kept_up(rank, "InsectSwarm") + kept_up(rank, "Moonfire")
+    return {f"written, {filler}": dots + casts(rank, filler) for filler in ("Wrath", "Starfire") if rank(filler)}
 
 
 def fire(rank):
-    """Fire Blast when it is ready and Fireball between, with Evocation when the mana is gone."""
-    fireball = rank("Fireball")
-    return [
-        when(compare("OpLt", {"currentMana": {}}, {"spellCurrentCost": {"spellId": {"spellId": fireball}}}),
-             cast(rank("Evocation"))),
-        {"action": cast(rank("FireBlast"))},
-        {"action": cast(fireball)},
-    ]
+    """Fire Blast when it is ready and Fireball or Scorch between, with Evocation when the mana is gone."""
+    out = {}
+    for filler in ("Fireball", "Scorch"):
+        if rank(filler):
+            out[f"written, {filler}"] = [
+                when(compare("OpLt", {"currentMana": {}}, {"spellCurrentCost": {"spellId": {"spellId": rank(filler)}}}),
+                     cast(rank("Evocation"))),
+                *casts(rank, "FireBlast", filler)]
+    return out
 
 
-# build -> the class's folder in the simulator, its rotation, the armor it wears below 40, the stats
-# its typical gear is chosen by, and whether its weapon is a two-hander or a staff.
-BUILDS = {
-    "Arms": ("warrior", arms, 3, {mw.STRENGTH: 2, mw.AGILITY: 1.5, mw.ATTACK_POWER: 1, mw.STAMINA: 0.5}, TWO_HAND),
-    "Fire": ("mage", fire, 1, {mw.INTELLECT: 1, mw.SPELL_DAMAGE: 1.5, 7: 1.5, mw.SPIRIT: 0.3, mw.STAMINA: 0.3}, STAFF),
-}
+# Rotations written here, each tried beside the level 60 one brought down to the level.
+WRITTEN = {"Arms": warrior, "DpsWarrior": warrior, "Fury2H": warrior,
+           "RogueAssassination": rogue, "RogueCombat": rogue, "RogueSubtlety": rogue,
+           "HunterBM": hunter, "HunterMM": hunter, "HunterSV": hunter, "Balance": balance, "Fire": fire, "FFB": fire}
 
 
-def ranks(sim, folder, level):
-    """rank(name): the highest rank of one of the class's spells that the level has learned."""
-    levels = dict((int(spell), int(at)) for spell, at in re.findall(
-        r"^\t\{ID: (\d+), Name: [^\n]*?SpellLevel: (\d+)",
-        (sim / "sim/core/spelldata/spells_auto_gen.go").read_text(encoding="utf-8"), re.M))
+def spells(sim, folder, level):
+    """rank(name): the highest rank of one of the class's spells that the level has learned.
+    at_level(spell): the same for a spell of any rank, the spell itself if it has no ranks."""
+    # A spell the game gives no level is written as of 60 and marked. A talent's is had with the
+    # talent; any other is the endgame's, taught by a book or a quest at 60.
+    trees = json.loads((sim / f"ui/sim/talents/trees/{folder}.json").read_text(encoding="utf-8"))
+    talent = {entry["spellId"] for tree in trees for entry in tree["talents"]}
+    levels = {}
+    for line in (sim / "sim/core/spelldata/spells_auto_gen.go").read_text(encoding="utf-8").splitlines():
+        found = re.match(r"	\{ID: (\d+), .*?SpellLevel: (\d+)", line)
+        if found:
+            spell = int(found.group(1))
+            levels[spell] = 1 if "NoSpellLevels: true" in line and spell in talent else int(found.group(2))
     ladders = {name: [int(n) for n in ids.split(",")] for name, ids in re.findall(
         r"^\t(\w+):\s+spelldata\.Ranked\(([\d, ]+)\)", (sim / f"sim/{folder}/spell_data_auto_gen.go").read_text(encoding="utf-8"), re.M)}
+    named = {spell: name for name, ladder in ladders.items() for spell in ladder}
 
     def rank(name):
         known = [spell for spell in ladders[name] if levels.get(spell, 1) <= level]
         return max(known, key=lambda spell: levels.get(spell, 1)) if known else None
-    return rank
+
+    def at_level(spell):
+        return rank(named[spell]) if spell in named else spell
+    return rank, at_level
+
+
+def brought_down(node, at_level, unlearned):
+    """A part of a rotation with every spell at the level's rank. `unlearned` takes those it has not."""
+    if isinstance(node, list):
+        if node and all(isinstance(entry, dict) and "action" in entry for entry in node):
+            return actions(node, at_level)
+        return [brought_down(entry, at_level, unlearned) for entry in node]
+    if not isinstance(node, dict):
+        return node
+    out = {}
+    for key, value in node.items():
+        if key == "spellId" and isinstance(value, int):
+            out[key] = at_level(value)
+            if out[key] is None:
+                unlearned.append(value)
+                out[key] = value
+        else:
+            out[key] = brought_down(value, at_level, unlearned)
+    return out
+
+
+def actions(entries, at_level):
+    """A list of a rotation's actions without those that cast what the level has not learned."""
+    out = []
+    for entry in entries:
+        action = entry["action"]
+        unlearned = []
+        body = {}
+        for key, value in action.items():
+            if key in ("sequence", "strictSequence"):
+                inner = [step for step in (one(step, at_level) for step in value.get("actions", ())) if step]
+                # A strict sequence is all of its steps or none.
+                if not inner or (key == "strictSequence" and len(inner) < len(value["actions"])):
+                    unlearned.append(key)
+                body[key] = {**value, "actions": inner}
+            elif key == "condition":
+                # A condition on what is not learned is left as it is: the simulator drops the action.
+                body[key] = brought_down(value, at_level, [])
+            else:
+                body[key] = brought_down(value, at_level, unlearned)
+        if not unlearned:
+            out.append({**entry, "action": body})
+    return out
+
+
+def one(step, at_level):
+    done = actions([step if "action" in step else {"action": step}], at_level)
+    return (done[0] if "action" in step else done[0]["action"]) if done else None
 
 
 def talents(sim, folder, at_60, level):
@@ -128,74 +239,111 @@ def talents(sim, folder, at_60, level):
     return "-".join("".join(map(str, tree)).rstrip("0") for tree in spent).rstrip("-")
 
 
-def pools(items, level, armor, wanted, weapon):
-    """[slot] = the pieces of the level for it, worst first by what the spec wants."""
-    def value(item):
-        stats = item["scalingOptions"]["0"].get("stats", {})
-        return sum(weight * stats.get(str(stat), 0) for stat, weight in wanted.items())
+def piece_stats(item):
+    return {int(stat): value for stat, value in item["scalingOptions"]["0"].get("stats", {}).items()}
 
-    def fits(item, kind):
-        if item.get("type") != kind or item.get("quality") not in (UNCOMMON, RARE) or item.get("phase") != 1:
+
+def piece_dps(item):
+    option = item["scalingOptions"]["0"]
+    return (option.get("weaponDamageMin", 0) + option.get("weaponDamageMax", 0)) / 2 / (item.get("weaponSpeed") or 1)
+
+
+def pools(items, level, folder, at_60, now):
+    """[slot] = the pieces of the level for it, worst first by the addon's score as it is."""
+    armor = ARMOR[folder][level >= HEAVIER_AT]
+
+    def of_the_level(item, back):
+        if item.get("quality") not in (UNCOMMON, RARE) or item.get("phase") != 1:
             return False
-        if not level - 8 <= item.get("reqLvl", 0) <= level or not item.get("sources") or item.get("classAllowlist"):
+        if not level - back <= item.get("reqLvl", 0) <= level or not item.get("sources") or item.get("classAllowlist"):
             return False
-        if item.get("itemEffects") or item.get("randomSuffixOptions") or item.get("setName"):
+        return not (item.get("itemEffects") or item.get("randomSuffixOptions") or item.get("setName"))
+
+    def fits(item, slot, worn):
+        """Whether a piece is of the kind the level 60 build wears in the slot."""
+        kind = SLOT_TYPES[slot]
+        if item.get("type") != kind:
             return False
         if kind in ARMOR_SLOTS:
             return item.get("armorType") == armor
-        if kind == WEAPON:
-            return item.get("handType") == TWO_HAND and (item.get("weaponType") == STAFF) == (weapon == STAFF)
         if kind == RANGED_TYPE:
-            return weapon == STAFF and item.get("rangedWeaponType") == WAND
-        return True
-
-    def dps(item):
-        option = item["scalingOptions"]["0"]
-        return (option.get("weaponDamageMin", 0) + option.get("weaponDamageMax", 0)) / 2 / item.get("weaponSpeed", 1)
+            shot, wanted = item.get("rangedWeaponType"), worn.get("rangedWeaponType")
+            if wanted in SHOOTERS:
+                # A hunter's arrows are for a bow or a crossbow.
+                return shot in (BOWS if folder == "hunter" else SHOOTERS)
+            return shot == wanted
+        if kind != WEAPON:
+            return True
+        hand, wanted = item.get("handType"), worn.get("handType")
+        if (item.get("weaponType") == HELD) != (worn.get("weaponType") == HELD) or item.get("weaponType") == SHIELD:
+            return False
+        if (hand == TWO_HAND) != (wanted == TWO_HAND):
+            return False
+        if hand == TWO_HAND:
+            return (item.get("weaponType") == STAFF) == (worn.get("weaponType") == STAFF)
+        # A rogue's strikes ask for a dagger, or for anything but one.
+        if folder == "rogue" and (item.get("weaponType") == DAGGER) != (worn.get("weaponType") == DAGGER):
+            return False
+        return hand in ((MAIN_HAND_ONLY, ONE_HAND) if slot == mw.MAIN_HAND else (OFF_HAND_ONLY, ONE_HAND))
 
     out = []
-    for kind in SLOT_TYPES:
-        pieces = [item for item in items.values() if kind and fits(item, kind)]
-        # A warrior's weapon is its damage; everything else is its stats.
-        pieces.sort(key=lambda item: (dps(item) if kind == WEAPON and weapon != STAFF else value(item), item["id"]))
+    for slot, kind in enumerate(SLOT_TYPES):
+        worn = items.get(at_60[slot].get("id")) if slot < len(at_60) else None
+        pieces = []
+        # Trinkets are what they do, which no weight is for.
+        for back in (8, 12) if worn and kind != TRINKET else ():
+            pieces = [item for item in items.values() if of_the_level(item, back) and fits(item, slot, worn)]
+            if len(pieces) >= 4:
+                break
+        pieces.sort(key=lambda item: (mw.gear_score(piece_stats(item), {slot: piece_dps(item)}, now), item["id"]))
         out.append(pieces)
     return out
 
 
-def character(sim, request, name, level, items):
-    """The spec's level 60 request as a character of the level, and the pieces each slot could hold."""
-    folder, rotation, armor, wanted, weapon = BUILDS[name]
+def character(sim, request, level, items, now):
+    """The spec's level 60 request as a character of the level, without a rotation, the rotations it
+    could play, and the pieces each slot could hold."""
     request = copy.deepcopy(request)
     player = request["raid"]["parties"][0]["players"][0]
+    folder = player["class"].replace("Class", "").lower()
     player["talentsString"] = talents(sim, folder, player["talentsString"], level)
-    player["rotation"] = {"type": "TypeAPL", "priorityList": rotation(ranks(sim, folder, level))}
-    slots = pools(items, level, armor, wanted, weapon)
+    rank, at_level = spells(sim, folder, level)
+    rotations = {"level 60's": brought_down(player["rotation"], at_level, [])}
+    slots = pools(items, level, folder, player["equipment"]["items"], now)
     gear, two_of = [], {}
     for slot, pieces in enumerate(slots):
         # Two rings are two pieces: the second ring is the one under the first.
         back = two_of.get(SLOT_TYPES[slot], 0)
         two_of[SLOT_TYPES[slot]] = back + 1
         at = len(pieces) * 3 // 4 - back
-        gear.append({"id": pieces[at]["id"]} if 0 <= at < len(pieces) and SLOT_TYPES[slot] != 12 else {})
+        gear.append({"id": pieces[at]["id"]} if 0 <= at < len(pieces) else {})
     player["equipment"] = {"items": gear}
+    options = player.get("hunter", {}).get("options", {}).get("classOptions")
+    if options:
+        options["ammo"] = next(arrow for at, arrow in ARROWS if level >= at)
+        options["quiverBonus"] = "HuntingQuiver"
     creature = re.search(rf"\b{level}:\s*\{{Health: ([\d.]+), Armor: ([\d.]+)",
                          (sim / "sim/core/base_stats_auto_gen.go").read_text(encoding="utf-8"))
     for target in request["encounter"]["targets"]:
         target["level"] = level
         target["stats"][mw.ARMOR] = float(creature.group(2))
         target["canCrush"] = False
-    return request, slots
+    return request, rotations, rank, slots
 
 
-def carried(request, items):
-    stats, weapons = mw.worn(request, items, {}, {})
-    return stats, weapons.get(mw.MAIN_HAND, 0)
-
-
-def score(stats, main_hand, weights, names):
-    """A score as the addon counts one, by weights given by name: the damage stats alone."""
-    return sum(weights.get(names[stat][0], 0) * value for stat, value in stats.items() if stat in names) \
-        + weights.get("MDPS", 0) * main_hand
+def score(stats, weapons, weights, weighed):
+    """A score as the addon counts one, by weights given by name: the damage stats alone. A stat that
+    costs damage has no weight rather than one below nothing."""
+    total = 0
+    for stat, (key, _) in weighed.items():
+        if stat >= mw.PSEUDO:
+            amount = weapons.get(mw.MAIN_HAND + stat - mw.PSEUDO, 0)
+        elif stat == mw.ATTACK_POWER and mw.RANGED_ATTACK_POWER in weighed:
+            continue  # a hunter's attack power is weighed as the ranged attack power it comes with: once
+        else:
+            amount = stats.get(stat, 0)
+        total += max(0, weights[key]) * amount
+    return total
 
 
 def grown(growth, level):
@@ -211,21 +359,35 @@ def grown(growth, level):
 
 def main(sim, requests, level, only):
     sim, requests, level = Path(sim), Path(requests), int(level)
+    mw.FIGHTS = FIGHTS
     mw.count_pseudo_stats(sim)
-    cli = sim / "bin" / "wowsimcli.exe"
+    cli = next(path for path in (sim / "bin" / f"wowsimcli-{level}.exe", sim / "bin" / "wowsimcli.exe") if path.exists())
     items, _, _ = mw.database(sim)
     from lupa import lua51
     lua = lua51.LuaRuntime(unpack_returned_tuples=True)
     ns = lua.table()
     lua.eval("function(src) return assert(loadstring(src, '@Weights.lua')) end")(
         (mw.REPO / "Weights.lua").read_text(encoding="utf-8"))("BetterGearUpgrades", ns)
+    kept = requests.parent / "levels" / f"{level}.json"
+    kept.parent.mkdir(exist_ok=True)
+    found = json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else {}
 
-    for name in only or BUILDS:
+    for name in only or mw.SPEC:
         cls, tree, weighed, variant = mw.SPEC[name]
-        request, slots = character(
-            sim, json.loads((requests / f"Test{name}-Average-Default.json").read_text(encoding="utf-8")), name, level, items)
+        now = ns.WeightsFor(cls, tree, variant)
+        request, rotations, rank, slots = character(
+            sim, json.loads((requests / f"Test{name}-Average-Default.json").read_text(encoding="utf-8")), level, items, now)
         player = request["raid"]["parties"][0]["players"][0]
-        plain = mw.dps(cli, request)
+        for which, priorities in WRITTEN[name](rank).items() if name in WRITTEN else ():
+            rotations[which] = {"type": "TypeAPL", "priorityList": priorities}
+
+        def played(rotation):
+            player["rotation"] = rotation
+            return mw.dps(cli, request)
+
+        plays = {which: played(rotation) for which, rotation in rotations.items()}
+        which = max(plays, key=plays.get)
+        player["rotation"], plain = rotations[which], plays[which]
         # A step as large as at 60 would be most of what a character of the level has.
         scale = max(0.25, level / LEVEL_60)
         steps = {stat: max(1, round(step * scale)) for stat, (_, step) in weighed.items()}
@@ -233,23 +395,32 @@ def main(sim, requests, level, only):
         def gain(stat):
             return (mw.dps(cli, request, {stat: steps[stat]}) - plain) / steps[stat]
 
-        with ThreadPoolExecutor(4) as pool:
+        with ThreadPoolExecutor(6) as pool:
             gains = dict(zip(weighed, pool.map(gain, weighed)))
         unit = next(iter(weighed))
         weights = {weighed[stat][0]: gains[stat] / gains[unit] for stat in weighed}
-        stats, main_hand = carried(request, items)
+        stats, weapons = mw.worn(request, items, {}, {})
         whole = plain / gains[unit]
-        gear = score(stats, main_hand, weights, weighed)
-        print(f"-- {name} at {level}: talents {player['talentsString']}, {plain:.1f} dps, {gains[unit]:.4f} a point of the unit")
+        # What the addon counts on gear that is not damage, stamina and armor, is not measured here
+        # and stays in its score at the weight it has: the worth of no gear is what is left of the
+        # whole after both.
+        def beside(stats):
+            return sum((now[mw.KEY[stat]] or 0) * amount for stat, amount in stats.items()
+                       if stat in mw.KEY and stat not in weighed)
+
+        gear = score(stats, weapons, weights, weighed) + beside(stats)
+        print(f"-- {name} at {level}: talents {player['talentsString']}, {plain:.1f} dps, {gains[unit]:.4f} a point of the unit;"
+              f" rotation: {which} of " + ", ".join(f"{w} {d:.1f}" for w, d in plays.items()))
         print("   gear:", ", ".join(items[piece["id"]]["name"] for piece in player["equipment"]["items"] if piece))
-        print("   weights  { " + ", ".join(f"{stat} = {weight:.2f}" for stat, weight in weights.items() if abs(weight) >= 0.02) + " }")
-        now = ns.WeightsFor(cls, tree, variant)
+        print("   weights  { " + ", ".join(f"{stat} = {weight:.2f}" for stat, weight in weights.items() if weight >= 0.02) + " }")
         # Weights.lua keeps a stat's weight under the game's own name for the stat, a weapon's under ours.
         at_60 = {key: now[mw.KEY[stat] if stat < mw.PSEUDO else key] or 0 for stat, (key, _) in weighed.items()}
         print("   at 60    { " + ", ".join(f"{stat} = {weight:.2f}" for stat, weight in at_60.items() if weight) + " }")
-        whole_now = score(stats, main_hand, at_60, weighed) + now.BASE * grown(now.GROWTH, level)
+        none_now = now.BASE * grown(now.GROWTH, level)
+        gear_now = mw.gear_score(stats, weapons, now)
+        whole_now = gear_now + none_now
         print(f"   worth {whole:.0f} = gear {gear:.0f} + none {whole - gear:.0f};"
-              f" the addon now: {whole_now:.0f}, of which none {now.BASE * grown(now.GROWTH, level):.0f}")
+              f" the addon now: {whole_now:.0f}, of which none {none_now:.0f}")
 
         # Other pieces of the level in a slot's place: what each really does, and what would be shown.
         random.seed(level)
@@ -262,23 +433,28 @@ def main(sim, requests, level, only):
                 changed["raid"]["parties"][0]["players"][0]["equipment"]["items"][slot] = {"id": piece["id"]}
                 swaps.append((slot, piece, changed))
 
-        def real(swap):
-            return mw.dps(cli, swap[2]) / plain - 1
-
-        with ThreadPoolExecutor(4) as pool:
-            reals = list(pool.map(real, swaps))
-        print(f"   {'in place of what is worn':38} {'real':>7} {'level':>7} {'now':>7}")
-        errors = {"level": [], "now": []}
+        with ThreadPoolExecutor(6) as pool:
+            reals = list(pool.map(lambda swap: mw.dps(cli, swap[2]) / plain - 1, swaps))
+        lines, errors = [], {"level": [], "now": []}
         for (slot, piece, changed), share in zip(swaps, reals):
-            new_stats, new_hand = carried(changed, items)
-            by_level = (score(new_stats, new_hand, weights, weighed) - gear) / whole
-            by_now = (score(new_stats, new_hand, at_60, weighed) - score(stats, main_hand, at_60, weighed)) / whole_now
+            new_stats, new_weapons = mw.worn(changed, items, {}, {})
+            # The damage alone, as what is set beside it is: not what stamina and armor add to a score.
+            by_level = (score(new_stats, new_weapons, weights, weighed) + beside(stats) - gear) / whole
+            by_now = (mw.gear_score(new_stats, new_weapons, now) - beside(new_stats) + beside(stats) - gear_now) / whole_now
             errors["level"].append(abs(by_level - share))
             errors["now"].append(abs(by_now - share))
-            print(f"   {piece['name'][:38]:38} {share:+7.1%} {by_level:+7.1%} {by_now:+7.1%}")
-        for which, misses in errors.items():
-            print(f"   mean miss, {which}: {sum(misses) / len(misses):.2%} of the character")
+            lines.append(f"   {piece['name'][:38]:38} {share:+7.1%} {by_level:+7.1%} {by_now:+7.1%}")
+        if "--swaps" in sys.argv:
+            print(f"   {'in place of what is worn':38} {'real':>7} {'level':>7} {'now':>7}\n" + "\n".join(lines))
+        miss = {which: sum(misses) / len(misses) for which, misses in errors.items()}
+        print(f"   mean miss over {len(swaps)} changes: {miss['level']:.2%} of the character by the level's weights,"
+              f" {miss['now']:.2%} by the ones now", flush=True)
+        found[name] = {"talents": player["talentsString"], "dps": round(plain, 2), "rotation": which,
+                       "weights": {key: round(weight, 3) for key, weight in weights.items()},
+                       "worth": round(whole, 1), "gear": round(gear, 1), "none": round(whole - gear, 1),
+                       "none_now": round(none_now, 1), "miss": round(miss["level"], 5), "miss_now": round(miss["now"], 5)}
+        kept.write_text(json.dumps(found, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:])
+    main(sys.argv[1], sys.argv[2], sys.argv[3], [name for name in sys.argv[4:] if not name.startswith("--")])

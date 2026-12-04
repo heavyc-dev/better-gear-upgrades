@@ -10,6 +10,10 @@ level, after which the tree is built as usual:
   - the level itself, sim/core/constants.go
   - each class's attributes, health, mana and attack power with nothing on
   - how much crit a point of agility and of intellect gives
+  - the rank of a spell the simulator takes where it wants "the highest": the highest the level has
+    learned. A pet's bite, a weapon's imbue and a class's passives are taken so.
+  - a warlock's demons: attack power of 3 x level + 6, as the simulator notes it read at 30, and
+    their attributes by the share of 60 the level is, which is a guess
 
 The level's numbers are original Classic's, from the open server projects: mangos-zero's
 player_levelstats and player_classlevelstats tables, and the crit formulas of cmangos' Player.cpp.
@@ -122,6 +126,34 @@ def main(sim, level, data):
         span = tuple(offset + i for i in block(text[offset:], key + ": {"))
         text = set_number(text, span, "stats.Mana", lambda old: old + pools[cls, level][1] - pools[cls, MAX_LEVEL][1] if old else old)
     path.write_text(text, encoding="utf-8", newline="")
+
+    path = sim / "sim/core/spelldata/ladder.go"
+    text = path.read_text(encoding="utf-8")
+    highest = "\treturn l.ranks[len(l.ranks)-1]\n}\n"
+    assert text.count(highest) == 1, "the simulator's ladder of ranks has changed"
+    text = text.replace(highest, (
+        "\tfor i := len(l.ranks) - 1; i > 0; i-- {\n"
+        "\t\tif l.ranks[i].NoSpellLevels || l.ranks[i].SpellLevel <= core.CharacterLevel {\n"
+        "\t\t\treturn l.ranks[i]\n"
+        "\t\t}\n"
+        "\t}\n"
+        "\treturn l.ranks[0]\n}\n"))
+    path.write_text(text, encoding="utf-8", newline="")
+
+    path = sim / "sim/warlock/pets.go"
+    text = path.read_text(encoding="utf-8")
+    power = "stats.AttackPower: 186,"
+    assert text.count(power) == 2, "the simulator's demons have changed"
+    text = text.replace(power, f"stats.AttackPower: {3 * level + 6},")
+    share = "core.CreatureStatsByLevel[core.CharacterLevel].AutoAttackDps / core.CreatureStatsByLevel[60].AutoAttackDps"
+    for swing in ("meleeMin:             70,", "meleeMax:             97,"):
+        assert text.count(swing) == 1, "the simulator's Felhunter has changed"
+        text = text.replace(swing, swing[:-1] + " * " + share + ",")
+    start = text.index("var petModels")
+    end = text.index("func (warlock *Warlock) petStatInheritance")
+    part = re.sub(r"(stats\.(?:Strength|Agility|Stamina|Intellect|Spirit|Mana):\s*)(\d+)",
+                  lambda found: found.group(1) + str(round(int(found.group(2)) * level / MAX_LEVEL)), text[start:end])
+    path.write_text(text[:start] + part + text[end:], encoding="utf-8", newline="")
     print(f"{sim} is level {level}")
 
 
