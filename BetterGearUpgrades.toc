@@ -2,7 +2,7 @@
 ## Title: Better Gear Upgrades
 ## Notes: Tooltips, quest rewards and loot rolls say when a piece is an upgrade. The character panel says what to get next for each slot and where, by slot, by location, or as a route. A journal browses the gear near your level. Choose the spec you are scored as, and a second to hear about.
 ## Author: Heavy C
-## Version: v2.1.0
+## Version: v2.1.1
 ## X-License: GPL-3.0-or-later
 ## X-Curse-Project-ID: 1842886
 ## IconTexture: Interface\AddOns\BetterGearUpgrades\media\BetterGearUpgrades_logo_512.png
