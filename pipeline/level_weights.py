@@ -6,6 +6,12 @@ The folder holds <level>.json, one for each level measured, as measure_levels.py
 in Weights.lua is written anew between its two marks, a set a row for each level: the level, what the
 character is worth at it with no gear, and each stat's weight. Every stat that was measured is named,
 at 0 where it adds nothing: one not named is one not measured, which Weights.lua takes from level 60.
+
+A weight that only one level has is not written: one more than twice what both the levels beside it
+have, or nothing between two that have something. That is a measurement gone wrong, a step that
+happened to fit one more cast into the fight or a set of gear already at a cap, and it would be
+shown to everyone within ten levels of it. The run stops and names them. With --force they are
+written all the same.
 """
 import json
 import sys
@@ -41,7 +47,7 @@ LEAST = 0.02
 def rows(folder):
     """{set: [(level, worth with no gear, {stat: weight})]}, lowest level first."""
     out = {}
-    for path in sorted(Path(folder).glob("*.json"), key=lambda path: int(path.stem)):
+    for path in sorted(Path(folder).glob("[0-9]*.json"), key=lambda path: int(path.stem)):
         for build, found in json.loads(path.read_text(encoding="utf-8")).items():
             assert found.get("does", found.get("dps")) > 1 and found["none"] > 0, f"{build} at {path.stem} does nothing, or is worth nothing"
             weights = {stat: (round(weight, 2) if weight >= LEAST else 0) for stat, weight in found["weights"].items()}
@@ -55,6 +61,19 @@ def rows(folder):
         out[name] = [(level, (none + none_2) / 2,
                       {stat: round((weights[stat] + weights_2.get(stat, 0)) / 2, 2) for stat in weights})
                      for (level, none, weights), (_, none_2, weights_2) in zip(out[one], out[other])]
+    return out
+
+
+def alone(found):
+    """The weights only one level has: see the top of the file."""
+    out = []
+    for name, levels in found.items():
+        for stat in levels[0][2]:
+            series = [weights.get(stat, 0) for _, _, weights in levels]
+            for i in range(1, len(series) - 1):
+                beside = series[i - 1], series[i + 1]
+                if series[i] > 2 * max(beside) + 0.1 or (series[i] == 0 and min(beside) >= 0.1):
+                    out.append(f"{name} {stat} at {levels[i][0]}: {series[i]} between {beside[0]} and {beside[1]}")
     return out
 
 
@@ -81,6 +100,11 @@ def main(folder):
     source = path.read_text(encoding="utf-8")
     start, end = source.index(BEGIN) + len(BEGIN), source.index(END)
     found = rows(folder)
+    odd = alone(found)
+    if odd:
+        print("Only one level has these:\n  " + "\n  ".join(odd))
+        if "--force" not in sys.argv:
+            sys.exit("Nothing written. Measure them again, or write them all the same with --force.")
     path.write_text(source[:start] + lua(found) + source[end:], encoding="utf-8", newline="")
     print(f"{len(found)} sets at {sorted({level for levels in found.values() for level, _, _ in levels})}")
 

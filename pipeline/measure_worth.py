@@ -3,29 +3,44 @@
 
 Everything is measured in one situation, the one the addon's numbers are for:
 the simulator's default build for the spec at level 60, with no buffs from
-others and no consumables, against a boss, in fights of 45, 60 and 90 seconds,
-the three averaged. Short fights because that is what most are: over three
-minutes with nothing to restore mana a caster runs dry, and mana is then
-worth more than anything, which is not how the game is played.
+others and no consumables, against a boss, in fights of three to five minutes.
+A fight is as long as the level makes it, see `fight`: twenty seconds to level
+20 and four minutes at 60, a quarter either way.
 
-With --weights: for each build, the DPS a point of each stat adds over the DPS
-a point of the spec's own stat adds. Hit is measured below what the build
-wears, so that a build at its cap still has a weight for the points before it.
-Intellect, spirit and mana regeneration are measured in a raid as well, the
-build as the simulator has it, and theirs is the mean of the two.
+A fight that long outlasts a caster's mana, and one who never ran out would have
+no use for mana, so neither run alone says what a stat is worth. Whoever has
+mana is worth the mean of the two, as a healer is below:
+
+    bound   = the DPS of the fight as it is, mana running out when it does
+    unbound = the DPS with mana that never runs out
+    worth   = HALF of bound + HALF of unbound
+
+In a short fight the two are the same number, which is what makes this one rule
+for every level. Mana that never runs out is mana regeneration without end and
+not a pool without end: an Arcane mage's damage grows with the pool.
+
+How much a point of a stat adds is the slope of a line through the worth at
+none, half a step, a step and a step and a half more of it: one difference
+alone jumps where a step happens to fit one more cast into the fight. Each is
+measured on three seeds, and how far the three lie apart is the error printed
+beside it.
+
+With --weights: for each build, the share of its worth a point of each stat
+adds over the share a point of the spec's own stat adds, and what the build is
+worth with no gear, for BASE. Hit is measured below what the build wears, so
+that a build at its cap still has a weight for the points before it.
+
+    worth = 1 / the share of its DPS one more point of the spec's own stat adds
+    base  = worth - the addon's score of that build's gear and enchants
 
 With --caps: the DPS each ten more hit and expertise rating adds, from none on
 gear to 240, to see where they stop being worth what they were.
 
-Otherwise: what the character is worth with no gear, for BASE.
-
-    worth = DPS / (DPS one more point of the spec's own stat adds)
-    base  = worth - the addon's score of that build's gear and enchants
+Otherwise: the worth and base alone, by Weights.lua as it is.
 
 With --healers: the weights of the healers, and their worth. A healer casting
-without pause is out of mana well inside a fight, and one who never ran out
-would have no use for mana, so neither run alone says what a stat is worth.
-A healer is worth the mean of the two, over a fight of three minutes:
+without pause is out of mana well inside a fight, so over a fight of three
+minutes:
 
     unbound = the healing done with mana that never runs out
     bound   = the healing the mana there is pays for: the pool and what is
@@ -36,6 +51,12 @@ and a weight is what a point adds to that worth, over what a point of healing
 adds. Haste adds to the first half only, mana to the second only, healing and
 crit to both. The simulator regenerates mana as the game does, less within
 five seconds of a cast, so spirit counts for what it gives while casting.
+Those the healer heals take no damage: healing past full health counts, which
+is kind to crit.
+
+With --sensitivity: the healers' weights with mana as 0.3, 0.5 and 0.7 of the
+worth and in fights of two, three and five minutes, to see which weights are
+the simulator's and which are what was assumed.
 
 The priests are the simulator's builds. It has no rotation for a Holy paladin,
 and neither build nor gear for a Restoration shaman or druid: those three cast
@@ -51,8 +72,7 @@ long they last and how much threat they make, half each:
     value of a point = HALF the share it adds to the one + HALF to the other
 
 so that a piece 2% better makes the tank last 4% longer, or make 4% more
-threat, or 2% of each. Unbuffed, as everything is. A paladin's intellect and
-mana regeneration are the mean of that and a raid, as a caster's are.
+threat, or 2% of each. Unbuffed, as everything is, and with mana as above.
 
 To run it, with Go and protoc on the path:
 
@@ -66,6 +86,7 @@ To run it, with Go and protoc on the path:
     python path/to/measure_worth.py --caps . /some/dir
     python path/to/measure_worth.py --healers . /some/dir
     python path/to/measure_worth.py --tanks . /some/dir
+    python path/to/measure_worth.py --sensitivity . /some/dir
     python path/to/measure_worth.py . /some/dir     # after Weights.lua has the weights
 
 Needs `lupa` (pip install lupa), to score gear with Weights.lua itself.
@@ -83,8 +104,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_data import STAT_KEY as KEY  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
-ITERATIONS = 30000
-FIGHTS = (45, 60, 90)  # seconds
+# The level measured: measure_levels.py sets another.
+LEVEL = 60
+# Each measurement is made on each of these. The simulator seeds a fight with the seed plus the
+# fight's number, so two seeds nearer than the fights of a run would share most of them.
+SEEDS = (4242, 1004242, 2004242)
+# The shares of a stat's step the worth is measured at, beside none of it.
+POINTS = (0.5, 1, 1.5)
+WORKERS = 6
 STRENGTH, AGILITY, STAMINA, INTELLECT, HEALING, SPELL_DAMAGE, SPIRIT, ATTACK_POWER, RANGED_ATTACK_POWER = 0, 1, 2, 3, 4, 5, 13, 14, 15
 HIT, CRIT, HASTE, EXPERTISE, MANA, MP5 = 17, 18, 19, 21, 30, 31
 DEFENSE, BLOCK, BLOCK_VALUE, DODGE, PARRY, ARMOR = 22, 23, 24, 25, 26, 27
@@ -135,6 +162,9 @@ SPEC = {
 HEALER = {HEALING: ("HEAL", 60), CRIT: ("SCRIT", 56), HASTE: ("HASTE", 50), INTELLECT: ("INT", 100),
           SPIRIT: ("SPI", 100), MP5: ("MP5", 40)}
 HEALER_FIGHT, MANA_SHARE, BOTTOMLESS, HEALER_ITERATIONS = 180, 0.5, 1000000, 4000
+# Mana that never runs out, for whoever is not a healer: see the top of the file.
+FREE = {MP5: 100000}
+MANALESS = ("ClassWarrior", "ClassRogue")
 FRIEND = {"type": "RandomFriendlyTarget"}
 
 
@@ -196,10 +226,10 @@ def healer_request(sim, made):
     return {"raid": {"parties": [{"players": [player]}, {}], "targetDummies": 9}, "encounter": encounter}
 
 
-def one_heal(cli, request, extra, seconds):
+def one_heal(cli, request, extra, seconds, seed=SEEDS[0]):
     """What a fight of that length comes to: healing done, and mana gained and spent."""
     request = copy.deepcopy(request)
-    request["simOptions"] = {"iterations": HEALER_ITERATIONS, "randomSeed": 4242}
+    request["simOptions"] = {"iterations": HEALER_ITERATIONS, "randomSeed": seed}
     request["encounter"]["duration"], request["encounter"]["durationVariation"] = seconds, 0
     stats = [0.0] * 40
     for stat, value in extra.items():
@@ -219,11 +249,15 @@ def one_heal(cli, request, extra, seconds):
     return {"healing": player["hps"]["avg"] * seconds, "gained": gained, "spent": spent}
 
 
-def healer_mix(free, pool):
+def healer_mix(found):
     """A healer's worth, in healing over the fight: the mean of what they heal with mana that never
     runs out and what the mana they have pays for."""
-    bound = free["healing"] / free["spent"] * (pool + free["gained"])
-    return (1 - MANA_SHARE) * free["healing"] + MANA_SHARE * bound
+    return (1 - MANA_SHARE) * found[0] + MANA_SHARE * found[1]
+
+
+def healer_gain(before, after):
+    """The share a change adds to a healer's worth."""
+    return healer_mix(after) / healer_mix(before) - 1
 
 
 def mana_pool(cli, request, extra=None):
@@ -244,36 +278,39 @@ def mana_pool(cli, request, extra=None):
     return float(re.search(r"mana from .*?\) of ([\d.]+) total", logs).group(1))
 
 
-def healer_worth(cli, request):
-    """What the healer is worth as they stand."""
-    return healer_mix(one_heal(cli, request, {MANA: BOTTOMLESS}, HEALER_FIGHT), mana_pool(cli, request))
+def healer(cli, request, extra=None, seed=None):
+    """What the healer heals over the fight with mana that never runs out, and what the mana they
+    have pays for."""
+    pool = mana_pool(cli, request, extra)
+
+    def one(seed):
+        free = one_heal(cli, request, {**(extra or {}), MANA: BOTTOMLESS}, HEALER_FIGHT, seed)
+        return free["healing"], free["healing"] / free["spent"] * (pool + free["gained"])
+
+    return over_seeds(one, seed)
 
 
-def healer_values(cli, request):
-    """The value of a point of each stat a healer weighs, {key: healing over the fight}, and the
-    value of the healer as they stand, in the same."""
-    extras = [{}] + [{stat: step} for stat, (_, step) in HEALER.items()]
-    with ThreadPoolExecutor(4) as pool:
-        free = list(pool.map(lambda extra: one_heal(cli, request, {**extra, MANA: BOTTOMLESS}, HEALER_FIGHT), extras))
-        pools = list(pool.map(lambda extra: mana_pool(cli, request, extra), extras))
-    base = free[0]
-    if not base["spent"] or not base["healing"]:
-        return None, None
-    whole = healer_mix(base, pools[0])
-    values = {}
-    for (stat, (key, step)), run, pool in zip(HEALER.items(), free[1:], pools[1:]):
-        values[key] = (healer_mix(run, pool) - whole) / step
-    return values, whole
-
-
-def measure_healers(sim, requests):
-    count_pseudo_stats(sim)
+def load_weights():
+    """Weights.lua, as the addon loads it."""
     from lupa import lua51
 
     lua = lua51.LuaRuntime(unpack_returned_tuples=True)
     ns = lua.table()
     lua.eval("function(src) return assert(loadstring(src, '@Weights.lua')) end")(
         (REPO / "Weights.lua").read_text(encoding="utf-8"))("BetterGearUpgrades", ns)
+    return ns
+
+
+def printed(weighed, gains, errors, unit):
+    """The weights as Weights.lua writes them, and under them how sure each is."""
+    print("{ " + ", ".join(f"{weighed[stat][0]} = {gain / unit:.2f}" for stat, gain in gains.items() if gain / unit >= 0.02)
+          + " }", flush=True)
+    print("   +- { " + ", ".join(f"{weighed[stat][0]} = {errors[stat] / unit:.2f}" for stat in gains) + " }", flush=True)
+
+
+def measure_healers(sim, requests):
+    count_pseudo_stats(sim)
+    ns = load_weights()
     cli = next(path for path in (sim / "bin" / "wowsimcli.exe", sim / "bin" / "wowsimcli") if path.exists())
     items, suffixes, enchants = database(sim)
     for name, (cls, tree, made) in HEALERS.items():
@@ -281,18 +318,46 @@ def measure_healers(sim, requests):
             continue
         request = healer_request(sim, made)
         try:
-            values, whole = healer_values(cli, request)
-        except subprocess.CalledProcessError:
-            values = None
-        if not values:
+            gains, errors, _ = weigh(lambda request, extra, seed: healer(cli, request, extra, seed), healer_gain, request,
+                                     {stat: ahead(step) for stat, (_, step) in HEALER.items()})
+        except (subprocess.CalledProcessError, ZeroDivisionError):
             print(f"-- {name}: the simulator has no heals for it", flush=True)
             continue
-        unit = values["HEAL"]
+        unit = gains[HEALING]
         gear = gear_score(*worn(request, items, suffixes, enchants), ns.WeightsFor(cls, tree))
-        print(f"-- {name}: {cls} {tree}, worth {whole / unit:.0f}; its gear scores {gear:.0f} with Weights.lua as it is, "
-              f"which leaves a base of {whole / unit - gear:.0f}", flush=True)
-        print("{ " + ", ".join(f"{key} = {value / unit:.2f}" for key, value in values.items() if value / unit >= 0.02) + " }",
-              flush=True)
+        print(f"-- {name}: {cls} {tree}, worth {1 / unit:.0f}; its gear scores {gear:.0f} with Weights.lua as it is, "
+              f"which leaves a base of {1 / unit - gear:.0f}", flush=True)
+        printed(HEALER, gains, errors, unit)
+
+
+def measure_sensitivity(sim, requests):
+    """The healers' weights by how much of the worth is mana and by how long the fight is."""
+    global HEALER_FIGHT, MANA_SHARE
+    count_pseudo_stats(sim)
+    cli = next(path for path in (sim / "bin" / "wowsimcli.exe", sim / "bin" / "wowsimcli") if path.exists())
+    assumed = HEALER_FIGHT, MANA_SHARE
+    for name, (cls, tree, made) in HEALERS.items():
+        if ONLY and name not in ONLY:
+            continue
+        request, kept = healer_request(sim, made), {}
+
+        def value(request, extra, seed):
+            key = (HEALER_FIGHT, tuple(sorted((extra or {}).items())), seed)
+            if key not in kept:
+                kept[key] = healer(cli, request, extra, seed)
+            return kept[key]
+
+        print(f"-- {name}: {cls} {tree}\n   fight  mana   worth  " + "  ".join(f"{key:>5}" for key, _ in HEALER.values()), flush=True)
+        for HEALER_FIGHT in (120, 180, 300):
+            for MANA_SHARE in (0.3, 0.5, 0.7):
+                try:
+                    gains, _, _ = weigh(value, healer_gain, request, {stat: ahead(step) for stat, (_, step) in HEALER.items()})
+                except (subprocess.CalledProcessError, ZeroDivisionError):
+                    continue
+                unit = gains[HEALING]
+                print(f"   {HEALER_FIGHT:4}s   {MANA_SHARE:.1f}  {1 / unit:6.0f}  " + "  ".join(f"{gain / unit:5.2f}" for gain in gains.values())
+                      + ("   <- as assumed" if (HEALER_FIGHT, MANA_SHARE) == assumed else ""), flush=True)
+        HEALER_FIGHT, MANA_SHARE = assumed
 
 
 # Tanks: lasting and threat, half each. The simulator's build -> the addon's class and tree.
@@ -321,7 +386,7 @@ def unbuffed(request):
     return request
 
 
-def one_tank(cli, request, extra=None):
+def one_tank(cli, request, extra=None, seed=SEEDS[0]):
     """How long the tank lasts unhealed, in seconds, and the threat they make a second."""
     request = copy.deepcopy(request)
     stats, pseudo = [0.0] * 40, [0.0] * PSEUDO_STATS
@@ -342,8 +407,8 @@ def one_tank(cli, request, extra=None):
             return json.loads(outfile.read_text(encoding="utf-8"))
 
     # The simulator reports no health: its log of one fight states it with the first that is lost.
-    health = float(re.search(r"health from .*?\) of ([\d.]+) total", run({"iterations": 1, "randomSeed": 4242, "debug": True})["logs"]).group(1))
-    player = run({"iterations": TANK_ITERATIONS, "randomSeed": 4242})["raidMetrics"]["parties"][0]["players"][0]
+    health = float(re.search(r"health from .*?\) of ([\d.]+) total", run({"iterations": 1, "randomSeed": seed, "debug": True})["logs"]).group(1))
+    player = run({"iterations": TANK_ITERATIONS, "randomSeed": seed})["raidMetrics"]["parties"][0]["players"][0]
     return health / player["dtps"]["avg"], player["threat"]["avg"]
 
 
@@ -352,48 +417,37 @@ def tank_gain(before, after):
     return (LASTING_SHARE * (after[0] / before[0] - 1) + (1 - LASTING_SHARE) * (after[1] / before[1] - 1))
 
 
+def tank(cli, request, extra=None, seed=None):
+    """How long the tank lasts and the threat they make: for one with mana, the mean of the fight
+    as it is and with mana that never runs out."""
+    worlds = [{}, FREE] if has_mana(request) else [{}]
+
+    def one(seed):
+        found = [one_tank(cli, request, {**(extra or {}), **world}, seed) for world in worlds]
+        return tuple(sum(part) / len(part) for part in zip(*found))
+
+    return over_seeds(one, seed)
+
+
 def measure_tanks(sim, requests):
     count_pseudo_stats(sim)
-    from lupa import lua51
-
-    lua = lua51.LuaRuntime(unpack_returned_tuples=True)
-    ns = lua.table()
-    lua.eval("function(src) return assert(loadstring(src, '@Weights.lua')) end")(
-        (REPO / "Weights.lua").read_text(encoding="utf-8"))("BetterGearUpgrades", ns)
+    ns = load_weights()
     cli = next(path for path in (sim / "bin" / "wowsimcli.exe", sim / "bin" / "wowsimcli") if path.exists())
     items, suffixes, enchants = database(sim)
     for name, (cls, tree, weighed, variant) in TANKS.items():
         if ONLY and name not in ONLY:
             continue
-        raid = json.loads((requests / f"Test{name}-Average-Default.json").read_text(encoding="utf-8"))
-        request = unbuffed(raid)
+        request = unbuffed(json.loads((requests / f"Test{name}-Average-Default.json").read_text(encoding="utf-8")))
         on_gear, _ = worn(request, items, suffixes, enchants)
-
-        def gains(request):
-            plain = one_tank(cli, request)
-
-            def gain(stat):
-                step = weighed[stat][1]
-                # Hit and expertise below what is worn, as for damage.
-                if stat in (HIT, EXPERTISE) and on_gear.get(stat, 0) >= step:
-                    return tank_gain(one_tank(cli, request, {stat: -step}), plain) / step
-                return tank_gain(plain, one_tank(cli, request, {stat: step})) / step
-
-            with ThreadPoolExecutor(4) as pool:
-                return dict(zip(weighed, pool.map(gain, weighed))), plain
-
-        found, plain = gains(request)
-        unit = found[STAMINA]
-        weights = {weighed[stat][0]: found[stat] / unit for stat in weighed}
-        if INTELLECT in weighed:
-            in_raid, _ = gains(raid)
-            for stat in (INTELLECT, MP5):
-                key = weighed[stat][0]
-                weights[key] = (weights[key] + in_raid[stat] / in_raid[STAMINA]) / 2
+        # Hit and expertise below what is worn, as for damage.
+        points = {stat: behind(step, on_gear.get(stat, 0)) if stat in (HIT, EXPERTISE) else ahead(step)
+                  for stat, (_, step) in weighed.items()}
+        gains, errors, plain = weigh(lambda request, extra, seed: tank(cli, request, extra, seed), tank_gain, request, points)
+        unit = gains[STAMINA]
         gear = gear_score(*worn(request, items, suffixes, enchants), ns.WeightsFor(cls, tree, variant))
         print(f"-- {name}: {cls} {tree}, lasts {plain[0]:.1f} s, {plain[1]:.0f} threat a second; worth {1 / unit:.0f}; its gear "
               f"scores {gear:.0f} with Weights.lua as it is, which leaves a base of {1 / unit - gear:.0f}", flush=True)
-        print("{ " + ", ".join(f"{key} = {weight:.2f}" for key, weight in weights.items() if weight >= 0.02) + " }", flush=True)
+        printed(weighed, gains, errors, unit)
 
 
 # The talents and gear of the simulator's site for each rogue tree. Its tests write out one rogue.
@@ -489,28 +543,41 @@ def druid_heals(sim):
     path.write_text(source, encoding="utf-8", newline="\n")
 
 
-def situations(request):
-    """The request as the addon's numbers are for: no buffs, debuffs or consumables, in each length of fight."""
-    request = copy.deepcopy(request)
-    raid = request["raid"]
-    raid.pop("buffs", None)
-    raid.pop("debuffs", None)
-    for party in raid["parties"]:
-        party.pop("buffs", None)
-        for player in party["players"]:
-            player.pop("buffs", None)
-            player.pop("consumables", None)
-    out = []
-    for seconds in FIGHTS:
-        fight = copy.deepcopy(request)
-        fight["encounter"]["duration"], fight["encounter"]["durationVariation"] = seconds, seconds / 12
-        out.append(fight)
-    return out
+def fight(level=None):
+    """How long a fight is at a level, in seconds: twenty to level 20, what is killed on the way
+    up, and four minutes at 60, a boss; between them each level's is as many times the last's."""
+    level = min(max(LEVEL if level is None else level, 20), 60)
+    return 20 * 12 ** ((level - 20) / 40)
 
 
-def one_dps(cli, request, extra):
+def situation(request):
+    """The request as the addon's numbers are for: no buffs, debuffs or consumables, in a fight
+    of the level's length, a quarter shorter or longer."""
+    request = unbuffed(request)
+    request["encounter"]["duration"], request["encounter"]["durationVariation"] = fight(), fight() / 4
+    return request
+
+
+def has_mana(request):
+    return request["raid"]["parties"][0]["players"][0]["class"] not in MANALESS
+
+
+def over_seeds(value, seed):
+    """value(seed) on the seed given, or with none its mean over SEEDS."""
+    if seed is not None:
+        return value(seed)
+    with ThreadPoolExecutor(len(SEEDS)) as pool:
+        found = list(pool.map(value, SEEDS))
+    if isinstance(found[0], tuple):
+        return tuple(sum(part) / len(part) for part in zip(*found))
+    return sum(found) / len(found)
+
+
+def one_dps(cli, request, extra, seed):
     request = copy.deepcopy(request)
-    request["simOptions"] = {"iterations": ITERATIONS, "randomSeed": 4242}
+    # As many seconds fought whatever the length of the fight.
+    iterations = max(2500, min(30000, round(600000 / request["encounter"]["duration"])))
+    request["simOptions"] = {"iterations": iterations, "randomSeed": seed}
     stats, pseudo = [0.0] * 40, [0.0] * PSEUDO_STATS
     for stat, value in (extra or {}).items():
         if stat >= PSEUDO:
@@ -526,16 +593,68 @@ def one_dps(cli, request, extra):
         return json.loads(outfile.read_text(encoding="utf-8"))["raidMetrics"]["dps"]["avg"]
 
 
-def dps(cli, request, extra=None):
-    """DPS in the addon's situation: the mean over its lengths of fight."""
-    with ThreadPoolExecutor(len(FIGHTS)) as pool:
-        return sum(pool.map(lambda fight: one_dps(cli, fight, extra), situations(request))) / len(FIGHTS)
+def dps(cli, request, extra=None, seed=None):
+    """DPS in the addon's situation: for whoever has mana, the mean of the fight as it is and
+    with mana that never runs out. On one seed, or with none the mean over SEEDS."""
+    fought = situation(request)
+    worlds = [{}, FREE] if has_mana(request) else [{}]
+
+    def one(seed):
+        return sum(one_dps(cli, fought, {**(extra or {}), **world}, seed) for world in worlds) / len(worlds)
+
+    return over_seeds(one, seed)
 
 
-def raid_gain(cli, request, unit, unit_step, stat, step):
-    """What a point of a stat is worth in a raid, the build as the simulator has it, in points of the unit."""
-    plain = one_dps(cli, request, None)
-    return ((one_dps(cli, request, {stat: step}) - plain) / step) / ((one_dps(cli, request, {unit: unit_step}) - plain) / unit_step)
+def more(before, after):
+    """The share a change adds to damage."""
+    return after / before - 1
+
+
+def ahead(step):
+    """The amounts of a stat its worth is measured at: none more, and up to a step and a half."""
+    return [0.0] + [share * step for share in POINTS]
+
+
+def behind(step, on_gear):
+    """The same below what is worn, for a stat with a cap: as far down as the gear carries it,
+    and ahead where it carries less than a step."""
+    if on_gear < step:
+        return ahead(step)
+    return [-share * min(step, on_gear / POINTS[-1]) for share in reversed(POINTS)] + [0.0]
+
+
+def weigh(value, share, request, points):
+    """How much a point of each stat adds, and how sure that is.
+
+        gains, errors, plain = weigh(value, share, request, points)
+
+    value(request, extra, seed) is what the request comes to with `extra` more of some stats,
+    share(before, after) the share of the first the second adds, and points {stat: the amounts of
+    it to measure at, see `ahead`}. A stat's gain is the slope of the line through the shares at
+    its amounts, a point of it the share of the whole it adds; its error is how far the slopes of
+    the seeds lie apart, as the standard error of their mean. plain is the value with nothing
+    more, the mean over the seeds."""
+    def slopes(seed):
+        plain = value(request, None, seed)
+
+        def slope(stat):
+            xs = points[stat]
+            ys = [share(plain, value(request, {stat: x}, seed)) if x else 0.0 for x in xs]
+            mid_x, mid_y = sum(xs) / len(xs), sum(ys) / len(ys)
+            return sum((x - mid_x) * (y - mid_y) for x, y in zip(xs, ys)) / sum((x - mid_x) ** 2 for x in xs)
+
+        with ThreadPoolExecutor(WORKERS) as pool:
+            return plain, dict(zip(points, pool.map(slope, points)))
+
+    runs = [slopes(seed) for seed in SEEDS]
+    gains, errors = {}, {}
+    for stat in points:
+        found = [run[1][stat] for run in runs]
+        gains[stat] = sum(found) / len(found)
+        errors[stat] = (sum((one - gains[stat]) ** 2 for one in found) / (len(found) - 1) / len(found)) ** 0.5
+    plains = [run[0] for run in runs]
+    plain = tuple(sum(part) / len(part) for part in zip(*plains)) if isinstance(plains[0], tuple) else sum(plains) / len(plains)
+    return gains, errors, plain
 
 
 def worn(request, items, suffixes, enchants):
@@ -568,6 +687,7 @@ def database(sim):
 
 def measure_weights(sim, requests):
     count_pseudo_stats(sim)
+    ns = load_weights()
     cli = next(path for path in (sim / "bin" / "wowsimcli.exe", sim / "bin" / "wowsimcli") if path.exists())
     builds(sim, requests, cli)
     items, suffixes, enchants = database(sim)
@@ -576,28 +696,15 @@ def measure_weights(sim, requests):
             continue
         request = json.loads((requests / f"Test{name}-Average-Default.json").read_text(encoding="utf-8"))
         on_gear, _ = worn(request, items, suffixes, enchants)
-        plain = dps(cli, request)
-
-        def gain(stat):
-            step = weighed[stat][1]
-            # Hit below what is worn, see the top of the file; everything else above it.
-            if stat == HIT and on_gear.get(HIT, 0) >= step:
-                return (plain - dps(cli, request, {stat: -step})) / step
-            return (dps(cli, request, {stat: step}) - plain) / step
-
-        with ThreadPoolExecutor(4) as pool:
-            gains = dict(zip(weighed, pool.map(gain, weighed)))
-        first = next(iter(weighed))
-        unit = gains[first]
-        weights = {weighed[stat][0]: gains[stat] / unit for stat in weighed}
-        for stat in (INTELLECT, SPIRIT, MP5):
-            if stat in weighed:
-                in_raid = raid_gain(cli, request, first, weighed[first][1], stat, weighed[stat][1])
-                weights[weighed[stat][0]] = (weights[weighed[stat][0]] + in_raid) / 2
-        print(f"-- {name}: {cls} {tree} {variant or ''}, {plain:.0f} dps, {unit:.3f} a point", flush=True)
+        # Hit below what is worn, see the top of the file; everything else above it.
+        points = {stat: behind(step, on_gear.get(HIT, 0)) if stat == HIT else ahead(step) for stat, (_, step) in weighed.items()}
+        gains, errors, plain = weigh(lambda request, extra, seed: dps(cli, request, extra, seed), more, request, points)
+        unit = gains[next(iter(weighed))]
+        gear = gear_score(*worn(request, items, suffixes, enchants), ns.WeightsFor(cls, tree, variant))
+        print(f"-- {name}: {cls} {tree} {variant or ''}, {plain:.0f} dps, worth {1 / unit:.0f}; its gear scores {gear:.0f} with "
+              f"Weights.lua as it is, which leaves a base of {1 / unit - gear:.0f}", flush=True)
         # A stat that costs damage has no weight rather than one below nothing.
-        print("{ " + ", ".join(f"{stat} = {weight:.2f}" for stat, weight in weights.items() if weight >= 0.02) + " }",
-              flush=True)
+        printed(weighed, gains, errors, unit)
 
 
 def measure_caps(sim, requests):
@@ -644,12 +751,7 @@ def gear_score(carried, weapons, weights):
 
 def measure(sim, requests):
     count_pseudo_stats(sim)
-    from lupa import lua51
-
-    lua = lua51.LuaRuntime(unpack_returned_tuples=True)
-    ns = lua.table()
-    lua.eval("function(src) return assert(loadstring(src, '@Weights.lua')) end")(
-        (REPO / "Weights.lua").read_text(encoding="utf-8"))("BetterGearUpgrades", ns)
+    ns = load_weights()
     items, suffixes, enchants = database(sim)
     cli = next(path for path in (sim / "bin" / "wowsimcli.exe", sim / "bin" / "wowsimcli") if path.exists())
     builds(sim, requests, cli)
@@ -660,9 +762,9 @@ def measure(sim, requests):
             continue
         request = json.loads((requests / f"Test{name}-Average-Default.json").read_text(encoding="utf-8"))
         unit = next(iter(weighed))
-        step = weighed[unit][1]
-        plain = dps(cli, request)
-        worth = plain * step / (dps(cli, request, {unit: step}) - plain)
+        gains, _, _ = weigh(lambda request, extra, seed: dps(cli, request, extra, seed), more, request,
+                            {unit: ahead(weighed[unit][1])})
+        worth = 1 / gains[unit]
         gear = gear_score(*worn(request, items, suffixes, enchants), ns.WeightsFor(cls, tree, variant))
         print(f"{name:22} {cls:8} {tree}    {gear:6.0f}  {worth:6.0f}  {worth - gear:6.0f}", flush=True)
 
@@ -671,7 +773,8 @@ def measure(sim, requests):
 ONLY = set()
 
 if __name__ == "__main__":
-    modes = {"--weights": measure_weights, "--caps": measure_caps, "--healers": measure_healers, "--tanks": measure_tanks}
+    modes = {"--weights": measure_weights, "--caps": measure_caps, "--healers": measure_healers, "--tanks": measure_tanks,
+             "--sensitivity": measure_sensitivity}
     if len(sys.argv) == 3 and sys.argv[1] == "--patch":
         patch(Path(sys.argv[2]))
     elif len(sys.argv) >= 4 and sys.argv[1] in modes:
