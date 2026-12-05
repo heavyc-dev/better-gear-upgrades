@@ -135,9 +135,9 @@ local HUNTER_SV = { AGI = 1, INT = 0.64, RAP = 0.34, AP = 0.34, HIT = 0.96, CRIT
     RDPS = 3.26, STA = 0.2, ARMOR = 0.01 }
 
 -- Each tree on the simulator's site's build for it: Mutilate, Sinister Strike with a slow main hand, Hemorrhage.
-local ASSASSINATION = { AP = 1, STR = 1, AGI = 1.84, HIT = 1.13, CRIT = 1.74, HASTE = 1.05, EXP = 1.72, MDPS = 7.48,
+local ASSASSINATION = { AP = 1, STR = 1, AGI = 1.84, HIT = 1.25, CRIT = 1.74, HASTE = 1.05, EXP = 1.72, MDPS = 7.48,
     ODPS = 3.59, STA = 0.6, ARMOR = 0.02 }
-local COMBAT = { AP = 1, STR = 1, AGI = 1.62, HIT = 1.17, CRIT = 1.28, HASTE = 0.94, EXP = 1.48, MDPS = 10.05,
+local COMBAT = { AP = 1, STR = 1, AGI = 1.62, HIT = 1.26, CRIT = 1.28, HASTE = 0.94, EXP = 1.48, MDPS = 10.05,
     ODPS = 3.54, STA = 0.6, ARMOR = 0.02 }
 local SUBTLETY = { AP = 1, STR = 1, AGI = 1.6, HIT = 1, CRIT = 1.22, HASTE = 0.89, EXP = 1.42, MDPS = 7.56,
     ODPS = 2.4, STA = 0.6, ARMOR = 0.02 }
@@ -157,8 +157,8 @@ local ARCANE_MAGE = { DMG = 1, ARCANE = 0.88, FIRE = 0.12, PIERCE = 2.03, SHIT =
     INT = 1.01, SPI = 0.88, MP5 = 1, STA = 0.3, RDPS = 1 }
 local FIRE_MAGE = { DMG = 1, ARCANE = 0.12, FIRE = 0.88, PIERCE = 1.71, SHIT = 1.32, SCRIT = 0.65, HASTE = 0.42,
     INT = 0.58, SPI = 0.57, MP5 = 1.08, STA = 0.3, RDPS = 1 }
--- A Fire mage with the Frost talents for Frostfire Bolt: haste is worth three times what it is to the other.
-local FROSTFIRE_MAGE = { DMG = 1, FIRE = 1, PIERCE = 1.62, SHIT = 0.78, SCRIT = 0.64, HASTE = 0.64, INT = 0.41,
+-- A Fire mage with the Frost talents for Frostfire Bolt: haste is worth half as much again as it is to the other.
+local FROSTFIRE_MAGE = { DMG = 1, FIRE = 1, PIERCE = 1.62, SHIT = 1.13, SCRIT = 0.64, HASTE = 0.64, INT = 0.41,
     SPI = 0.38, MP5 = 0.79, STA = 0.3, RDPS = 1 }
 local FROST_MAGE = { DMG = 1, FROST = 1, PIERCE = 1.62, SHIT = 1.24, SCRIT = 0.48, HASTE = 0.58, INT = 0.48,
     SPI = 0.66, MP5 = 1.08, STA = 0.3, RDPS = 1 }
@@ -223,10 +223,10 @@ local BASE = {
     [ARMS] = 425, [FURY] = 580, [FURY_2H] = 375, [PROTECTION] = 125,
     [HOLY_PALADIN] = 1075, [PROTECTION_PALADIN] = 150, [RETRIBUTION] = 1320,
     [HUNTER_BM] = 685, [HUNTER_MM] = 470, [HUNTER_SV] = 435,
-    [ASSASSINATION] = 1010, [COMBAT] = 465, [SUBTLETY] = 695,
+    [ASSASSINATION] = 1005, [COMBAT] = 460, [SUBTLETY] = 695,
     [DISCIPLINE] = 945, [HOLY] = 665, [SHADOW] = 565,
     [ELEMENTAL] = 335, [ENHANCEMENT] = 1615, [RESTORATION_SHAMAN] = 1040,
-    [ARCANE_MAGE] = 400, [FIRE_MAGE] = 320, [FROSTFIRE_MAGE] = 235, [FROST_MAGE] = 290,
+    [ARCANE_MAGE] = 400, [FIRE_MAGE] = 320, [FROSTFIRE_MAGE] = 230, [FROST_MAGE] = 290,
     [AFFLICTION] = 190, [AFFLICTION_WRACK] = 165, [DEMONOLOGY] = 255, [DEMONOLOGY_FIRE] = 260, [DEMONOLOGY_SHADOW] = 250, [DESTRUCTION] = 230,
     [BALANCE] = 180, [FERAL] = 1175, [FERAL_BEAR] = 390, [RESTORATION_DRUID] = 1885,
 }
@@ -292,17 +292,17 @@ local CAPS = {
         CRIT = { { 50, 1.3 }, { 100, 1.15 }, { 150, 1 }, { math.huge, 0.85 } } },
     [HUNTER_BM] = { HIT = { { 60, 1 } } }, [HUNTER_MM] = { HIT = { { 60, 1 } } },
     [HUNTER_SV] = { HIT = { { 30, 1 } } },
-    [ASSASSINATION] = { HIT = { { 80, 1.6 }, { math.huge, 1 } }, EXP = EXPERTISE_CAP, CRIT = ROGUE_CRIT },
-    [COMBAT] = { HIT = { { 30, 1.35 }, { 220, 1 } }, EXP = { { 45, 1 } }, CRIT = ROGUE_CRIT },
+    [ASSASSINATION] = { HIT = { { 80, 1.45 }, { math.huge, 1 } }, EXP = EXPERTISE_CAP, CRIT = ROGUE_CRIT },
+    [COMBAT] = { HIT = { { 30, 1.25 }, { 220, 1 } }, EXP = { { 45, 1 } }, CRIT = ROGUE_CRIT },
     [SUBTLETY] = { HIT = { { 30, 1.75 }, { 220, 1 } }, EXP = EXPERTISE_CAP, CRIT = ROGUE_CRIT },
     [SHADOW] = { SHIT = { { 120, 1 } } },
     [ELEMENTAL] = { SHIT = { { 120, 1 } } },
-    [ENHANCEMENT] = { HIT = { { 60, 1 }, { 150, 0.28 } }, EXP = EXPERTISE_CAP },
+    [ENHANCEMENT] = { HIT = { { 60, 1 }, { 150, 0.34 } }, EXP = EXPERTISE_CAP },
     [ARCANE_MAGE] = { SHIT = { { 110, 1 } } }, [FIRE_MAGE] = { SHIT = { { 110, 1 } } },
-    [FROSTFIRE_MAGE] = { SHIT = { { 40, 1.5 }, { 110, 1 } } }, [FROST_MAGE] = { SHIT = { { 110, 1 } } },
+    [FROSTFIRE_MAGE] = { SHIT = { { 110, 1 } } }, [FROST_MAGE] = { SHIT = { { 110, 1 } } },
     [AFFLICTION] = { SHIT = { { 120, 1 } } }, [AFFLICTION_WRACK] = { SHIT = { { 120, 1 } } },
-    [DEMONOLOGY] = { SHIT = { { 90, 1 }, { 160, 0.8 } } }, [DEMONOLOGY_FIRE] = { SHIT = { { 90, 1 }, { 160, 0.85 } } },
-    [DEMONOLOGY_SHADOW] = { SHIT = { { 90, 1 }, { 160, 0.72 } } },
+    [DEMONOLOGY] = { SHIT = { { 90, 1 }, { 160, 0.9 } } }, [DEMONOLOGY_FIRE] = { SHIT = { { 90, 1 }, { 160, 0.85 } } },
+    [DEMONOLOGY_SHADOW] = { SHIT = { { 90, 1 }, { 160, 0.95 } } },
     [DESTRUCTION] = { SHIT = { { 120, 1 } } },
     [BALANCE] = { SHIT = { { 120, 1 } } },
     [FERAL] = { HIT = { { 60, 1 } }, EXP = EXPERTISE_CAP },
