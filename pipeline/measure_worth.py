@@ -439,10 +439,13 @@ def measure_tanks(sim, requests):
             continue
         request = unbuffed(json.loads((requests / f"Test{name}-Average-Default.json").read_text(encoding="utf-8")))
         on_gear, _ = worn(request, items, suffixes, enchants)
-        # Hit and expertise below what is worn, as for damage.
-        points = {stat: behind(step, on_gear.get(stat, 0)) if stat in (HIT, EXPERTISE) else ahead(step)
-                  for stat, (_, step) in weighed.items()}
+        # Hit and expertise where their first stretch lies, as for damage.
+        now = ns.WeightsFor(cls, tree, variant)
+        at = {stat: capped(stat, weighed[stat][1], on_gear.get(stat, 0), now) for stat in (HIT, EXPERTISE) if stat in weighed}
+        points = {stat: at[stat][0] if stat in at else ahead(step) for stat, (_, step) in weighed.items()}
         gains, errors, plain = weigh(lambda request, extra, seed: tank(cli, request, extra, seed), tank_gain, request, points)
+        for stat, (_, times) in at.items():
+            gains[stat], errors[stat] = gains[stat] / times, errors[stat] / times
         unit = gains[STAMINA]
         gear = gear_score(*worn(request, items, suffixes, enchants), ns.WeightsFor(cls, tree, variant))
         print(f"-- {name}: {cls} {tree}, lasts {plain[0]:.1f} s, {plain[1]:.0f} threat a second; worth {1 / unit:.0f}; its gear "
@@ -623,6 +626,21 @@ def behind(step, on_gear):
     return [-share * min(step, on_gear / POINTS[-1]) for share in reversed(POINTS)] + [0.0]
 
 
+def capped(stat, step, on_gear, weights):
+    """The amounts to measure a stat at, and what Weights.lua multiplies its weight by there.
+
+    A stat Weights.lua has CAPS for is measured where its first stretch lies, from none on the gear
+    upward and no further than the stretch goes: gear at the cap would say the stat is worth
+    nothing, and the weight is what a point is worth before it, over what the first stretch
+    multiplies it by. Any other hit or expertise is measured below what is worn, see `behind`."""
+    for cap in weights.CAPS.values():
+        if KEY.get(stat) in list(cap["keys"].values()):
+            end, times = next(iter(cap["stretches"].values()))[1], next(iter(cap["stretches"].values()))[2]
+            reach = min(step, end / POINTS[-1])
+            return [share * reach - on_gear for share in (0.0,) + POINTS], times
+    return behind(step, on_gear), 1
+
+
 def weigh(value, share, request, points):
     """How much a point of each stat adds, and how sure that is.
 
@@ -696,9 +714,13 @@ def measure_weights(sim, requests):
             continue
         request = json.loads((requests / f"Test{name}-Average-Default.json").read_text(encoding="utf-8"))
         on_gear, _ = worn(request, items, suffixes, enchants)
-        # Hit below what is worn, see the top of the file; everything else above it.
-        points = {stat: behind(step, on_gear.get(HIT, 0)) if stat == HIT else ahead(step) for stat, (_, step) in weighed.items()}
+        # Hit and expertise where their first stretch lies, see `capped`; everything else above what is worn.
+        now = ns.WeightsFor(cls, tree, variant)
+        at = {stat: capped(stat, weighed[stat][1], on_gear.get(stat, 0), now) for stat in (HIT, EXPERTISE) if stat in weighed}
+        points = {stat: at[stat][0] if stat in at else ahead(step) for stat, (_, step) in weighed.items()}
         gains, errors, plain = weigh(lambda request, extra, seed: dps(cli, request, extra, seed), more, request, points)
+        for stat, (_, times) in at.items():
+            gains[stat], errors[stat] = gains[stat] / times, errors[stat] / times
         unit = gains[next(iter(weighed))]
         gear = gear_score(*worn(request, items, suffixes, enchants), ns.WeightsFor(cls, tree, variant))
         print(f"-- {name}: {cls} {tree} {variant or ''}, {plain:.0f} dps, worth {1 / unit:.0f}; its gear scores {gear:.0f} with "

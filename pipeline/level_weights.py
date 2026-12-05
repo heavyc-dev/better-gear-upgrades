@@ -12,6 +12,10 @@ have, or nothing between two that have something. That is a measurement gone wro
 happened to fit one more cast into the fight or a set of gear already at a cap, and it would be
 shown to everyone within ten levels of it. The run stops and names them. With --force they are
 written all the same.
+
+With --between, nothing between two levels that have something is written as the mean of the two,
+and named: for a stat measured again and found to cost damage at one level, which is the
+simulator's rotation at that level and not the stat. One too large still stops the run.
 """
 import json
 import sys
@@ -72,7 +76,10 @@ def alone(found):
             series = [weights.get(stat, 0) for _, _, weights in levels]
             for i in range(1, len(series) - 1):
                 beside = series[i - 1], series[i + 1]
-                if series[i] > 2 * max(beside) + 0.1 or (series[i] == 0 and min(beside) >= 0.1):
+                if series[i] == 0 and min(beside) >= 0.1 and "--between" in sys.argv:
+                    levels[i][2][stat] = round(sum(beside) / 2, 2)
+                    print(f"{name} {stat} at {levels[i][0]}: nothing between {beside[0]} and {beside[1]}, written as {levels[i][2][stat]}")
+                elif series[i] > 2 * max(beside) + 0.1 or (series[i] == 0 and min(beside) >= 0.1):
                     out.append(f"{name} {stat} at {levels[i][0]}: {series[i]} between {beside[0]} and {beside[1]}")
     return out
 
