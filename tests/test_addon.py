@@ -542,7 +542,7 @@ class AddonTest(unittest.TestCase):
         self.equip(s16=5191)
         self.assertEqual(self.w.hoverItem(2140), "")  # not the player's: no line for a downgrade
         self.w.bags[2140] = 1
-        self.assertEqual(self.w.hoverItem(2140), "Beast Mastery downgrade -1.1%")  # Knife 1, Barb 3
+        self.assertEqual(self.w.hoverItem(2140), "Beast Mastery downgrade -1%")  # Knife 1, Barb 3
         self.assertEqual(self.w.hoverItem(5191), "")
 
     def test_no_downgrade_line_for_an_equal_piece_or_a_trinket_it_cannot_score(self):
@@ -563,11 +563,11 @@ class AddonTest(unittest.TestCase):
         self.w.bags[99014] = 1
         # A rogue: 2.31 per dps in the off hand, so 8 for 10 there loses 4.62
         # of the 184.75 worn. In the main hand it would lose far more.
-        self.assertEqual(self.w.hoverItem(99014), "Combat downgrade -0.8%\n  In place of Shiv")
+        self.assertEqual(self.w.hoverItem(99014), "Combat downgrade -1%\n  In place of Shiv")
 
     def test_nothing_worn_is_an_upgrade_in_points_alone(self):
         self.boot()
-        self.assertEqual(self.w.hoverItem(10399), "Beast Mastery upgrade +6%")
+        self.assertEqual(self.w.hoverItem(10399), "Beast Mastery upgrade +5.8%")
 
     def test_percent_is_the_share_of_everything_the_character_is_worth(self):
         self.boot()
@@ -576,7 +576,7 @@ class AddonTest(unittest.TestCase):
         # Worn: 150 + 1 + 2 = 153, and the hunter under it is worth 201 at 19.
         # The armor is 9 more than the shirt, the barb 2 more than the knife;
         # small changes get a decimal.
-        self.assertEqual(self.w.hoverItem(10399), "Beast Mastery upgrade +2.7%")
+        self.assertEqual(self.w.hoverItem(10399), "Beast Mastery upgrade +2.6%")
         self.assertEqual(self.w.hoverItem(5191), "Beast Mastery upgrade +0.6%")
         self.equip(s5=10399)
         self.w.bags[99001] = 1
@@ -606,7 +606,7 @@ class AddonTest(unittest.TestCase):
         self.boot(level=60, **{"class": "WARRIOR", "classID": 1})
         self.equip(s16=2140, s17=99003)
         # Arms: 15.08 per dps, 1.71 per agility. Knife 77.11 + Buckler 85.5; Sword 452.4.
-        self.assertEqual(self.w.hoverItem(99002), "Arms upgrade +48%")
+        self.assertEqual(self.w.hoverItem(99002), "Arms upgrade +51%")
 
     def test_rating_stats_are_weighed_per_point(self):
         self.boot(level=60, **{"class": "WARRIOR", "classID": 1})
@@ -616,7 +616,7 @@ class AddonTest(unittest.TestCase):
                   loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
         self.equip(s5=99010)
         # Arms: 10 strength is 20. 14 crit rating (1%) at 2.48 each is 34.72.
-        self.assertEqual(self.w.hoverItem(99011), "Arms upgrade +3.2%")
+        self.assertEqual(self.w.hoverItem(99011), "Arms upgrade +3.5%")
 
     def test_weapon_damage_is_worth_less_in_the_off_hand(self):
         self.boot(level=60, **{"class": "ROGUE", "classID": 4})
@@ -625,18 +625,18 @@ class AddonTest(unittest.TestCase):
         self.equip(s16=5191, s17=99012)
         # A rogue: 7.85 per dps in the main hand, 2.31 in the off hand. The
         # Shiv is no match for the Barb, so it goes where the old Shiv is.
-        self.assertEqual(self.w.hoverItem(99013), "Combat upgrade +0.8%\n  In place of Shiv")
+        self.assertEqual(self.w.hoverItem(99013), "Combat upgrade +1%\n  In place of Shiv")
 
     def test_ring_is_compared_with_the_weaker_ring(self):
         self.boot()
         self.equip(s11=99004, s12=99005)
-        self.assertEqual(self.w.hoverItem(99006), "Beast Mastery upgrade +4.3%\n  In place of Band")
+        self.assertEqual(self.w.hoverItem(99006), "Beast Mastery upgrade +4.2%\n  In place of Band")
         self.assertEqual(self.w.hoverItem(99005), "")
 
     def test_one_hander_fills_an_empty_off_hand_when_dual_wielding(self):
         self.boot(**{"class": "ROGUE", "classID": 4})
         self.equip(s16=5191)
-        self.assertEqual(self.w.hoverItem(2140), "Combat upgrade +5.3%")
+        self.assertEqual(self.w.hoverItem(2140), "Combat upgrade +4.9%")
 
     def test_talents_pick_the_weights(self):
         self.boot(**{"class": "PRIEST", "classID": 5})
@@ -725,12 +725,12 @@ class AddonTest(unittest.TestCase):
         # With a two-hander, haste is worth 2.15 a point: 215, of the sword's 358.8 and the 134.6
         # the build is worth at 19.
         self.equip(s16=99002)
-        self.assertEqual(self.w.hoverItem(99055), "Fury upgrade +27%")
+        self.assertEqual(self.w.hoverItem(99055), "Fury upgrade +29%")
         # With a one-hander it is the build with two weapons, to which haste is worth 1.17: 117,
         # of the knife's 39.5 and that build's 196.3.
         self.equip(s16=2140)
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
-        self.assertEqual(self.w.hoverItem(99055), "Fury upgrade +18%")
+        self.assertEqual(self.w.hoverItem(99055), "Fury upgrade +20%")
 
     def test_a_tank_is_worth_what_their_health_says(self):
         # Half a tank's worth is how long they last: 10 stamina is 150 health, a quarter more than
@@ -777,7 +777,7 @@ class AddonTest(unittest.TestCase):
         # 3.2 worse than it for a tank, of 49.6: gear held says where it stands for the second spec
         # whatever it is.
         self.assertEqual(self.w.hoverItem(99050), "Protection: best you hold")
-        self.assertEqual(self.w.hoverItem(99054), "Arms downgrade -28%\nProtection downgrade -9.8%")
+        self.assertEqual(self.w.hoverItem(99054), "Arms downgrade -27%\nProtection downgrade -9.8%")
         # A piece that is an upgrade for both says so for the spec played first.
         self.item(99053, name="Stout and Strong Vest", **vest,
                   stats={"ITEM_MOD_STRENGTH_SHORT": 30, "ITEM_MOD_STAMINA_SHORT": 10})
@@ -799,7 +799,7 @@ class AddonTest(unittest.TestCase):
         # Feral is counted in attack power: a point of agility is worth more than one of it.
         self.boot(**{"class": "DRUID", "classID": 11})
         self.assertEqual(self.w.hoverItem(99001), "Feral upgrade +1.8%")
-        self.assertEqual(self.w.hoverItem(10399), "Feral upgrade +9.8%")
+        self.assertEqual(self.w.hoverItem(10399), "Feral upgrade +10%")
         # Protection is counted in stamina: 10 stamina is 10, of the 39.6 the warrior is worth at 19
         # where the client does not say what their health is.
         self.boot(**{"class": "WARRIOR", "classID": 1})
@@ -827,11 +827,11 @@ class AddonTest(unittest.TestCase):
         vest = {"loc": "INVTYPE_CHEST", "class": 4, "sub": 2}
         # Hunter: 1 per agility, 1.29 per point of hit rating, and 1% to hit is 10 of those.
         self.item(99200, name="Marksman's Vest", stats={AGI: 10}, effects=["Improves your chance to hit by 1%."], **vest)
-        self.assertEqual(self.w.hoverItem(99200), "Beast Mastery upgrade +3.4%")
+        self.assertEqual(self.w.hoverItem(99200), "Beast Mastery upgrade +3.2%")
         # Where the client lists the stat as well, the effect is that stat said again.
         self.item(99201, name="Listed Vest", stats={AGI: 10, "ITEM_MOD_HIT_RATING_SHORT": 10},
                   effects=["Improves your chance to hit by 1%."], **vest)
-        self.assertEqual(self.w.hoverItem(99201), "Beast Mastery upgrade +3.4%")
+        self.assertEqual(self.w.hoverItem(99201), "Beast Mastery upgrade +3.2%")
         # An effect that is no stat counts for nothing.
         self.item(99202, name="Odd Vest", stats={AGI: 10}, effects=["Your pet grows larger."], **vest)
         self.assertEqual(self.w.hoverItem(99202), "Beast Mastery upgrade +1.5%")
@@ -841,7 +841,7 @@ class AddonTest(unittest.TestCase):
         # A sentence after it does not change what it is: 30 attack power at 0.36.
         self.item(99204, name="Forester's Vest", stats={AGI: 10},
                   effects=["+30 Attack Power. This effect is tripled in forest and grassland areas."], **vest)
-        self.assertEqual(self.w.hoverItem(99204), "Beast Mastery upgrade +3.1%")
+        self.assertEqual(self.w.hoverItem(99204), "Beast Mastery upgrade +3%")
 
     def test_an_enchant_on_what_is_worn_counts_and_is_lost_with_it(self):
         self.boot()
@@ -850,11 +850,11 @@ class AddonTest(unittest.TestCase):
         self.item(99250, name="Fine Vest", stats={AGI: 20}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
         self.ns.enchants[99999] = self.lua.table_from({AGI: 10})
         self.equip(s5=99001)  # a shirt worth 2
-        self.assertEqual(self.w.hoverItem(99250), "Beast Mastery upgrade +9.7%")
+        self.assertEqual(self.w.hoverItem(99250), "Beast Mastery upgrade +9.5%")
         self.w.enchanted[5] = 99999  # with 10 agility on it, it is worth 12
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
         self.assertEqual(self.w.hoverItem(99250).split("\n"),
-                         ["Beast Mastery upgrade +4.1%", "  Enchant lost -5.1%"])
+                         ["Beast Mastery upgrade +4%", "  Enchant lost -5%"])
 
     def test_a_tree_with_unlike_builds_is_weighed_by_the_build(self):
         robe = {"loc": "INVTYPE_ROBE", "class": 4, "sub": 1}
@@ -872,17 +872,17 @@ class AddonTest(unittest.TestCase):
         # Each is the robe's 100 points at the build's weight, of what the build is worth at 60 with
         # nothing on: 0.183 of its worth at 60, a caster's spells being that much of what they will be.
         # Affliction: haste is worth 0.57 a point, 57 of 28.4; with Wrack 0.34, 34 of 27.5.
-        self.assertEqual(gain(99260, "WARLOCK", 9, [5, 0, 0]), "Affliction upgrade +37%")
-        self.assertEqual(gain(99260, "WARLOCK", 9, [5, 0, 0], d135440=1), "Affliction upgrade +23%")
+        self.assertEqual(gain(99260, "WARLOCK", 9, [5, 0, 0]), "Affliction upgrade +32%")
+        self.assertEqual(gain(99260, "WARLOCK", 9, [5, 0, 0], d135440=1), "Affliction upgrade +18%")
         # Demonology: fire is 0.84 of the damage with the imp's talent, 84 of 49.4; 0.2 with the
         # succubus's, 20 of 37.5; and the mean of the two builds with neither, 52 of 43.
-        self.assertEqual(gain(99261, "WARLOCK", 9, [0, 5, 0], d135439=3), "Demonology upgrade +31%")
-        self.assertEqual(gain(99261, "WARLOCK", 9, [0, 5, 0], d135432=3), "Demonology upgrade +9.8%")
-        self.assertEqual(gain(99261, "WARLOCK", 9, [0, 5, 0]), "Demonology upgrade +22%")
+        self.assertEqual(gain(99261, "WARLOCK", 9, [0, 5, 0], d135439=3), "Demonology upgrade +30%")
+        self.assertEqual(gain(99261, "WARLOCK", 9, [0, 5, 0], d135432=3), "Demonology upgrade +7.6%")
+        self.assertEqual(gain(99261, "WARLOCK", 9, [0, 5, 0]), "Demonology upgrade +19%")
         # A Fire mage with the Frost points for Frostfire Bolt has three times the use for haste:
         # 24 of 75, and 78 of 47.6.
-        self.assertEqual(gain(99260, "MAGE", 8, [0, 20, 3]), "Fire upgrade +5.9%")
-        self.assertEqual(gain(99260, "MAGE", 8, [0, 20, 15]), "Fire upgrade +30%")
+        self.assertEqual(gain(99260, "MAGE", 8, [0, 20, 3]), "Fire upgrade +13%")
+        self.assertEqual(gain(99260, "MAGE", 8, [0, 20, 15]), "Fire upgrade +27%")
 
     def test_hit_past_the_cap_is_worth_nothing(self):
         self.boot(level=60)
@@ -893,9 +893,9 @@ class AddonTest(unittest.TestCase):
         self.item(99242, name="Truer Helm", stats={hit: 80}, loc="INVTYPE_HEAD", **{"class": 4, "sub": 2})
         # A hunter's hit is worth 1.29 a point up to 60 on gear. With 55 worn, 5 of the vest's 10 count.
         self.equip(s1=99241)
-        self.assertEqual(self.w.hoverItem(99240), "Beast Mastery upgrade +2.2%")
+        self.assertEqual(self.w.hoverItem(99240), "Beast Mastery upgrade +2.1%")
         # A helm with 80 in place of the one with 55 adds the same 5: the rest is past the cap.
-        self.assertEqual(self.w.hoverItem(99242), "Beast Mastery upgrade +0.9%")
+        self.assertEqual(self.w.hoverItem(99242), "Beast Mastery upgrade +0.8%")
         # With that one on, the vest's hit is worth nothing, and the vest its agility.
         self.equip(s1=99242)
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
@@ -911,21 +911,21 @@ class AddonTest(unittest.TestCase):
                   effects=["Improves your chance to get a critical strike by 1.0%.",
                            "Increases damage and healing done by magical spells and effects by up to 17."],
                   loc="INVTYPE_SHOULDER", **{"class": 4, "sub": 1})
-        self.assertEqual(self.w.hoverItem(19050), "Balance upgrade +41%")
+        self.assertEqual(self.w.hoverItem(19050), "Balance upgrade +36%")
 
     def test_damage_to_one_school_is_worth_the_share_of_damage_done_in_it(self):
         robe = {"loc": "INVTYPE_ROBE", "class": 4, "sub": 1}
         effect = ["Increases damage done by Shadow spells and effects by up to 20."]
         self.boot(**{"class": "PRIEST", "classID": 5})  # no points: Shadow, whose damage is all shadow
         self.item(99220, name="Shadow Robe", stats={}, effects=effect, **robe)
-        self.assertEqual(self.w.hoverItem(99220), "Shadow upgrade +19%")
+        self.assertEqual(self.w.hoverItem(99220), "Shadow upgrade +18%")
         self.boot(**{"class": "DRUID", "classID": 11})
         self.w.spent = self.lua.table_from([5, 0, 0])  # Balance casts no shadow, and 0.38 of its damage is nature
         self.item(99220, name="Shadow Robe", stats={}, effects=effect, **robe)
         self.item(99221, name="Nature Robe", stats={},
                   effects=["Increases damage done by Nature spells and effects by up to 20."], **robe)
         self.assertEqual(self.w.hoverItem(99220), "")
-        self.assertEqual(self.w.hoverItem(99221), "Balance upgrade +37%")
+        self.assertEqual(self.w.hoverItem(99221), "Balance upgrade +34%")
 
     TRACKER = ("Tracker's Garb", 3, (2, "+20 Attack Power."), (3, "Your pet grows larger."))
 
@@ -939,7 +939,7 @@ class AddonTest(unittest.TestCase):
         self.set_pieces()
         self.equip(s1=99210, s5=99001)  # the cap and a shirt worth 2: 7 worn
         # 3 more agility, and the second piece brings 20 attack power at 0.36 each.
-        self.assertEqual(self.w.hoverItem(99211), "Beast Mastery upgrade +6%")
+        self.assertEqual(self.w.hoverItem(99211), "Beast Mastery upgrade +5.9%")
 
     def test_a_set_piece_says_what_more_of_the_set_would_add(self):
         self.boot()
@@ -954,7 +954,7 @@ class AddonTest(unittest.TestCase):
         # With the cap on, the vest is the second piece: its bonus is in the gain, and one rung is left.
         self.equip(s1=99231, s5=99001)
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
-        self.assertEqual(self.w.hoverItem(99230).split("\n"), ["Beast Mastery upgrade +6%", "  2 more of the set +14%"])
+        self.assertEqual(self.w.hoverItem(99230).split("\n"), ["Beast Mastery upgrade +5.9%", "  2 more of the set +14%"])
 
     def test_a_set_bonus_is_lost_with_a_piece_taken_from_the_set(self):
         self.boot()
@@ -965,7 +965,7 @@ class AddonTest(unittest.TestCase):
         # 1 more agility does not make up for the bonus; 15 more does.
         self.w.bags[99213] = 1
         self.assertEqual(self.w.hoverItem(99213), "Beast Mastery downgrade -3.7%")
-        self.assertEqual(self.w.hoverItem(99212), "Beast Mastery upgrade +3.3%")
+        self.assertEqual(self.w.hoverItem(99212), "Beast Mastery upgrade +3.1%")
 
     def test_the_lists_can_be_turned_to_the_second_spec(self):
         self.boot(**{"class": "WARRIOR", "classID": 1})
@@ -1036,9 +1036,9 @@ class AddonTest(unittest.TestCase):
         self.equip(s5=99001, s16=2140)  # worn: 2 and 1
         # The armor and the barb are upgrades; the vest cannot be worn; the knife is what is on.
         self.assertEqual(self.w.offer(self.lua.table_from([10399, 5191, 99022, 2140])),
-                         "Beast Mastery +4.8% | Beast Mastery +1.1% |  | ")
+                         "Beast Mastery +4.7% | Beast Mastery +1% |  | ")
         # The quest log shows rewards with the same buttons: nothing stays written from before.
-        self.assertEqual(self.w.offer(self.lua.table_from([2140, 10399]), True), " | Beast Mastery +4.8%")
+        self.assertEqual(self.w.offer(self.lua.table_from([2140, 10399]), True), " | Beast Mastery +4.7%")
 
     def test_quest_reward_fills_in_once_the_item_loads(self):
         self.boot()
@@ -1046,13 +1046,13 @@ class AddonTest(unittest.TestCase):
         self.w.loaded[10399] = False
         self.assertEqual(self.w.offer(self.lua.table_from([10399])), "")
         self.w.loaded[10399] = True
-        self.assertEqual(self.w.written(), "Beast Mastery +4.9%")
+        self.assertEqual(self.w.written(), "Beast Mastery +4.7%")
         self.assertEqual(len(self.w.timers), 0)  # and it stops looking
 
     def test_loot_roll_says_when_the_item_is_an_upgrade(self):
         self.boot()
         self.equip(s5=99001, s16=5191)
-        self.assertEqual(self.w.roll(10399), "Beast Mastery upgrade +4.8%")
+        self.assertEqual(self.w.roll(10399), "Beast Mastery upgrade +4.7%")
         self.assertEqual(self.w.roll(2140), "")  # the window is used again: nothing left from the last roll
         self.assertEqual(self.w.roll(1275), "")  # mail, on a hunter under 40
 
@@ -1075,16 +1075,16 @@ class AddonTest(unittest.TestCase):
         self.w.bags[1156] = 1  # the second best chest, 9 agility, is in the bags
         self.w.fire("BAG_UPDATE_DELAYED")
         # It only has to be put on. The Deadmines chest is better still, so that is named as well.
-        self.assertEqual(self.w.hoverSlot(5), "In your bags: Lavishly Jeweled Ring|r +3.8%\nNext upgrade: Blackened Defias Armor|r +4.9%\nDrop: Edwin VanCleef, Area1581")
+        self.assertEqual(self.w.hoverSlot(5), "In your bags: Lavishly Jeweled Ring|r +3.7%\nNext upgrade: Blackened Defias Armor|r +4.7%\nDrop: Edwin VanCleef, Area1581")
         self.w.bags[10399] = 1  # with the best one carried, there is nothing better to go and get
         self.w.fire("BAG_UPDATE_DELAYED")
-        self.assertEqual(self.w.hoverSlot(5), "In your bags: Blackened Defias Armor|r +4.9%")
+        self.assertEqual(self.w.hoverSlot(5), "In your bags: Blackened Defias Armor|r +4.7%")
         # A piece in the bags that cannot be worn yet is not advised.
         self.item(99022, name="Sergeant's Vest", stats={AGI: 30}, requires="Requires Sergeant",
                   loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
         self.w.bags[99022] = 1
         self.w.fire("BAG_UPDATE_DELAYED")
-        self.assertEqual(self.w.hoverSlot(5), "In your bags: Blackened Defias Armor|r +4.9%")
+        self.assertEqual(self.w.hoverSlot(5), "In your bags: Blackened Defias Armor|r +4.7%")
 
     def test_slot_skips_gear_with_an_unmet_requirement(self):
         self.boot()
@@ -1101,14 +1101,14 @@ class AddonTest(unittest.TestCase):
         self.equip(s5=99001, s16=5191)
         self.w.bags[99060] = 1
         self.open_panel()
-        self.assertEqual(self.w.panelRows().split("\n"), ["# Chest", "Blackened Defias Armor | +4.8% | Drop: Edwin VanCleef, Area1581", "Wanderer's Jerkin | +3.2% | In your bags"])
+        self.assertEqual(self.w.panelRows().split("\n"), ["# Chest", "Blackened Defias Armor | +4.7% | Drop: Edwin VanCleef, Area1581", "Wanderer's Jerkin | +3.1% | In your bags"])
         # Hovering the row shows that very piece, and a click links it.
         self.w.lastRow.scripts.OnEnter(self.w.lastRow)
         self.assertEqual(self.lua.globals().GameTooltip.shownItem, 99060)
         self.w.lastRow.scripts.OnClick(self.w.lastRow)
         self.assertEqual(self.w.clicked, self.w.link(99060))
         self.w.choose(self.w.grouping, "Route")
-        self.assertEqual([row.split(" | ")[0] for row in self.w.panelRows().split("\n")], ["# In your bags (1)", "Wanderer's Jerkin", "# Area1581 (1)", "Blackened Defias Armor", "# Total: +4.8% in 2 locations"])
+        self.assertEqual([row.split(" | ")[0] for row in self.w.panelRows().split("\n")], ["# In your bags (1)", "Wanderer's Jerkin", "# Area1581 (1)", "Blackened Defias Armor", "# Total: +4.7% in 2 locations"])
         # The journal is for gear to go and get: what is carried is not in it.
         self.w.click("Browse")
         self.assertNotIn("Wanderer's Jerkin", " ".join(self.journal_page()))
@@ -1116,9 +1116,9 @@ class AddonTest(unittest.TestCase):
     def test_slot_names_the_next_upgrade_and_its_source(self):
         self.boot()
         self.equip(s16=2140, s5=99001)
-        self.assertEqual(self.w.hoverSlot(16), "Next upgrade: Cruel Barb|r +1.1%\nDrop: Edwin VanCleef, Area1581")
+        self.assertEqual(self.w.hoverSlot(16), "Next upgrade: Cruel Barb|r +1%\nDrop: Edwin VanCleef, Area1581")
         self.assertEqual(self.w.hoverSlot(5),
-                         "Next upgrade: Blackened Defias Armor|r +4.8%\nDrop: Edwin VanCleef, Area1581")
+                         "Next upgrade: Blackened Defias Armor|r +4.7%\nDrop: Edwin VanCleef, Area1581")
 
     def test_slot_is_silent_when_nothing_known_is_better(self):
         self.boot()
@@ -1189,17 +1189,17 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.hoverItem(5191), "")
         self.assertEqual(self.w.hoverSlot(16).split("|r")[0], "Next upgrade: Cruel Barb + Buckler")
         self.open_panel()
-        self.assertEqual(self.w.panelRows().split("\n")[-2:], ["# Main Hand", "Cruel Barb + Buckler | +9.3% | Drop: Edwin VanCleef, Area1581 + In your bags"])
+        self.assertEqual(self.w.panelRows().split("\n")[-2:], ["# Main Hand", "Cruel Barb + Buckler | +11% | Drop: Edwin VanCleef, Area1581 + In your bags"])
         # The row is the piece of the two to go and get: its tooltip, and its link on a click.
         self.w.lastRow.scripts.OnEnter(self.w.lastRow)
         self.assertEqual(self.lua.globals().GameTooltip.shownItem, 5191)
         # The same by location and on a route, under where the barb drops: the buckler is carried,
         # so the two take one trip. And in the journal.
         self.w.choose(self.w.grouping, "By location")
-        self.assertIn("Cruel Barb + Buckler | +9.3% | Drop: Edwin VanCleef, Area1581 + In your bags", self.w.panelRows())
+        self.assertIn("Cruel Barb + Buckler | +11% | Drop: Edwin VanCleef, Area1581 + In your bags", self.w.panelRows())
         self.assertNotIn("Buckler | ", self.w.panelRows().replace("Cruel Barb + Buckler | ", ""))
         self.w.choose(self.w.grouping, "Route")
-        self.assertIn("Cruel Barb + Buckler | +9.3% | Drop: Edwin VanCleef, Area1581 + In your bags", self.w.panelRows())
+        self.assertIn("Cruel Barb + Buckler | +11% | Drop: Edwin VanCleef, Area1581 + In your bags", self.w.panelRows())
         self.w.choose(self.w.grouping, "By slot")
         self.w.click("Browse")
         self.assertIn("Cruel Barb + Buckler", [row.name.text for row in self.lua.globals().BetterGearUpgradesJournal.rows.values()
@@ -1224,7 +1224,7 @@ class AddonTest(unittest.TestCase):
         self.assertTrue(panel.shown)
         # The title says what the numbers are scored for and counted in.
         self.assertEqual(panel.TitleText.text, "Upgrades: Beast Mastery")
-        self.assertEqual(self.w.panelRows(), "# Chest\nBlackened Defias Armor | +4.8% | Drop: Edwin VanCleef, Area1581\n# Main Hand\nCruel Barb | +1.1% | Drop: Edwin VanCleef, Area1581")
+        self.assertEqual(self.w.panelRows(), "# Chest\nBlackened Defias Armor | +4.7% | Drop: Edwin VanCleef, Area1581\n# Main Hand\nCruel Barb | +1% | Drop: Edwin VanCleef, Area1581")
 
     def test_panel_docks_past_tabs_on_the_frames_right_edge(self):
         self.boot()
@@ -1260,7 +1260,7 @@ class AddonTest(unittest.TestCase):
         self.equip(s16=5191)
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
         self.assertEqual(self.w.panelRows(),
-                         "# Chest\nBlackened Defias Armor | +4.8% | Drop: Edwin VanCleef, Area1581")
+                         "# Chest\nBlackened Defias Armor | +4.7% | Drop: Edwin VanCleef, Area1581")
 
     def more_chests(self):
         """Three more real Deadmines drops, played here as leather chests."""
@@ -1274,7 +1274,7 @@ class AddonTest(unittest.TestCase):
         self.more_chests()
         self.equip(s5=99001, s16=5191)
         self.open_panel()
-        self.assertEqual(self.w.panelRows(), "# Chest\nBlackened Defias Armor | +4.8% | Drop: Edwin VanCleef, Area1581\nLavishly Jeweled Ring | +3.7% | Drop: Gilnid, Area1581\nRockslicer | +2.7% | Drop: Rhahk'Zor, Area1581")
+        self.assertEqual(self.w.panelRows(), "# Chest\nBlackened Defias Armor | +4.7% | Drop: Edwin VanCleef, Area1581\nLavishly Jeweled Ring | +3.6% | Drop: Gilnid, Area1581\nRockslicer | +2.6% | Drop: Rhahk'Zor, Area1581")
         self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
 
     def journal_search(self, text):
@@ -1320,21 +1320,21 @@ class AddonTest(unittest.TestCase):
             "Taskmaster Axe | -6 (-2.7%) | Chest | Drop: Sneed, Area1581",
         ]
         # 5202 is a real Deadmines drop. A trinket that cannot be compared has no number.
-        self.assertEqual(self.journal_page(), ["Butcher's Vest | +9.8% | Chest | Level 20 - Drop: Razorclaw the Butcher, Area209", "Lavishly Jeweled Ring | -1% | Chest | Drop: Gilnid, Area1581", "Rockslicer | -2.1% | Chest | Drop: Rhahk'Zor, Area1581", "Taskmaster Axe | -3.1% | Chest | Drop: Sneed, Area1581", "Corsair's Charm |  | Trinket | Drop: Edwin VanCleef, Area1581", "Cruel Barb | +1.5% | Main Hand | Drop: Edwin VanCleef, Area1581"])
+        self.assertEqual(self.journal_page(), ["Butcher's Vest | +9.5% | Chest | Level 20 - Drop: Razorclaw the Butcher, Area209", "Lavishly Jeweled Ring | -1% | Chest | Drop: Gilnid, Area1581", "Rockslicer | -2% | Chest | Drop: Rhahk'Zor, Area1581", "Taskmaster Axe | -3% | Chest | Drop: Sneed, Area1581", "Corsair's Charm |  | Trinket | Drop: Edwin VanCleef, Area1581", "Cruel Barb | +1.5% | Main Hand | Drop: Edwin VanCleef, Area1581"])
         self.assertEqual(journal.pageText.text, "Page 1 / 1")
         # The stand-in client names only these slots.
         self.assertEqual(self.w.choose(self.w.journalSlots, "Chest"), "[All slots], Chest, Finger, Trinket, Main Hand")
-        self.assertEqual(self.journal_page(), ["Butcher's Vest | +9.8% | Chest | Level 20 - Drop: Razorclaw the Butcher, Area209", "Lavishly Jeweled Ring | -1% | Chest | Drop: Gilnid, Area1581", "Rockslicer | -2.1% | Chest | Drop: Rhahk'Zor, Area1581", "Taskmaster Axe | -3.1% | Chest | Drop: Sneed, Area1581"])
+        self.assertEqual(self.journal_page(), ["Butcher's Vest | +9.5% | Chest | Level 20 - Drop: Razorclaw the Butcher, Area209", "Lavishly Jeweled Ring | -1% | Chest | Drop: Gilnid, Area1581", "Rockslicer | -2% | Chest | Drop: Rhahk'Zor, Area1581", "Taskmaster Axe | -3% | Chest | Drop: Sneed, Area1581"])
         # The tabs choose which of the gear to show.
         journal.tabs[1].scripts.OnClick(journal.tabs[1])
-        self.assertEqual(self.journal_page(), ["Butcher's Vest | +9.8% | Chest | Level 20 - Drop: Razorclaw the Butcher, Area209"])
+        self.assertEqual(self.journal_page(), ["Butcher's Vest | +9.5% | Chest | Level 20 - Drop: Razorclaw the Butcher, Area209"])
         self.w.choose(self.w.journalSlots, "All slots")
         self.assertEqual([row.split(" | ")[0] for row in self.journal_page()], ["Butcher's Vest", "Cruel Barb"])
         journal.tabs[3].scripts.OnClick(journal.tabs[3])
-        self.assertEqual(self.journal_page(), ["Butcher's Vest | +9.8% | Chest | Level 20 - Drop: Razorclaw the Butcher, Area209"])
+        self.assertEqual(self.journal_page(), ["Butcher's Vest | +9.5% | Chest | Level 20 - Drop: Razorclaw the Butcher, Area209"])
         journal.tabs[2].scripts.OnClick(journal.tabs[2])
         self.journal_search("SNEED")
-        self.assertEqual(self.journal_page(), ["Taskmaster Axe | -3.1% | Chest | Drop: Sneed, Area1581"])
+        self.assertEqual(self.journal_page(), ["Taskmaster Axe | -3% | Chest | Drop: Sneed, Area1581"])
         # Hovering an entry shows the item and, in full, where it comes from.
         row = journal.rows[1]
         row.scripts.OnEnter(row)
@@ -1346,7 +1346,7 @@ class AddonTest(unittest.TestCase):
         self.journal_search("")
         self.equip(s5=99001)  # an open journal follows gear changes
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
-        self.assertIn("Blackened Defias Armor | +4.9% | Chest | Drop: Edwin VanCleef, Area1581",
+        self.assertIn("Blackened Defias Armor | +4.7% | Chest | Drop: Edwin VanCleef, Area1581",
                       self.journal_page())
         self.w.click("Browse")
         self.assertFalse(journal.shown)
@@ -1426,7 +1426,7 @@ class AddonTest(unittest.TestCase):
                   loc="INVTYPE_FINGER", **{"class": 4, "sub": 0})
         self.equip(s11=99005, s12=99004, s16=5191, s5=10399)  # the weaker ring is in the second slot
         self.open_panel()
-        self.assertEqual(self.w.panelRows(), "# Finger\nLavishly Jeweled Ring | +4% | Drop: Gilnid, Area1581")
+        self.assertEqual(self.w.panelRows(), "# Finger\nLavishly Jeweled Ring | +3.9% | Drop: Gilnid, Area1581")
 
     def test_panel_groups_by_place_with_the_place_worth_most_first(self):
         self.boot(**{"class": "WARRIOR", "classID": 1})
@@ -1481,10 +1481,10 @@ class AddonTest(unittest.TestCase):
                   loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
         self.equip(s5=99001, s16=2140)
         # The vest gains 10, the Deadmines chest 9: near enough to skip a stop.
-        self.assertEqual(self.route(), ["# Area1581 (2)", "Blackened Defias Armor", "Cruel Barb", "# Total: +5.9% in 1 location"])
+        self.assertEqual(self.route(), ["# Area1581 (2)", "Blackened Defias Armor", "Cruel Barb", "# Total: +5.8% in 1 location"])
         self.equip(s16=5191)  # an open route follows gear changes
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
-        self.assertEqual(self.w.panelRows().split("\n")[-1], "# Total: +5.3% in 1 location")
+        self.assertEqual(self.w.panelRows().split("\n")[-1], "# Total: +5.2% in 1 location")
 
     def test_quest_in_a_chain_says_how_long_and_how_much_is_left(self):
         self.boot()
@@ -1496,10 +1496,10 @@ class AddonTest(unittest.TestCase):
         self.assertGreater(len(before), 2)
         total = len(before) + 1
         start = "Next upgrade: Tunic of Westfall|r +40 (+19%%)\nQuest: %s, Area%s (chain of %d, " % (name, area, total)
-        self.assertEqual(self.w.hoverSlot(5), "Next upgrade: Tunic of Westfall|r +22%\nQuest: The Defias Brotherhood, Area1581 (chain of 7, 7 left)")
+        self.assertEqual(self.w.hoverSlot(5), "Next upgrade: Tunic of Westfall|r +21%\nQuest: The Defias Brotherhood, Area1581 (chain of 7, 7 left)")
         self.w.completed[before[0]], self.w.completed[before[1]] = True, True
         self.w.fire("QUEST_TURNED_IN")
-        self.assertEqual(self.w.hoverSlot(5), "Next upgrade: Tunic of Westfall|r +22%\nQuest: The Defias Brotherhood, Area1581 (chain of 7, 5 left)")
+        self.assertEqual(self.w.hoverSlot(5), "Next upgrade: Tunic of Westfall|r +21%\nQuest: The Defias Brotherhood, Area1581 (chain of 7, 5 left)")
         # 219 Missing In Action has nothing before it: no note.
         self.assertEqual(self.ns.quests[219].split("^")[5], "")
 
@@ -1658,7 +1658,7 @@ class AddonTest(unittest.TestCase):
             return self.ns.WeightsFor("WARRIOR", 1, None, level)
 
         # What was measured at 60 is what it was, and agility is worth an Arms warrior less at 30.
-        self.assertEqual(weights(60)[AGI], 1.71)
+        self.assertEqual(weights(60)[AGI], 1.69)
         self.assertIsNone(weights(60).NONE)
         self.assertLess(weights(30)[AGI], weights(60)[AGI])
         # Between two levels measured a weight is straight from one to the other, and so is the
@@ -1728,7 +1728,7 @@ class AddonTest(unittest.TestCase):
         shipped = self.ns["items"]
         # Until its items are read through, the gear is the data's, named as QuestieDB names it.
         self.assertEqual(self.w.hoverSlot(5),
-                         "Next upgrade: Blackened Defias Armor|r +4.9%\nDrop: Edwin der Echte, Area1581")
+                         "Next upgrade: Blackened Defias Armor|r +4.7%\nDrop: Edwin der Echte, Area1581")
         self.assertGreater(self.read_questie(), 2)  # over several frames, not in one
         self.assertFalse(self.lua.eval("rawequal")(self.ns["items"], shipped))
         # An item is listed for the level each faction can first get it.
@@ -1736,7 +1736,7 @@ class AddonTest(unittest.TestCase):
                          {12: "99100:Q90002,V90010", 14: "99100:Q90002,V90010", 17: "10399:D639", 60: "99102:V90010"})
         # A quest with no zone of its own is where it starts, and its chain is counted.
         self.assertEqual(self.ns.quests[90002], "The Last Vest^14^A^0^14^90000,90001")
-        self.assertEqual(self.w.hoverSlot(5), "Next upgrade: Tailored Vest|r +9.7%\nQuest: The Last Vest, Area14 (chain of 3, 3 left)")
+        self.assertEqual(self.w.hoverSlot(5), "Next upgrade: Tailored Vest|r +9.5%\nQuest: The Last Vest, Area14 (chain of 3, 3 left)")
 
     def test_reading_questiedb_through_is_spread_over_frames_whatever_the_clock_says(self):
         # A clock that never moves must not let one frame read everything: that is a frozen game.
@@ -1753,7 +1753,7 @@ class AddonTest(unittest.TestCase):
             self.read_questie()
             self.assertTrue(self.lua.eval("rawequal")(self.ns["items"], shipped))
             self.assertEqual(self.w.hoverSlot(5),
-                             "Next upgrade: Blackened Defias Armor|r +4.9%\nDrop: Edwin VanCleef, Area1581")
+                             "Next upgrade: Blackened Defias Armor|r +4.7%\nDrop: Edwin VanCleef, Area1581")
 
     def test_items_are_not_read_from_the_questiedb_the_data_was_built_from(self):
         built_from = (ADDON / "Data.lua").read_text(encoding="utf-8").split('ns.questieBuild = ')[1].split('"')[3]
@@ -1764,7 +1764,7 @@ class AddonTest(unittest.TestCase):
         self.assertTrue(self.lua.eval("rawequal")(self.ns["items"], shipped))
         # Its names are still the ones shown: they are in the client's language.
         self.assertEqual(self.w.hoverSlot(5),
-                         "Next upgrade: Blackened Defias Armor|r +4.9%\nDrop: Edwin der Echte, Area1581")
+                         "Next upgrade: Blackened Defias Armor|r +4.7%\nDrop: Edwin der Echte, Area1581")
 
 
 if __name__ == "__main__":
