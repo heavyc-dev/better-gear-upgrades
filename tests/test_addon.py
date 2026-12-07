@@ -1773,27 +1773,6 @@ class AddonTest(unittest.TestCase):
         self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Vest 23"))
         self.assertLess(self.w.statReads - read, 5)  # the worn piece, and the one not held
 
-    def test_a_change_to_the_bags_or_the_quest_log_looks_for_nothing_again(self):
-        # Loot and quest progress come all the time and change no piece's gain: the lists are
-        # put together again from what was found. A change of gear finds it all again.
-        self.boot()
-        self.equip(s5=99001)
-        self.lua.eval("""function(ns)
-            local compare = ns.Compare
-            ns.Compare = function(...) world.compares = (world.compares or 0) + 1 return compare(...) end
-        end""")(self.ns)
-        first = self.w.hoverSlot(5)
-        self.assertGreater(self.w.compares, 0)
-        for event in ("QUEST_LOG_UPDATE", "BAG_UPDATE_DELAYED"):
-            self.w.compares = 0
-            self.w.fire(event)
-            self.w.runTimers()
-            self.assertEqual(self.w.hoverSlot(5), first)
-            self.assertEqual(self.w.compares, 0)
-        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
-        self.assertEqual(self.w.hoverSlot(5), first)
-        self.assertGreater(self.w.compares, 0)
-
     def test_looking_through_gear_is_spread_over_frames(self):
         # With a clock that finds a frame's time used up at every look, a frame looks through a
         # piece or two and leaves the rest for the next: a character at 60 has thousands.

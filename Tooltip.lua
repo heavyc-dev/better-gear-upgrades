@@ -175,14 +175,6 @@ local EVENTS = {
     SKILL_LINES_CHANGED = BURST, UPDATE_FACTION = BURST, SPELLS_CHANGED = BURST,
 }
 
--- The events after which the lists are put together again from what was
--- found for them, and nothing is looked for again: see ns.ResetNear. True for
--- the bags.
-local NEAR = {
-    BAG_UPDATE_DELAYED = true,
-    QUEST_LOG_UPDATE = false, QUEST_ACCEPTED = false, QUEST_REMOVED = false, QUEST_TURNED_IN = false,
-}
-
 local frame = CreateFrame("Frame")
 -- Registering an event this client does not have throws, so each is tried alone.
 for event in pairs(EVENTS) do
@@ -204,7 +196,7 @@ frame:SetScript("OnEvent", function(_, event, itemID)
     if kind == TALENTS then ns.ResetWeights() end
     ns.SeeBank(event)
     -- Forgetting is cheap: the answers are worked out again only when asked for.
-    if NEAR[event] ~= nil then ns.ResetNear(NEAR[event]) else ns.ResetUpgrades() end
+    ns.ResetUpgrades()
     if kind ~= BURST then
         ns.RefreshPanel()
     elseif not settleQueued then
