@@ -405,6 +405,8 @@ function W.fire(event, ...) W.onEvent(nil, event, ...) end
 function W.runTimers()
     local timers = W.timers
     W.timers = {}
+    -- Timers run in a later frame, and the game gives each frame a time of its own.
+    W.now = W.now + 0.001
     for _, fn in ipairs(timers) do fn() end
     return table.concat(GameTooltip.lines, "\n")
 end
@@ -1736,7 +1738,31 @@ class AddonTest(unittest.TestCase):
                          {12: "99100:Q90002,V90010", 14: "99100:Q90002,V90010", 17: "10399:D639", 60: "99102:V90010"})
         # A quest with no zone of its own is where it starts, and its chain is counted.
         self.assertEqual(self.ns.quests[90002], "The Last Vest^14^A^0^14^90000,90001")
-        self.assertEqual(self.w.hoverSlot(5), "Next upgrade: Tailored Vest|r +9.5%\nQuest: The Last Vest, Area14 (chain of 3, 3 left)")
+        self.assertEqual(self.settled(5), "Next upgrade: Tailored Vest|r +9.5%\nQuest: The Last Vest, Area14 (chain of 3, 3 left)")
+
+    def settled(self, slot):
+        """A slot's tooltip once every piece for it is looked through, however many frames that takes."""
+        shown = self.w.hoverSlot(slot)
+        for _ in range(50):
+            if not self.w.timers:
+                break
+            shown = self.w.runTimers()
+        return shown
+
+    def test_looking_through_gear_is_spread_over_frames(self):
+        # With a clock that finds a frame's time used up at every look, a frame looks through a
+        # piece or two and leaves the rest for the next: a character at 60 has thousands.
+        self.boot(questie=True, questieVersion="0.9.0")
+        for n in range(8):
+            self.item(99300 + n, name=f"Vest {n}", req=12, stats={AGI: 20 + n}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.ns["items"][12] = ";".join(f"{99300 + n}:D639" for n in range(8))
+        self.equip(s5=99001)
+        first, frames = self.w.hoverSlot(5), 0
+        self.assertNotIn("Vest 7", first)
+        while self.w.timers and frames < 50:
+            shown, frames = self.w.runTimers(), frames + 1
+        self.assertGreater(frames, 2)
+        self.assertTrue(shown.startswith("Next upgrade: Vest 7"), shown)
 
     def test_reading_questiedb_through_is_spread_over_frames_whatever_the_clock_says(self):
         # A clock that never moves must not let one frame read everything: that is a frozen game.

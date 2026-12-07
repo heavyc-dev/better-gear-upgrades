@@ -87,6 +87,30 @@ local function RoomToLoad(now)
     return room
 end
 
+-- Looking through a slot's gear must never be felt. A character at 60 has some
+-- thousands of pieces, each one read from its tooltip the first time: all in
+-- one frame, the game stops for as long as that takes. A frame spends no
+-- longer on it than this, in seconds, and what is left waits for the next, as
+-- gear the client has yet to load does.
+local FRAME_BUDGET = 0.006
+-- A clock no other addon can set back, as in Live.lua. Without one a frame's
+-- time never runs out, and everything is looked through at once.
+local Now = GetTimePreciseSec or GetTime
+-- The frame the time is counted for, by the time the game gives it, and when
+-- the looking began in it.
+local frame, frameStarted
+local resumeQueued
+
+-- Whether this frame has spent its time. The first to ask in a frame starts it.
+local function OutOfTime()
+    local now = GetTime()
+    if now ~= frame then
+        frame, frameStarted = now, Now()
+        return false
+    end
+    return Now() - frameStarted > FRAME_BUDGET
+end
+
 -- [itemID] = true for gear of content the game has yet to release, and
 -- [areaID] = true for the zones of it.
 local unreleased, closed = {}, {}
@@ -297,8 +321,9 @@ end
 --   upgrades, loading = ns.SlotUpgrades(slot [, scope])
 -- Each is { itemID, gainText, sourceText, name, gain, place, level, near,
 -- link }. loading
--- is true while the client is still fetching items, so the list may grow: ask
--- again after ITEM_DATA_LOAD_RESULT. With scope "ahead", gear the player can
+-- is true while the client is still fetching items, or the frame ran out of
+-- time to look through them, so the list may grow: ask again after
+-- ITEM_DATA_LOAD_RESULT, or when ns.Resume is called in the next frame. With scope "ahead", gear the player can
 -- get within the next few levels counts too, and level is the level it takes;
 -- level is nil for gear to be had now. near is set for a piece already in
 -- the bags, which also has its link, and for the reward of a quest the player
@@ -327,10 +352,15 @@ function ns.SlotUpgrades(slot, scope)
     if not state and not all then AddCarried(upgrades, slot) end
     local waiting, now = {}, GetTime()
     local room = RoomToLoad(now)
+    -- late: the frame's time is spent, and the rest wait for the next.
+    local late = OutOfTime()
     for _, entry in ipairs(state and state.waiting or candidates[slot] or {}) do
         local id = entry[1]
-        local name, link, _, _, minLevel = C_Item.GetItemInfo(id)
-        if not ahead and entry[3] > level then
+        local name, link, _, _, minLevel
+        if not late then name, link, _, _, minLevel = C_Item.GetItemInfo(id) end
+        if late then
+            waiting[#waiting + 1] = entry
+        elseif not ahead and entry[3] > level then
             -- Gear for a later level: only a route looks at it.
         elseif not link then
             if not requested[id] and room > 0 then
@@ -377,7 +407,15 @@ function ns.SlotUpgrades(slot, scope)
                 and not ns.Unusable(C_TooltipInfo.GetItemByID(id), ahead) then
                 upgrades[#upgrades + 1] = { id, text, source, name, gain, place, at, near }
             end
+            late = OutOfTime()
         end
+    end
+    if late and not resumeQueued then
+        resumeQueued = true
+        C_Timer.After(0, function()
+            resumeQueued = nil
+            ns.Resume()
+        end)
     end
     table.sort(upgrades, BetterFirst)
     cache[slot] = { upgrades = upgrades, waiting = waiting, done = #waiting == 0 }

@@ -148,6 +148,10 @@ local function RefreshLoaded()
     ns.RefreshPanel(true)
 end
 
+-- The next frame has come for gear a frame had no time to look through: see
+-- FRAME_BUDGET in Upgrades.lua.
+ns.Resume = RefreshLoaded
+
 local function RefreshSettled()
     settleQueued = nil
     ns.RefreshPanel()
