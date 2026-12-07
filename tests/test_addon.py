@@ -98,6 +98,10 @@ local function tooltipData(id)
     if it.untrained then
         lines[#lines + 1] = { leftText = "Two-Hand", leftColor = WHITE, rightText = it.untrained, rightColor = RED }
     end
+    -- What a random suffix adds, as the client prints it: a line with no "Equip:".
+    for _, line in ipairs(it.plain or {}) do
+        lines[#lines + 1] = { leftText = line, leftColor = WHITE }
+    end
     for _, effect in ipairs(it.effects or {}) do
         lines[#lines + 1] = { leftText = "Equip: " .. effect, leftColor = WHITE }
     end
@@ -518,8 +522,9 @@ class AddonTest(unittest.TestCase):
     def item(self, item_id, **definition):
         if "stats" in definition:
             definition["stats"] = self.lua.table_from(definition["stats"])
-        if "effects" in definition:
-            definition["effects"] = self.lua.table_from(definition["effects"])
+        for lines in ("effects", "plain"):
+            if lines in definition:
+                definition[lines] = self.lua.table_from(definition[lines])
         if "set" in definition:
             name, pieces, *bonuses = definition["set"]
             definition["set"] = self.lua.table_from(
@@ -932,6 +937,33 @@ class AddonTest(unittest.TestCase):
                   effects=["Increases damage done by Nature spells and effects by up to 20."], **robe)
         self.assertEqual(self.w.hoverItem(99220), "")
         self.assertEqual(self.w.hoverItem(99221), "Balance upgrade +34%")
+
+    def test_a_suffix_line_of_spell_damage_or_healing_is_counted(self):
+        robe = {"loc": "INVTYPE_ROBE", "class": 4, "sub": 1}
+        sta = "ITEM_MOD_STAMINA_SHORT"
+        self.boot(**{"class": "DRUID", "classID": 11})
+        self.w.spent = self.lua.table_from([5, 0, 0])  # Balance
+        # The client lists neither line of the robe worn: 11 spell damage, and healing that is nothing to Balance.
+        self.item(99230, name="Robe of Sorcery", stats={}, plain=["+11 Spell Damage", "+8 Spell Healing"], **robe)
+        self.item(99231, name="Stout Robe", stats={sta: 12}, **robe)
+        self.item(99232, name="Robe of Healing", stats={}, plain=["+8 Spell Healing"], **robe)
+        self.assertTrue(self.w.hoverItem(99230).startswith("Balance upgrade"))
+        self.assertEqual(self.w.hoverItem(99232), "")
+        # 12 stamina at 0.3 is 3.6 spell damage: less than the 11 worn.
+        self.equip(s5=99230)
+        self.assertEqual(self.w.hoverItem(99231), "")
+        # An enchant's line reads the same, and the data has what it adds: counted once.
+        self.item(99233, name="Plain Robe", stats={}, plain=["+11 Spell Damage"], **robe)
+        self.ns.enchants[99998] = self.lua.table_from({"ITEM_MOD_SPELL_DAMAGE_DONE_SHORT": 11})
+        self.equip(s5=99233)
+        self.w.enchanted[5] = 99998
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertEqual(self.w.hoverItem(99230), "")
+        # To a healer the healing is the robe's worth.
+        self.boot(**{"class": "DRUID", "classID": 11})
+        self.w.spent = self.lua.table_from([0, 0, 5])  # Restoration
+        self.item(99232, name="Robe of Healing", stats={}, plain=["+8 Spell Healing"], **robe)
+        self.assertTrue(self.w.hoverItem(99232).startswith("Restoration upgrade"))
 
     TRACKER = ("Tracker's Garb", 3, (2, "+20 Attack Power."), (3, "Your pet grows larger."))
 

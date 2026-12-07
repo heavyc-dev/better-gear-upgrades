@@ -195,13 +195,18 @@ local function Read(item)
     if not listed then return nil end
     local tooltip = C_TooltipInfo.GetHyperlink and C_TooltipInfo.GetHyperlink(item)
         or C_TooltipInfo.GetItemByID(GetItemInfoInstant(item))
-    local effects, set = ns.Effects(tooltip, listed)
+    local effects, set, plain = ns.Effects(tooltip, listed)
     local stats = {}
     for stat, value in pairs(listed) do stats[stat] = value end
     for stat, value in pairs(effects) do stats[stat] = (stats[stat] or 0) + value end
     -- An enchant is the second number of a link, and the data has what each adds.
     local enchant = ns.enchants[tonumber(tostring(item):match("item:%d+:(%d+)")) or 0]
     for stat, value in pairs(enchant or {}) do stats[stat] = (stats[stat] or 0) + value end
+    -- A random suffix's line, "+11 Spell Damage". An enchant's reads the same
+    -- and is counted already: only what the lines have past it is the suffix's.
+    for stat, value in pairs(plain or {}) do
+        stats[stat] = (stats[stat] or 0) + math.max(0, value - (enchant and enchant[stat] or 0))
+    end
     entry = { stats = stats, set = set, enchant = enchant }
     read[item] = entry
     return entry

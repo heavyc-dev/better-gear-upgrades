@@ -95,11 +95,26 @@ end
 table.insert(RULES, { "^your spells pierce " .. N .. " magical resistance", nil, "SPELL_PIERCING", 1 })
 table.insert(RULES, { "^decreases the magical resistances of your spell targets by " .. N, nil, "SPELL_PIERCING", 1 })
 
+-- A line that is a stat with no "Equip:" before it, which the client does not
+-- list: what a random suffix adds to spells, "+11 Spell Damage" of one "of
+-- Sorcery" and "+8 Spell Healing". Only these wordings are read so: a line
+-- of strength or stamina is a stat the client lists.
+local PLAIN = {
+    { "^%+" .. N .. " spell damage", SPELLS, DAMAGE, 1 },
+    { "^%+" .. N .. " spell healing", SPELLS, HEALING, 1 },
+    { "^%+" .. N .. " healing spells", SPELLS, HEALING, 1 },
+    { "^%+" .. N .. " damage and healing spells", SPELLS, POWER, 1 },
+}
+for _, school in ipairs({ "arcane", "fire", "frost", "holy", "nature", "shadow" }) do
+    table.insert(PLAIN, { "^%+" .. N .. " " .. school .. " spell damage", nil, "SCHOOL_" .. school:upper(), 1 })
+end
+
 -- Add to `stats` what an effect is worth in stats, when it is one that is
--- known. `listed` holds the stats the client lists for the item.
-local function Add(stats, effect, listed)
+-- known. `listed` holds the stats the client lists for the item, and `rules`
+-- the wordings to know it by, RULES without.
+local function Add(stats, effect, listed, rules)
     effect = effect:lower()
-    for _, rule in ipairs(RULES) do
+    for _, rule in ipairs(rules or RULES) do
         local first, second, rest = effect:match(rule[1] .. "(.*)$")
         if not rule[5] then second, rest = nil, second end
         if first and Ends(rest) then
@@ -114,20 +129,24 @@ local function Add(stats, effect, listed)
 end
 
 -- What an item's tooltip adds to the stats the client lists for it.
---   stats, set = ns.Effects(tooltipData, listed)
--- stats is { [GetItemStats key] = amount } for its "Equip:" effects. set is
+--   stats, set, plain = ns.Effects(tooltipData, listed)
+-- stats is { [GetItemStats key] = amount } for its "Equip:" effects. plain is
+-- the same for the lines that are a stat with no "Equip:", see PLAIN: an
+-- enchant's line reads as one of those too, so they are kept apart. set is
 -- nil for a piece of no set, and otherwise { name = the set's, active = the
 -- stats of the bonuses the player has, last = those of the last of them,
 -- next = those of the bonuses one more piece would bring, later = { [pieces]
 -- = those of the bonuses that take that many, more than one more } }.
 function ns.Effects(tooltipData, listed)
-    local stats, set = {}, nil
+    local stats, set, plain = {}, nil, {}
     for _, line in ipairs(tooltipData and tooltipData.lines or {}) do
         local text = line.leftText or ""
         local effect = text:match(EQUIP)
         local name, worn = text:match(SET_NAME)
         if effect then
             Add(stats, effect, listed)
+        elseif not set and text:find("^%+") then
+            Add(plain, text, listed, PLAIN)
         elseif name and not set then
             set = { name = name, worn = tonumber(worn), active = {}, next = {}, later = {} }
         elseif set then
@@ -150,5 +169,5 @@ function ns.Effects(tooltipData, listed)
             end
         end
     end
-    return stats, set
+    return stats, set, plain
 end

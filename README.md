@@ -104,7 +104,7 @@ The panel's dropdown can change it. **Score as** lists your class's specs, with 
 
 A piece's score is each of its stats multiplied by a fixed weight for your spec, plus its weapon damage multiplied by a weight for the hand it goes in. Stats are read from the game client, so the numbers are always the client's own.
 
-An "Equip:" effect that is a stat said in words is counted as that stat: a chance to hit, to crit, to dodge, to parry or to block, haste, attack power, spell damage and healing, damage to one school of magic, spell penetration, mana every 5 seconds. A chance is counted as the rating that gives it at level 60, 10 for 1% to hit and 14 for 1% to crit.
+An "Equip:" effect that is a stat said in words is counted as that stat: a chance to hit, to crit, to dodge, to parry or to block, haste, attack power, spell damage and healing, damage to one school of magic, spell penetration, mana every 5 seconds. A chance is counted as the rating that gives it at level 60, 10 for 1% to hit and 14 for 1% to crit. What a random suffix adds to spells is counted the same way, from its line: "+11 Spell Damage", "+8 Spell Healing".
 
 Hit and expertise are worth less the more you have. A caster's hit is worth nothing past the rating at which spells stop missing; a melee's is worth less once its special attacks cannot miss and nothing once its swings cannot; expertise ends at 65 rating, or for a tank is worth about half from there and ends at 140, when attacks can no longer be parried. The addon counts what you are wearing, so a piece with hit you no longer need is scored without it, and one that takes hit off you is charged only for what you would miss.
 
