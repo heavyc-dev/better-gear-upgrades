@@ -143,7 +143,7 @@ Rings and trinkets are compared with the weaker of the two worn. A two-hander is
 A piece is listed only if all of these hold:
 
 1. **It is in the data.** The data keeps weapons and armor that have somewhere to send you: a quest reward, a vendor, or a drop from at most three creatures or objects. World drops and crafted gear are left out, because there is no one place to go for them. A piece keeps at most three sources, quests first, and one vendor for each faction.
-2. **It is near your level.** It first becomes obtainable between ten levels below yours and your own level. The route and the journal also look three levels ahead.
+2. **It is near your level.** It first becomes obtainable between five levels below yours and your own level. The route and the journal also look three levels ahead.
 3. **Your class can equip it.**
 4. **A source is open to you**: a quest for your faction and class that you have not done and are high enough level to take, a vendor for your faction, a creature no more than three levels above you, or an object such as a chest, which is always open.
 5. **You do not already have it**, worn or in your bags or bank. A better piece in your bags is advised in its own right, as above; the journal leaves it out.

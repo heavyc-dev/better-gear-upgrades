@@ -3,8 +3,9 @@
 local _, ns = ...
 
 -- How many levels back to look. Older gear rarely beats what is worn, and
--- every level looked at is more items for the client to load.
-local LEVEL_WINDOW = 10
+-- every level looked at is more items for the client to load and to look
+-- through.
+local LEVEL_WINDOW = 5
 local DROP_LEVEL_SLACK = 3
 -- How many levels past the player's own a route looks.
 local LOOK_AHEAD = 3
@@ -67,7 +68,18 @@ local candidates, candidatesFor
 -- over those levels, upgrade or not. Each is { upgrades = best first,
 -- waiting = candidates still to load, done = nothing left to wait for }.
 -- Kept apart for the spec played and for the second spec: see ns.Listed.
-local results = { main = { now = {}, ahead = {}, all = {} }, second = { now = {}, ahead = {}, all = {} } }
+-- pair is ns.HandPair's answer, { done = true, value = it } once it is whole.
+local results = {
+    main = { now = {}, ahead = {}, all = {}, pair = {} },
+    second = { now = {}, ahead = {}, all = {}, pair = {} },
+}
+-- Counts the changes to the bags and the quest log. An answer is made for one
+-- count, and after another is put together again from what was found for it,
+-- which is far less than finding it again: see ns.ResetNear.
+local near = 0
+-- [itemID] = whether its tooltip says the player cannot use it, as ns.Unusable
+-- reads it, for a piece to wear now and for one to wear some levels on.
+local unusable = { now = {}, ahead = {} }
 -- [itemID] = when it was asked for, and whether the client has answered.
 local requested, answered = {}, {}
 local timeoutQueued
@@ -100,6 +112,13 @@ local Now = GetTimePreciseSec or GetTime
 -- the looking began in it.
 local frame, frameStarted
 local resumeQueued
+
+-- The slots a frame had no time to finish, { second spec or not, slot, scope },
+-- each once by `queued`'s key, and when the open lists were last drawn again.
+local unfinished, queued, lastDrawn = {}, {}, 0
+-- While slots are being finished the open lists are drawn again this often,
+-- in seconds, and once more at the end: drawing them takes time of its own.
+local REDRAW = 0.25
 
 -- Whether this frame has spent its time. The first to ask in a frame starts it.
 local function OutOfTime()
@@ -275,7 +294,18 @@ local function ForgetResults()
         for _, cache in pairs(spec) do wipe(cache) end
     end
     wipe(practised)
+    wipe(unusable.now)
+    wipe(unusable.ahead)
     carried = nil
+end
+
+-- Whether the player cannot use a piece, by its tooltip. Kept: a tooltip takes
+-- time to read, and what it says of this changes only with what makes every
+-- answer stale.
+local function Unusable(id, ahead)
+    local known = unusable[ahead and "ahead" or "now"]
+    if known[id] == nil then known[id] = ns.Unusable(C_TooltipInfo.GetItemByID(id), ahead) or false end
+    return known[id]
 end
 
 local function Carried()
@@ -387,20 +417,54 @@ end
 function ns.SlotUpgrades(slot, scope)
     local level = Gather()
     local ahead, all = scope ~= nil, scope == "all"
-    local cache = results[ns.ScoringSecond() and "second" or "main"][scope or "now"]
+    local second = ns.ScoringSecond()
+    local cache = results[second and "second" or "main"][scope or "now"]
     local state = cache[slot]
-    if state and state.done then return state.upgrades, false end
+    if state and state.done and state.near == near then return state.upgrades, false end
+
+    -- A piece found to be worth listing, { itemID, gainText, name, gain,
+    -- sources, level it can first be worn at }, goes on the list when it has
+    -- a source open to the player, is not already in the bags or bank, and
+    -- has no requirement this character does not meet.
+    local upgrades
+    local function List(piece)
+        local id, source, place, at, where = piece[1], nil, nil, nil, nil
+        if ahead then
+            -- The first level at which the piece can be worn and one of
+            -- its sources is open.
+            for later = math.max(level, piece[6] or 1), level + LOOK_AHEAD do
+                source, place, where = SourceText(piece[5], later, id)
+                if source then
+                    at = later > level and later or nil
+                    break
+                end
+            end
+        else
+            source, place, where = SourceText(piece[5], level, id)
+        end
+        if source and C_Item.GetItemCount(id, true) == 0 and not Unusable(id, ahead) then
+            upgrades[#upgrades + 1] = { id, piece[2], source, piece[3], piece[4], place, at, where }
+        end
+    end
 
     -- Asked again while items load, only those still waiting are looked at:
-    -- the rest keep the answer they had.
-    local upgrades = state and state.upgrades or {}
-    -- A browse of gear to go and get has no use for what is already carried.
-    if not state and not all then AddCarried(upgrades, slot) end
+    -- the rest keep the answer they had. Asked again after the bags or the
+    -- quest log changed, what was found is listed anew and nothing is looked
+    -- for again.
+    local found = state and state.found or {}
+    if state and state.near == near then
+        upgrades = state.upgrades
+    else
+        upgrades = {}
+        -- A browse of gear to go and get has no use for what is already carried.
+        if not all then AddCarried(upgrades, slot) end
+        for _, piece in ipairs(found) do List(piece) end
+    end
     local waiting, now = {}, GetTime()
     local room = RoomToLoad(now)
     -- late: the frame's time is spent, and the rest wait for the next.
-    local late = OutOfTime()
-    for _, entry in ipairs(state and state.waiting or candidates[slot] or {}) do
+    local late = not (state and state.done) and OutOfTime()
+    for _, entry in ipairs(state and state.waiting or not state and candidates[slot] or {}) do
         local id = entry[1]
         local name, link, _, _, minLevel
         if not late then name, link, _, _, minLevel = C_Item.GetItemInfo(id) end
@@ -428,44 +492,50 @@ function ns.SlotUpgrades(slot, scope)
                 waiting[#waiting + 1] = entry
             end
         else
-            local source, place, at, near
             local gain = ns.Compare(link, slot, ahead and math.max(level, entry[3]) or nil, all)
             local text = gain and ns.GainText(gain)
             -- Gear that cannot be compared is still gear to browse, unless
             -- it is what the player has on.
             if all and not gain and not Worn(id) then gain, text = 0, "" end
-            if gain and ahead then
-                -- The first level at which the piece can be worn and one of
-                -- its sources is open.
-                for later = math.max(level, minLevel or 1), level + LOOK_AHEAD do
-                    source, place, near = SourceText(entry[2], later, id)
-                    if source then
-                        at = later > level and later or nil
-                        break
-                    end
-                end
-            elseif gain then
-                source, place, near = SourceText(entry[2], level, id)
-            end
-            -- Not a piece already in the bags or bank, and not one whose
-            -- requirements this character does not meet.
-            if source and C_Item.GetItemCount(id, true) == 0
-                and not ns.Unusable(C_TooltipInfo.GetItemByID(id), ahead) then
-                upgrades[#upgrades + 1] = { id, text, source, name, gain, place, at, near }
+            if gain then
+                local piece = { id, text, name, gain, entry[2], minLevel }
+                found[#found + 1] = piece
+                List(piece)
             end
             late = OutOfTime()
         end
     end
-    if late and not resumeQueued then
-        resumeQueued = true
-        C_Timer.After(0, function()
-            resumeQueued = nil
-            ns.Resume()
-        end)
+    if late then
+        -- Finished in the frames that follow, whether or not it is asked for again.
+        local key = (second and "s" or "m") .. (scope or "now") .. slot
+        if not queued[key] then
+            queued[key] = true
+            unfinished[#unfinished + 1] = { second, slot, scope }
+        end
+        if not resumeQueued then
+            resumeQueued = true
+            C_Timer.After(0, ns.FinishSlots)
+        end
     end
     table.sort(upgrades, BetterFirst)
-    cache[slot] = { upgrades = upgrades, waiting = waiting, done = #waiting == 0 }
+    cache[slot] = { upgrades = upgrades, found = found, waiting = waiting, done = #waiting == 0, near = near }
     return upgrades, #waiting > 0
+end
+
+-- Go on with the slots a frame had no time to finish, and draw the open
+-- lists again when they are done, and now and then until they are.
+function ns.FinishSlots()
+    resumeQueued = nil
+    local slots = unfinished
+    unfinished, queued = {}, {}
+    for _, job in ipairs(slots) do
+        if job[1] then ns.AsSecond(ns.SlotUpgrades, job[2], job[3]) else ns.SlotUpgrades(job[2], job[3]) end
+    end
+    local now = GetTime()
+    if #unfinished == 0 or now - lastDrawn >= REDRAW then
+        lastDrawn = now
+        ns.Resume()
+    end
 end
 
 -- What to do about a slot: the best upgrade already in the bags, and the
@@ -492,6 +562,7 @@ end
 
 -- How many of the best pieces for each hand are tried with one another.
 local PAIR_DEPTH = 6
+local Pair
 
 -- The best pieces to be had now for a hand, best first: the one in it, those
 -- carried, and those to go and get. Two-handers are left out: they pair with
@@ -536,6 +607,22 @@ end
 -- the two to go and get, with `pair` the two pieces' names and `away` how
 -- many of the two are neither worn nor carried.
 function ns.HandPair()
+    local spec = results[ns.ScoringSecond() and "second" or "main"]
+    if spec.pair.done then return spec.pair.value end
+    local value = Pair()
+    -- Kept once every list it is made from is whole.
+    local whole = true
+    for _, slot in ipairs({ MAINHAND, OFFHAND }) do
+        for _, scope in ipairs({ "now", "all" }) do
+            local state = spec[scope][slot]
+            whole = whole and state ~= nil and state.done and state.near == near
+        end
+    end
+    if whole then spec.pair.done, spec.pair.value = true, value end
+    return value
+end
+
+function Pair()
     local best, bestMain, bestOff
     local offs = HandPieces(OFFHAND)
     for _, main in ipairs(HandPieces(MAINHAND)) do
@@ -812,6 +899,27 @@ end
 function ns.ResetUpgrades()
     ns.ResetWorn()
     ForgetResults()
+end
+
+-- The bags or the quest log changed, which happens all the time: with every
+-- piece looted and every creature killed for a quest. What gear gains is as
+-- it was. What changes is what is carried, which pieces the player now has,
+-- and which quests are held or done: the lists are put together again from
+-- what was found for them. With `bags`, the second spec's are made anew, as
+-- they are compared with the best the player holds; and so is the browse of
+-- all gear, which is long and is put together a frame's worth at a time.
+function ns.ResetNear(bags)
+    near = near + 1
+    carried = nil
+    for name, spec in pairs(results) do
+        wipe(spec.all)
+        wipe(spec.pair)
+        if bags and name == "second" then
+            wipe(spec.now)
+            wipe(spec.ahead)
+        end
+    end
+    if bags then ns.ResetWorn() end
 end
 
 -- ns.items itself changed: the gear to look through is gathered again.
