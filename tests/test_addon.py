@@ -73,6 +73,7 @@ C_Item = {
     GetItemStats = function(link)
         assert(type(link) == "string", "GetItemStats needs a link")
         local it = W.items[idOf(link)]
+        W.statReads = (W.statReads or 0) + 1
         return it and W.loaded[idOf(link)] and it.stats or nil
     end,
     GetItemInfo = function(item)
@@ -481,6 +482,9 @@ class AddonTest(unittest.TestCase):
             self.w[key] = value
         if questie:
             self.lua.execute(QUESTIE)
+        # A client that says which items it holds, by which gear is read in the background.
+        if world.get("background"):
+            self.lua.execute("C_Item.IsItemDataCachedByID = function(id) return world.loaded[id] or false end")
         # 2140 Carving Knife is the starting weapon in these tests. The rest
         # are real rows of Data.lua: 5191 Cruel Barb and 10399 Blackened Defias
         # Armor drop from Edwin VanCleef (639); 1275 Deputy Chain Coat is an
@@ -1748,6 +1752,26 @@ class AddonTest(unittest.TestCase):
                 break
             shown = self.w.runTimers()
         return shown
+
+    def test_gear_is_read_in_the_background_after_the_game_starts(self):
+        # A while after the game starts the gear to look through is read, a few pieces to a
+        # frame, so that opening the panel finds it read. What the client does not hold is left.
+        self.boot(background=True)
+        for n in range(25):
+            self.item(99300 + n, name=f"Vest {n}", req=12, stats={AGI: 20 + n}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.w.loaded[99324] = False
+        self.ns["items"][12] = ";".join(f"{99300 + n}:D639" for n in range(25))
+        self.equip(s5=99001)
+        frames = 0
+        while self.w.timers and frames < 50:
+            self.w.runTimers()
+            frames += 1
+        self.assertGreater(frames, 2)
+        self.assertEqual(list(self.w.requests.values()), [])
+        read = self.w.statReads
+        self.assertGreater(read, 20)
+        self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Vest 23"))
+        self.assertLess(self.w.statReads - read, 5)  # the worn piece, and the one not held
 
     def test_looking_through_gear_is_spread_over_frames(self):
         # With a clock that finds a frame's time used up at every look, a frame looks through a

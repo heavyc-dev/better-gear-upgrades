@@ -310,6 +310,59 @@ local function AddCarried(upgrades, slot)
     end
 end
 
+-- Gather the gear to look through, when it is not yet gathered for the
+-- player as they are. Returns the player's level.
+local function Gather()
+    local level = UnitLevel("player")
+    -- Learning dual wield opens the off hand to weapons, as a level does more gear.
+    local gatheredFor = level * 2 + (ns.CanDualWield() and 1 or 0)
+    if candidatesFor ~= gatheredFor then
+        BuildCandidates(level)
+        candidatesFor = gatheredFor
+        ForgetResults()
+    end
+    return level
+end
+
+-- Most of what looking through gear takes is reading each piece from its
+-- tooltip, once: what is read is kept. So the pieces are read beforehand, a
+-- little to a frame, from a while after the game starts, and by the time the
+-- panel is opened there is little left to do. A frame spends no longer on it
+-- than WARM_BUDGET, in seconds, and reads no more pieces than WARM_PIECES
+-- whatever the clock says; it stands back in a fight. Only pieces the client
+-- already holds are read: the rest are asked for when a list wants them, not
+-- some thousands of them from every player who logs in.
+local WARM_DELAY, WARM_BUDGET, WARM_PIECES, FIGHT_DELAY = 15, 0.002, 10, 2
+local IsCached = C_Item.IsItemDataCachedByID
+local warming, warmed = nil, 0
+local function Warm()
+    if InCombatLockdown and InCombatLockdown() then return C_Timer.After(FIGHT_DELAY, Warm) end
+    if not warming then
+        Gather()
+        local seen = {}
+        warming = {}
+        for _, entries in pairs(candidates) do
+            for _, entry in ipairs(entries) do
+                if not seen[entry[1]] then
+                    seen[entry[1]] = true
+                    warming[#warming + 1] = entry[1]
+                end
+            end
+        end
+    end
+    local started, stop = Now(), math.min(warmed + WARM_PIECES, #warming)
+    while warmed < stop do
+        warmed = warmed + 1
+        local id = warming[warmed]
+        local link = IsCached(id) and select(2, C_Item.GetItemInfo(id))
+        if link then ns.ReadAhead(link) end
+        if Now() - started > WARM_BUDGET then break end
+    end
+    if warmed < #warming then return C_Timer.After(0, Warm) end
+    warming = nil
+end
+if IsCached then C_Timer.After(WARM_DELAY, Warm) end
+
 local function Worn(itemID)
     for slot = 1, LAST_GEAR_SLOT do
         if GetInventoryItemID("player", slot) == itemID then return true end
@@ -332,14 +385,7 @@ end
 -- upgrade is listed as well: its gain is negative when it is worth less than
 -- what is worn, and 0 with no gainText when the two cannot be compared.
 function ns.SlotUpgrades(slot, scope)
-    local level = UnitLevel("player")
-    -- Learning dual wield opens the off hand to weapons, as a level does more gear.
-    local gatheredFor = level * 2 + (ns.CanDualWield() and 1 or 0)
-    if candidatesFor ~= gatheredFor then
-        BuildCandidates(level)
-        candidatesFor = gatheredFor
-        ForgetResults()
-    end
+    local level = Gather()
     local ahead, all = scope ~= nil, scope == "all"
     local cache = results[ns.ScoringSecond() and "second" or "main"][scope or "now"]
     local state = cache[slot]

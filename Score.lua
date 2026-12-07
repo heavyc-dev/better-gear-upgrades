@@ -207,6 +207,12 @@ local function Read(item)
     return entry
 end
 
+-- Read an item before it is asked about, so that the asking finds it read:
+-- see Upgrades.lua, which does so for the gear it will look through.
+function ns.ReadAhead(item)
+    Read(item)
+end
+
 -- What stats are worth to this player in an inventory slot. The slot matters
 -- for a weapon: its damage is worth less in the off hand.
 local function Worth(stats, slot)
