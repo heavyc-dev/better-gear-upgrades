@@ -285,6 +285,7 @@ ScrollBoxConstants = { RetainScrollPosition = true }
 CreateDataProvider = function(list) return list end
 HandleModifiedItemClick = function(link) W.clicked = link end
 C_Item.GetItemIconByID = function(id) return "icon" .. id end
+GetInventorySlotInfo = function(name) return 0, "empty-" .. name end
 
 -- The button that reads `text`.
 function W.findButton(text)
@@ -321,6 +322,20 @@ function W.choose(dropdown, text)
     assert(picked, "no entry reads " .. text)
     picked()
     return table.concat(menus[text:match("^.+ > ") or ""], ", ")
+end
+
+-- Pick the Upgrades panel's tab named `name`. Returns the tabs as text, the
+-- one that was chosen before the pick in brackets.
+function W.view(name)
+    local names, picked = {}, nil
+    for _, tab in ipairs(BetterGearUpgradesPanel.tabs) do
+        local checked = tab.calls.SetChecked and tab.calls.SetChecked[1]
+        names[#names + 1] = checked and ("[" .. tab.view .. "]") or tab.view
+        if tab.view == name then picked = tab end
+    end
+    assert(picked, "no tab reads " .. name)
+    picked.scripts.OnClick(picked)
+    return table.concat(names, ", ")
 end
 
 -- A list as text: "# Slot" for a header, "name | gain | source" for a row.
@@ -1041,10 +1056,10 @@ class AddonTest(unittest.TestCase):
         panel, journal = self.lua.globals().BetterGearUpgradesPanel, self.lua.globals().BetterGearUpgradesJournal
         self.assertNotIn("Blackened Defias Armor", self.w.panelRows())
         # With no second spec there is nothing to turn the lists to.
-        self.assertEqual(self.w.choose(self.w.grouping, "By slot"), "[By slot], By location, Best location, Route")
+        self.assertEqual(self.w.view("By slot"), "[By slot], By location, Best location, Route, Weakest")
         self.w.choose(self.w.grouping, "Also show for > Protection")
         self.assertEqual(self.w.choose(self.w.grouping, "For Protection"),
-                         "[For Arms], For Protection, [By slot], By location, Best location, Route")
+                         "[For Arms], For Protection")
         self.assertEqual(panel.TitleText.text, "Upgrades: Protection")
         # As the tooltip has it: 7.2 over the vest worn, of the 46.4 a tank is worth with it on.
         self.assertIn("Blackened Defias Armor | +14% | Drop: Edwin VanCleef, Area1581", self.w.panelRows())
@@ -1169,7 +1184,7 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.lua.globals().GameTooltip.shownItem, 99060)
         self.w.lastRow.scripts.OnClick(self.w.lastRow)
         self.assertEqual(self.w.clicked, self.w.link(99060))
-        self.w.choose(self.w.grouping, "Route")
+        self.w.view("Route")
         self.assertEqual([row.split(" | ")[0] for row in self.w.panelRows().split("\n")], ["# In your bags (1)", "Wanderer's Jerkin", "# Area1581 (1)", "Blackened Defias Armor", "# Total: +4.7% in 2 locations"])
         # The journal is for gear to go and get: what is carried is not in it.
         self.w.click("Browse")
@@ -1257,12 +1272,12 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.lua.globals().GameTooltip.shownItem, 5191)
         # The same by location and on a route, under where the barb drops: the buckler is carried,
         # so the two take one trip. And in the journal.
-        self.w.choose(self.w.grouping, "By location")
+        self.w.view("By location")
         self.assertIn("Cruel Barb + Buckler | +11% | Drop: Edwin VanCleef, Area1581 + In your bags", self.w.panelRows())
         self.assertNotIn("Buckler | ", self.w.panelRows().replace("Cruel Barb + Buckler | ", ""))
-        self.w.choose(self.w.grouping, "Route")
+        self.w.view("Route")
         self.assertIn("Cruel Barb + Buckler | +11% | Drop: Edwin VanCleef, Area1581 + In your bags", self.w.panelRows())
-        self.w.choose(self.w.grouping, "By slot")
+        self.w.view("By slot")
         self.w.click("Browse")
         self.assertIn("Cruel Barb + Buckler", [row.name.text for row in self.lua.globals().BetterGearUpgradesJournal.rows.values()
                                                if row.shown])
@@ -1338,6 +1353,28 @@ class AddonTest(unittest.TestCase):
         self.open_panel()
         self.assertEqual(self.w.panelRows(), "# Chest\nBlackened Defias Armor | +4.7% | Drop: Edwin VanCleef, Area1581\nLavishly Jeweled Ring | +3.6% | Drop: Gilnid, Area1581\nRockslicer | +2.6% | Drop: Rhahk'Zor, Area1581")
         self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
+
+    def test_weakest_holds_each_piece_to_a_typical_one_for_its_slot(self):
+        self.boot()
+        self.more_chests()
+        self.equip(s5=99001, s16=5191)
+        self.open_panel()
+        self.assertEqual(self.w.view("Weakest"), "[By slot], By location, Best location, Route, Weakest")
+        # The chests to be had have 11, 9, 7 and 5 agility: a typical one has 8, and
+        # the shirt's 2 is a quarter of that. No other weapon is known for the main
+        # hand, so the barb cannot be held to one, and comes last with no share.
+        self.assertEqual(self.w.panelRows().split("\n"), [
+            "Plain Shirt | 25% | Chest - best upgrade +4.7%",
+            "Cruel Barb |  | Main Hand",
+        ])
+        # An empty slot is the weakest of all.
+        self.equip(s5=None)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertEqual(self.w.panelRows().split("\n")[0], "Empty | 0% | Chest - best upgrade +5.8%")
+        # Better than typical, and nothing left to gain: 11 over the 7 of the rest.
+        self.equip(s5=10399)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertEqual(self.w.panelRows().split("\n")[0], "Blackened Defias Armor | 157% | Chest")
 
     def journal_search(self, text):
         self.w.journalSearch.text = text
@@ -1461,7 +1498,7 @@ class AddonTest(unittest.TestCase):
         # Still the lesser piece, so not the slot's next upgrade, but the route goes by it first.
         self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
         self.open_panel()
-        self.w.choose(self.w.grouping, "Route")
+        self.w.view("Route")
         self.assertEqual(self.w.panelRows().split("\n"), ["# In your quest log (1)", "Deputy Chain Coat | +1% | Quest: Missing In Action, Area44 (in your log)", "# Area1581 (1)", "Blackened Defias Armor | +1.5% | Drop: Edwin VanCleef, Area1581", "# Total: +1.5% in 2 locations"])
         self.w.log[219] = "ready"
         self.w.fire("QUEST_LOG_UPDATE")
@@ -1499,8 +1536,8 @@ class AddonTest(unittest.TestCase):
         quest_name, area = self.ns.quests[219].split("^")[:2]
         quest_place = "Area" + area if int(area) > 0 else quest_name
         self.open_panel()
-        self.assertEqual(self.w.choose(self.w.grouping, "By location"),
-                         "[By slot], By location, Best location, Route")
+        self.assertEqual(self.w.view("By location"),
+                         "[By slot], By location, Best location, Route, Weakest")
         rows = self.w.panelRows().split("\n")
         # The coat is the best chest, but the Deadmines has a chest and a
         # weapon: it is worth more, and lists only its best chest.
@@ -1508,18 +1545,18 @@ class AddonTest(unittest.TestCase):
             "# Area1581 (2)", "Blackened Defias Armor", "Cruel Barb",
             "# " + quest_place + " (1)", "Deputy Chain Coat",
         ])
-        self.assertEqual(self.w.choose(self.w.grouping, "Best location"),
-                         "By slot, [By location], Best location, Route")
+        self.assertEqual(self.w.view("Best location"),
+                         "By slot, [By location], Best location, Route, Weakest")
         rows = self.w.panelRows().split("\n")
         self.assertEqual([row.split(" | ")[0] for row in rows[:-1]],
                          ["# Area1581 (2)", "Blackened Defias Armor", "Cruel Barb"])
         self.assertTrue(rows[-1].startswith("# Total: +") and rows[-1].endswith(" in 1 location"))
-        self.w.choose(self.w.grouping, "By slot")
+        self.w.view("By slot")
         self.assertTrue(self.w.panelRows().startswith("# Chest\nDeputy Chain Coat"))
 
     def route(self):
         self.open_panel()
-        self.w.choose(self.w.grouping, "Route")
+        self.w.view("Route")
         return [row.split(" | ")[0] for row in self.w.panelRows().split("\n")]
 
     def test_route_looks_ahead_goes_in_level_order_and_ends_with_the_total(self):

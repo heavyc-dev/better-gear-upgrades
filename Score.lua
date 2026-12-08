@@ -720,9 +720,10 @@ function ns.ComparedWith(slot)
     return Worn(slot)
 end
 
--- What a piece is worth in a hand, to rank the pieces to try together. Nil
--- while the client has not loaded it.
-function ns.HandScore(item, slot)
+-- What a piece is worth in a slot by itself: to rank the pieces to try in the
+-- two hands together, and to hold a piece to the typical one for its slot.
+-- Nil while the client has not loaded it.
+function ns.PieceScore(item, slot)
     return Score(item, slot)
 end
 

@@ -563,7 +563,7 @@ local function HandPieces(slot)
     local function Add(link, piece)
         if seen[link] or select(4, C_Item.GetItemInfoInstant(link)) == "INVTYPE_2HWEAPON" then return end
         seen[link] = true
-        piece.link, piece.score = link, ns.HandScore(link, slot)
+        piece.link, piece.score = link, ns.PieceScore(link, slot)
         if piece.score then pieces[#pieces + 1] = piece end
     end
     local worn = ns.ComparedWith(slot)
@@ -858,6 +858,88 @@ function ns.Route()
         return placeA < placeB
     end)
     return plan, loading
+end
+
+-- Slots the game names for their empty texture, by inventory slot.
+local SLOT_KEY = {
+    "HeadSlot", "NeckSlot", "ShoulderSlot", nil, "ChestSlot", "WaistSlot", "LegsSlot", "FeetSlot", "WristSlot",
+    "HandsSlot", "Finger0Slot", "Finger1Slot", "Trinket0Slot", "Trinket1Slot", "BackSlot", "MainHandSlot",
+    "SecondaryHandSlot", "RangedSlot",
+}
+local WEAKEST_SLOTS = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }
+local EMPTY_SLOT = EMPTY or "Empty"
+local BEST_UPGRADE = "%s - best upgrade %s"
+
+local function IsTwoHander(item)
+    return item and select(4, C_Item.GetItemInfoInstant(item)) == "INVTYPE_2HWEAPON"
+end
+
+-- What a typical piece for a slot is worth at the player's level: the middle
+-- of the gear to be had for it now, from the last few levels. A main hand is
+-- held to its own kind, a two-hander against two-handers and a one-hander
+-- against the rest, since a two-hander is worth both hands. Nil when nothing
+-- known for the slot scores, as most trinkets do not.
+local function Typical(slot, twoHanded)
+    local all, loading = ns.SlotUpgrades(slot, "all")
+    local scores = {}
+    for _, piece in ipairs(all) do
+        local _, link = C_Item.GetItemInfo(piece[1])
+        -- piece[7] is the level it takes, when that is not yet the player's.
+        if link and not piece[7] and (slot ~= MAINHAND or IsTwoHander(link) == twoHanded) then
+            local score = ns.PieceScore(link, slot)
+            if score and score > 0 then scores[#scores + 1] = score end
+        end
+    end
+    if #scores == 0 then return nil, loading end
+    table.sort(scores)
+    local middle = (#scores + 1) / 2
+    return (scores[math.floor(middle)] + scores[math.ceil(middle)]) / 2, loading
+end
+
+-- What the player wears, weakest first: each piece as a share of a typical
+-- piece for its slot at the player's level, so that a wrist is held to what
+-- wrists are and a chest to what chests are, with what the best upgrade for
+-- the slot would gain. An empty slot that gear is known for comes first.
+--   list, loading = ns.Weakest()
+-- list holds entries as ns.AllUpgrades has them, for the piece worn: { slot,
+-- itemID, share as text, "Slot - best upgrade +2%", name, share less one,
+-- link = [10] }, and `icon` for an empty slot. A piece that cannot be held to
+-- a typical one, a trinket that scores nothing, has no share and comes last.
+function ns.Weakest()
+    local list, loading = {}, false
+    local mainHand = ns.ComparedWith(MAINHAND)
+    local twoHanded = IsTwoHander(mainHand)
+    for order, slot in ipairs(WEAKEST_SLOTS) do
+        -- Nothing goes in the off hand beside a two-hander.
+        if not (slot == OFFHAND and twoHanded) then
+            local typical, typicalLoading = Typical(slot, twoHanded)
+            local upgrades, upgradesLoading = ns.SlotUpgrades(slot)
+            loading = loading or typicalLoading or upgradesLoading
+            local worn = ns.ComparedWith(slot)
+            local score = worn and ns.PieceScore(worn, slot)
+            if worn and not score then loading = true end
+            -- An empty slot is worth saying only where there is gear for it.
+            if worn or typical then
+                local share = typical and (score or 0) / typical
+                local best = upgrades[1]
+                local source = ns.SLOT_NAME[slot] or ""
+                if best then source = BEST_UPGRADE:format(source, best[2]) end
+                local entry = {
+                    slot, worn and C_Item.GetItemInfoInstant(worn), share and ("%d%%"):format(share * 100 + 0.5) or "",
+                    source, worn and C_Item.GetItemInfo(worn) or EMPTY_SLOT, share and share - 1 or 0,
+                    nil, nil, nil, worn, share = share, order = order,
+                }
+                if not worn and GetInventorySlotInfo then entry.icon = select(2, GetInventorySlotInfo(SLOT_KEY[slot])) end
+                list[#list + 1] = entry
+            end
+        end
+    end
+    table.sort(list, function(a, b)
+        if (a.share ~= nil) ~= (b.share ~= nil) then return a.share ~= nil end
+        if a.share and a.share ~= b.share then return a.share < b.share end
+        return a.order < b.order
+    end)
+    return list, loading
 end
 
 -- Whether the lists are for the second spec, until the player turns them

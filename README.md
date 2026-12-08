@@ -59,20 +59,22 @@ The next upgrade is then named only if it beats that one too. If nothing known b
 
 ### The Upgrades panel
 
-The **Upgrades** button in the character panel's title bar opens a list docked beside it. Its title says which spec the numbers are scored for, such as `Upgrades: Arms`. A dropdown chooses what the list shows:
+The **Upgrades** button in the character panel's title bar opens a list docked beside it. Its title says which spec the numbers are scored for, such as `Upgrades: Arms`. Tabs down its right edge, as in the Gear Journal, choose what the list shows:
 
 - **By slot**: the best three upgrades for every slot, best first. The two rings share one group, compared with the weaker ring worn, and so do the two trinkets.
 - **By location**: the same upgrades grouped by where they come from, the location worth the most to you first, each with its best piece for every slot. `The Deadmines (4)` means four slots improve there.
 - **Best location**: only the one location worth the most right now, and what it gains in all.
 - **Route**: every slot that can be improved now or within the next three levels, in as few locations as it takes, in the order to go. Gear to be had now comes first, then stops marked with the level they take, such as `Wailing Caverns - Level 21`. A location already on the route keeps a slot when its piece gains at least 80% of the best there is for that slot, so the route does not add a stop for a small difference.
 
+- **Weakest**: what you wear, weakest first. Each piece is shown as a share of a typical piece for its slot at your level, the middle of the gear the addon knows you can get for that slot now, so a wrist is held to what wrists are and a chest to what chests are: `Frayed Bracers  45%`, under it `Wrist - best upgrade +2.1%`. Below 100% the piece is behind what is usual for your level, and its percent is red. An empty slot that gear is known for comes first, at 0%. A main hand is held to its own kind, a two-hander to two-handers. A piece with nothing to hold it to, as most trinkets are, comes last with no percent.
+
 Best location and Route end with a total, such as `Total: +18% in 3 locations`. **In your bags** and the two quest headings described under Quests count as locations.
 
 A better piece you are already carrying is listed with the rest, with **In your bags** as its source, and is where a route starts. This covers any gear in your bags, including pieces the addon has no source for, such as world drops. The bank is not looked in.
 
-Under those, the dropdown has **Score as** and **Also show for**, described under Your spec.
+The dropdown beside the Browse button, **Specs**, has **Score as** and **Also show for**, described under Your spec.
 
-Hover a row for the item's tooltip. Shift-click links it in chat, and Ctrl-click previews it. The dropdown goes back to By slot each time you log in; the spec choices are kept.
+Hover a row for the item's tooltip. Shift-click links it in chat, and Ctrl-click previews it. The list goes back to By slot each time you log in; the spec choices are kept.
 
 ### The Gear Journal
 
@@ -164,7 +166,7 @@ A piece is listed only if all of these hold:
 - **Gear of unreleased content is left out** by the simulator's list of what is in the game, as of the addon's last release. A raid that opens after that is offered from the next release.
 - **Crafted gear is offered by profession, not by recipe.** A piece made with a profession is offered when you have that profession, whether or not you know the recipe or have the skill for it, and to anyone when it binds on equip, as something to buy or have made. Where it is sold or what it costs is not known.
 - **A route does not know distance.** It orders stops by level and by what they gain, not by how far apart they are.
-- **Some text is English only.** The addon's own labels (the dropdown's choices, the journal's tabs, the names of talent trees, the notes after a quest) are English, and so are creature and object names unless QuestieDB has them in your language. Item, zone, slot, and quest names come from the client in its own language.
+- **Some text is English only.** The addon's own labels (the tabs and dropdowns of the panel and the journal, the names of talent trees, the notes after a quest) are English, and so are creature and object names unless QuestieDB has them in your language. Item, zone, slot, and quest names come from the client in its own language.
 
 ## Install
 

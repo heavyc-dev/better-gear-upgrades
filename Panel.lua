@@ -1,11 +1,12 @@
 -- The Upgrades panel: one list of upgrades, docked to the character panel and
--- opened by a button in its title bar. A dropdown chooses what it shows:
--- every slot's best few, the same by the location they come from, the one
--- best location, or a route to every slot; and, a level down, the spec to
+-- opened by a button in its title bar. Tabs down its right edge, as the
+-- journal's and the spellbook's, choose what it shows: every slot's best few,
+-- the same by the location they come from, the one best location, a route to
+-- every slot, or what is worn, weakest first. A dropdown holds the spec to
 -- score as and a second to hear about on tooltips, which the lists can be
--- turned to. Its Browse button opens the
--- journal, which is where gear is searched. Built from the game's own frame,
--- list, dropdown, button and font templates.
+-- turned to. Its Browse button opens the journal, which is where gear is
+-- searched. Built from the game's own frame, list, dropdown, button and font
+-- templates.
 local _, ns = ...
 
 local TITLE, NONE = "Upgrades", "No known upgrades"
@@ -14,13 +15,23 @@ local SCORED = "%s: %s"
 local BROWSE = "Browse"
 local LOADING = SEARCH_LOADING_TEXT or "Loading..."
 local LEVEL_WORD = LEVEL or "Level"
--- What the list can show, in the order the dropdown offers it.
-local BY_SLOT, BY_PLACE, BEST_PLACE, ROUTE = 1, 2, 3, 4
-local GROUPINGS = { "By slot", "By location", "Best location", "Route" }
--- Under those, each opening a list of the class's specs: the one everything
+-- What the list can show, in the order of the tabs, top to bottom: name, what
+-- it is for, and icon.
+local BY_SLOT, BY_PLACE, BEST_PLACE, ROUTE, WEAKEST = 1, 2, 3, 4, 5
+local VIEWS = {
+    { "By slot", "The best three upgrades for every slot.", "Interface\\Icons\\INV_Chest_Chain_05" },
+    { "By location", "Upgrades by where they come from, the location worth the most first.",
+        "Interface\\Icons\\INV_Misc_Map_01" },
+    { "Best location", "The one location worth the most to you now.", "Interface\\Icons\\INV_Misc_Spyglass_03" },
+    { "Route", "Every slot that can be improved now or within three levels, in the order to go.",
+        "Interface\\Icons\\Ability_Mount_RidingHorse" },
+    { "Weakest", "What you wear, weakest first: each piece as a share of a typical piece for its slot at your"
+        .. " level, with what the best upgrade for the slot gains.", "Interface\\Icons\\Ability_Warrior_Sunder" },
+}
+-- The dropdown, each opening a list of the class's specs: the one everything
 -- is scored as, which is the one the talents make unless another is chosen,
 -- and a second, which tooltips say a piece is an upgrade for.
-local SCORE_AS, AUTO, ALSO_FOR, NO_SECOND = "Score as", "Auto (%s)", "Also show for", "None"
+local SPECS, SCORE_AS, AUTO, ALSO_FOR, NO_SECOND = "Specs", "Score as", "Auto (%s)", "Also show for", "None"
 -- Above them all once there is a second spec, one for each of the two: which
 -- the lists are for, here and in the journal.
 local LIST_FOR = "For %s"
@@ -32,6 +43,9 @@ local TOP_PER_SLOT = 3
 local TITLE_BAR_HEIGHT = 24
 -- A tab whose left edge is within this of the frame's right edge is a side tab.
 local SIDE_TAB_TOLERANCE = 12
+-- The panel's own tabs: the spellbook's side tab, and how they are spaced.
+local SIDE_TAB = "Interface\\SpellBook\\SpellBook-SkillLineTab"
+local TABS_TOP, TAB_SPACING = TITLE_BAR_HEIGHT + 36, 40
 
 -- The game's own name for each inventory slot.
 local SLOT_NAME = {
@@ -65,11 +79,11 @@ local function Dock()
     panel:SetPoint("BOTTOMLEFT", CharacterFrame, "BOTTOMRIGHT", overhang, 0)
 end
 
--- Laid out from the panel's own edges, below its title bar: the dropdown that
--- chooses what the list shows, and the journal's button.
-local grouping = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
-grouping:SetWidth(150)
-grouping:SetPoint("TOPLEFT", 12, -TITLE_BAR_HEIGHT - 4)
+-- Laid out from the panel's own edges, below its title bar: the dropdown of
+-- specs, and the journal's button.
+local specs = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+specs:SetWidth(150)
+specs:SetPoint("TOPLEFT", 12, -TITLE_BAR_HEIGHT - 4)
 
 local browse = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
 browse:SetSize(80, 22)
@@ -78,6 +92,8 @@ browse:SetText(BROWSE)
 browse:SetScript("OnClick", function() ns.ToggleJournal() end)
 
 local function RowEnter(row)
+    -- An empty slot has no item to show.
+    if not (row.link or row.itemID) then return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     -- A piece in the bags is that very piece, with its suffix and enchants.
     if row.link then
@@ -97,7 +113,7 @@ end
 -- Shift-click links the item in chat and Ctrl-click previews it, as on any item.
 function ns.RowClick(row)
     local link = row.link
-    if not link then _, link = C_Item.GetItemInfo(row.itemID) end
+    if not link and row.itemID then _, link = C_Item.GetItemInfo(row.itemID) end
     if link then HandleModifiedItemClick(link) end
 end
 
@@ -126,10 +142,12 @@ end
 local function FillRow(row, upgrade)
     if not row.icon then BuildRow(row) end
     local itemID, gain, source = upgrade[2], upgrade[3], upgrade[4]
-    local name, _, quality = C_Item.GetItemInfo(upgrade[10] or itemID)
+    local name, quality
+    if upgrade[10] or itemID then name, _, quality = C_Item.GetItemInfo(upgrade[10] or itemID) end
     local color = ITEM_QUALITY_COLORS[quality]
     row.itemID, row.link = itemID, upgrade[10]
-    row.icon:SetTexture(C_Item.GetItemIconByID(itemID))
+    -- An empty slot, in the Weakest list, shows the slot's own empty art.
+    row.icon:SetTexture(upgrade.icon or (itemID and C_Item.GetItemIconByID(itemID)))
     -- A row is used again for other items: every part of it is set each time.
     -- Two pieces for the two hands are named together.
     row.name:SetText(upgrade.pair or name or upgrade[5])
@@ -233,18 +251,26 @@ status:SetPoint("CENTER")
 -- True while the list on screen may still improve as items load.
 local loading = false
 
--- By slot until the dropdown says otherwise; not remembered.
+-- By slot until a tab says otherwise; not remembered.
 local shown = BY_SLOT
 
--- The panel lists upgrades as the dropdown says: each slot's best few; each
--- location's best piece for each slot; the same for the one best location; or
--- a route, in the order to go. The last two end with what they gain in all.
+-- Fill the list with what is worn, weakest first, as ns.Weakest has it.
+local function ShowWeakest(list)
+    scrollBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
+end
+
+-- The panel lists upgrades as the tabs say: each slot's best few; each
+-- location's best piece for each slot; the same for the one best location; a
+-- route, in the order to go; or what is worn, weakest first. Best location and
+-- the route end with what they gain in all.
 local function Refresh()
     -- The title says which spec the numbers are scored for.
     local spec = ns.ListedSpec()
     if panel.TitleText then panel.TitleText:SetText(spec and SCORED:format(TITLE, spec) or TITLE) end
     local list
-    if shown == ROUTE then
+    if shown == WEAKEST then
+        list, loading = ns.Listed(ns.Weakest)
+    elseif shown == ROUTE then
         list, loading = ns.Listed(ns.Route)
     elseif shown == BEST_PLACE then
         list, loading = ns.Listed(ns.BestPlace)
@@ -253,7 +279,9 @@ local function Refresh()
     else
         list, loading = ns.Listed(ns.AllUpgrades, TOP_PER_SLOT, nil, nil, true)
     end
-    if shown == BY_SLOT then
+    if shown == WEAKEST then
+        ShowWeakest(list)
+    elseif shown == BY_SLOT then
         ShowBySlot(list)
     else
         ShowByPlace(list, shown ~= BY_PLACE)
@@ -266,14 +294,6 @@ panel:SetScript("OnShow", function()
     Refresh()
 end)
 
-local function IsShown(choice)
-    return shown == choice
-end
-local function Show(choice)
-    shown = choice
-    Refresh()
-    scrollBox:ScrollToBegin()
-end
 -- The spec chosen to score as, or as the second: a key of ns.Specs, or false
 -- for what the menu offers first, the talents' own and none.
 local function IsSpec(choice)
@@ -298,7 +318,7 @@ local function ListFor(second)
     ns.RefreshJournal()
     scrollBox:ScrollToBegin()
 end
-grouping:SetupMenu(function(_, root)
+specs:SetupMenu(function(_, root)
     -- With a second spec, the lists can be turned to it: "For Protection".
     local second = ns.SecondSpec()
     if second then
@@ -306,20 +326,53 @@ grouping:SetupMenu(function(_, root)
         root:CreateRadio(LIST_FOR:format(second), IsFor, ListFor, true)
         root:CreateDivider()
     end
-    for choice, name in ipairs(GROUPINGS) do root:CreateRadio(name, IsShown, Show, choice) end
-    local specs, auto = ns.SpecChoices()
-    if #specs == 0 then return end
-    root:CreateDivider()
+    local choices, auto = ns.SpecChoices()
+    if #choices == 0 then return end
     for _, menu in ipairs({ { SCORE_AS, "spec", AUTO:format(auto) }, { ALSO_FOR, "second", NO_SECOND } }) do
         local list = root:CreateButton(menu[1])
         list:CreateRadio(menu[3], IsSpec, SetSpec, { menu[2], false })
-        for _, spec in ipairs(specs) do list:CreateRadio(spec.name, IsSpec, SetSpec, { menu[2], spec.key }) end
+        for _, spec in ipairs(choices) do list:CreateRadio(spec.name, IsSpec, SetSpec, { menu[2], spec.key }) end
     end
 end)
--- The button reads what the list shows, not every choice made in its menu.
-if grouping.SetSelectionText then
-    grouping:SetSelectionText(function() return GROUPINGS[shown] end)
+-- The button names what it holds: the spec is in the panel's title.
+if specs.SetSelectionText then
+    specs:SetSelectionText(function() return SPECS end)
 end
+
+-- The tabs, hanging off the right edge as the journal's do.
+local tabs = {}
+for index, entry in ipairs(VIEWS) do
+    local button = CreateFrame("CheckButton", nil, panel)
+    button:SetSize(32, 32)
+    button:SetPoint("TOPLEFT", panel, "TOPRIGHT", 0, -TABS_TOP - (index - 1) * TAB_SPACING)
+    local back = button:CreateTexture(nil, "BACKGROUND")
+    back:SetTexture(SIDE_TAB)
+    back:SetSize(64, 64)
+    back:SetPoint("TOPLEFT", -3, 11)
+    button:SetNormalTexture(entry[3])
+    button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    button:SetCheckedTexture("Interface\\Buttons\\CheckButtonHilight")
+    local checked = button:GetCheckedTexture()
+    if type(checked) == "table" and checked.SetBlendMode then checked:SetBlendMode("ADD") end
+    button:SetChecked(index == shown)
+    button.view = entry[1]
+    button:SetScript("OnClick", function()
+        shown = index
+        for other, otherButton in ipairs(tabs) do otherButton:SetChecked(other == index) end
+        Refresh()
+        scrollBox:ScrollToBegin()
+    end)
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(entry[1])
+        GameTooltip:AddLine(entry[2], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", ns.HideTooltip)
+    tabs[index] = button
+end
+-- For the tests, which pick a tab as the player would.
+panel.tabs = tabs
 
 -- Redraw the open lists. loadedOnly: items finished loading, which matters
 -- only to a list that is waiting for some.

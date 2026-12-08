@@ -28,6 +28,8 @@ local PAGE_LEFT, PAGE_TOP = 14, TITLE_BAR_HEIGHT + 36
 local PER_PAGE, COLUMN, LINE = 16, 206, 44
 local ROW_WIDTH, ROW_HEIGHT, ICON_SIZE = 200, 40, 36
 local FOOT = 26 -- the arrows' height above the frame's bottom edge
+-- How far the Upgrades panel's tabs reach past its right edge.
+local PANEL_TABS = 36
 local WIDTH = PAGE_LEFT * 2 + COLUMN + ROW_WIDTH
 local HEIGHT = PAGE_TOP + PER_PAGE / 2 * LINE + FOOT * 2
 
@@ -270,9 +272,10 @@ journal.previous, journal.following = previous, following
 
 function ns.ToggleJournal()
     if not journal:IsShown() and not placed then
-        -- Clear of the panel and of the button that opens it.
+        -- Clear of the panel, of the tabs down its right edge, and of the
+        -- button that opens it.
         journal:ClearAllPoints()
-        journal:SetPoint("TOPLEFT", BetterGearUpgradesPanel, "TOPRIGHT", 2, 0)
+        journal:SetPoint("TOPLEFT", BetterGearUpgradesPanel, "TOPRIGHT", PANEL_TABS, 0)
     end
     journal:SetShown(not journal:IsShown())
 end
