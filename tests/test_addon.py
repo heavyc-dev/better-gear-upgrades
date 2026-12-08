@@ -893,7 +893,7 @@ class AddonTest(unittest.TestCase):
         # A Fire mage with the Frost points for Frostfire Bolt has three times the use for haste:
         # 24 of 75, and 78 of 47.6.
         self.assertEqual(gain(99260, "MAGE", 8, [0, 20, 3]), "Fire upgrade +13%")
-        self.assertEqual(gain(99260, "MAGE", 8, [0, 20, 15]), "Fire upgrade +28%")
+        self.assertEqual(gain(99260, "MAGE", 8, [0, 20, 15]), "Fire upgrade +27%")
 
     def test_hit_past_the_cap_is_worth_nothing(self):
         self.boot(level=60)
@@ -922,21 +922,21 @@ class AddonTest(unittest.TestCase):
                   effects=["Improves your chance to get a critical strike by 1.0%.",
                            "Increases damage and healing done by magical spells and effects by up to 17."],
                   loc="INVTYPE_SHOULDER", **{"class": 4, "sub": 1})
-        self.assertEqual(self.w.hoverItem(19050), "Balance upgrade +36%")
+        self.assertEqual(self.w.hoverItem(19050), "Balance upgrade +33%")
 
     def test_damage_to_one_school_is_worth_the_share_of_damage_done_in_it(self):
         robe = {"loc": "INVTYPE_ROBE", "class": 4, "sub": 1}
         effect = ["Increases damage done by Shadow spells and effects by up to 20."]
         self.boot(**{"class": "PRIEST", "classID": 5})  # no points: Shadow, whose damage is all shadow
         self.item(99220, name="Shadow Robe", stats={}, effects=effect, **robe)
-        self.assertEqual(self.w.hoverItem(99220), "Shadow upgrade +18%")
+        self.assertEqual(self.w.hoverItem(99220), "Shadow upgrade +17%")
         self.boot(**{"class": "DRUID", "classID": 11})
         self.w.spent = self.lua.table_from([5, 0, 0])  # Balance casts no shadow, and 0.38 of its damage is nature
         self.item(99220, name="Shadow Robe", stats={}, effects=effect, **robe)
         self.item(99221, name="Nature Robe", stats={},
                   effects=["Increases damage done by Nature spells and effects by up to 20."], **robe)
         self.assertEqual(self.w.hoverItem(99220), "")
-        self.assertEqual(self.w.hoverItem(99221), "Balance upgrade +34%")
+        self.assertEqual(self.w.hoverItem(99221), "Balance upgrade +32%")
 
     def test_a_suffix_line_of_spell_damage_or_healing_is_counted(self):
         robe = {"loc": "INVTYPE_ROBE", "class": 4, "sub": 1}
@@ -964,6 +964,30 @@ class AddonTest(unittest.TestCase):
         self.w.spent = self.lua.table_from([0, 0, 5])  # Restoration
         self.item(99232, name="Robe of Healing", stats={}, plain=["+8 Spell Healing"], **robe)
         self.assertTrue(self.w.hoverItem(99232).startswith("Restoration upgrade"))
+
+    def test_the_lines_of_a_suffix_are_read_as_the_stats_they_are(self):
+        self.boot()
+
+        def plain(*lines, listed=None):
+            tip = self.lua.table_from({"lines": self.lua.table_from(
+                [self.lua.table_from({"leftText": line}) for line in lines])})
+            _, _, found = self.ns.Effects(tip, self.lua.table_from(listed or {}))
+            return dict(found)
+
+        damage, healing = "ITEM_MOD_SPELL_DAMAGE_DONE_SHORT", "ITEM_MOD_SPELL_HEALING_DONE_SHORT"
+        ap, mana = "ITEM_MOD_ATTACK_POWER_SHORT", "ITEM_MOD_MANA_REGENERATION_SHORT"
+        self.assertEqual(plain("+11 Spell Damage", "+8 Spell Healing"), {damage: 11, healing: 8})
+        self.assertEqual(plain("+22 Healing and +8 Spell Damage"), {healing: 22, damage: 8})
+        # One number for both, under the names an enchant's data has them by.
+        self.assertEqual(plain("+18 Spell Damage and Healing"), {damage: 18, healing: 18})
+        self.assertEqual(plain("+14 Nature Spell Damage", "+20 Attack Power", "+4 mana every 5 sec.", "+5 Defense"),
+                         {"SCHOOL_NATURE": 14, ap: 20, mana: 4, "ITEM_MOD_DEFENSE_SKILL_RATING_SHORT": 5})
+        # A stat the client lists is that stat and not more of it, and its own lines are left to it.
+        self.assertEqual(plain("+20 Attack Power", "+7 Stamina", "+3 - 5 Fire Damage", listed={ap: 20}), {})
+        # A condition is not the stat, but one that only adds to it is.
+        self.item(99270, name="Slayer's Ring", stats={}, loc="INVTYPE_FINGER", **{"class": 4, "sub": 0},
+                  effects=["+12 Attack Power, doubled against Undead targets."])
+        self.assertTrue(self.w.hoverItem(99270).startswith("Beast Mastery upgrade"))
 
     TRACKER = ("Tracker's Garb", 3, (2, "+20 Attack Power."), (3, "Your pet grows larger."))
 

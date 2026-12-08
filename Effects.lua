@@ -81,9 +81,10 @@ local RULES = {
 -- An effect is the stat it begins as when it ends there or goes on to a new
 -- sentence, "This effect is tripled in forests". One that goes on otherwise
 -- is the stat with a condition, "+30 Attack Power against Undead", and is
--- not counted.
+-- not counted, but for "+12 Attack Power, doubled against Undead targets":
+-- that one is the stat, and more of it at times.
 local function Ends(rest)
-    return rest == "" or rest:find("^%.") or rest:find("^ this effect")
+    return rest == "" or rest:find("^%.") or rest:find("^ this effect") or rest:find("^, doubled against")
 end
 
 -- Damage to one school of magic and spell penetration are stats of this
@@ -92,18 +93,34 @@ for _, school in ipairs({ "arcane", "fire", "frost", "holy", "nature", "shadow" 
     table.insert(RULES, { "^increases damage done by " .. school .. " spells and effects by up to " .. N, nil,
         "SCHOOL_" .. school:upper(), 1 })
 end
-table.insert(RULES, { "^your spells pierce " .. N .. " magical resistance", nil, "SPELL_PIERCING", 1 })
+table.insert(RULES, { "^your spells pierce " .. N .. " magical resistances?", nil, "SPELL_PIERCING", 1 })
 table.insert(RULES, { "^decreases the magical resistances of your spell targets by " .. N, nil, "SPELL_PIERCING", 1 })
 
--- A line that is a stat with no "Equip:" before it, which the client does not
--- list: what a random suffix adds to spells, "+11 Spell Damage" of one "of
--- Sorcery" and "+8 Spell Healing". Only these wordings are read so: a line
--- of strength or stamina is a stat the client lists.
+-- A line that is a stat with no "Equip:" before it. What a random suffix adds
+-- is printed so, "+11 Spell Damage" of one "of Magic" and "+8 Spell Healing",
+-- and the client does not list it; a few of an item's own stats are too, which
+-- it does. Only these wordings are read so: a line of strength or stamina is
+-- a stat the client lists. The suffixes are the simulator's, and of their
+-- wordings only those two are known from the game: the rest are as the game
+-- has worded them before.
+-- A rule with a seventh value gives both its stats the one number it says.
 local PLAIN = {
     { "^%+" .. N .. " spell damage", SPELLS, DAMAGE, 1 },
     { "^%+" .. N .. " spell healing", SPELLS, HEALING, 1 },
     { "^%+" .. N .. " healing spells", SPELLS, HEALING, 1 },
-    { "^%+" .. N .. " damage and healing spells", SPELLS, POWER, 1 },
+    { "^%+" .. N .. " healing", SPELLS, HEALING, 1 },
+    { "^%+" .. N .. " damage and healing spells", SPELLS, DAMAGE, 1, HEALING, 1, true },
+    { "^%+" .. N .. " spell damage and healing", SPELLS, DAMAGE, 1, HEALING, 1, true },
+    { "^%+" .. N .. " healing and %+" .. N .. " spell damage", SPELLS, HEALING, 1, DAMAGE, 1 },
+    { "^%+" .. N .. " attack power", nil, AP, 1 },
+    { "^%+" .. N .. " ranged attack power", nil, "ITEM_MOD_RANGED_ATTACK_POWER_SHORT", 1 },
+    { "^%+" .. N .. " defense rating", nil, "ITEM_MOD_DEFENSE_SKILL_RATING_SHORT", 1 },
+    { "^%+" .. N .. " defense", nil, "ITEM_MOD_DEFENSE_SKILL_RATING_SHORT", 1 },
+    { "^%+" .. N .. " block value", nil, "ITEM_MOD_BLOCK_VALUE_SHORT", 1 },
+    { "^%+" .. N .. " mana every 5 seconds", nil, "ITEM_MOD_MANA_REGENERATION_SHORT", 1 },
+    { "^%+" .. N .. " mana every 5 sec", nil, "ITEM_MOD_MANA_REGENERATION_SHORT", 1 },
+    { "^%+" .. N .. " mana per 5 seconds", nil, "ITEM_MOD_MANA_REGENERATION_SHORT", 1 },
+    { "^%+" .. N .. " mana per 5 sec", nil, "ITEM_MOD_MANA_REGENERATION_SHORT", 1 },
 }
 for _, school in ipairs({ "arcane", "fire", "frost", "holy", "nature", "shadow" }) do
     table.insert(PLAIN, { "^%+" .. N .. " " .. school .. " spell damage", nil, "SCHOOL_" .. school:upper(), 1 })
@@ -116,7 +133,7 @@ local function Add(stats, effect, listed, rules)
     effect = effect:lower()
     for _, rule in ipairs(rules or RULES) do
         local first, second, rest = effect:match(rule[1] .. "(.*)$")
-        if not rule[5] then second, rest = nil, second end
+        if not rule[5] or rule[7] then second, rest = first, second end
         if first and Ends(rest) then
             for _, stat in ipairs(listed and (rule[2] or { rule[3] }) or {}) do
                 if listed[stat] then return end
