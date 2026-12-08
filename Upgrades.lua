@@ -227,6 +227,42 @@ local function Practises(profession)
     return practised[profession]
 end
 
+-- The gear a recipe or a crafting spell makes, for a player who has the
+-- profession that makes it: [kind][id] = itemID, kind "recipe" for a recipe
+-- item and "spell" for a trainer's crafting spell, and [itemID] = the
+-- professions that make it, as ns.crafts has them. Read from the data the
+-- first time a recipe is looked at.
+local makes, madeWith
+local RECIPE_CLASS = Enum and Enum.ItemClass and Enum.ItemClass.Recipe or 9
+
+local function ReadMakes()
+    makes, madeWith = { recipe = {}, spell = {} }, {}
+    for kind, data in pairs({ recipe = ns.recipes, spell = ns.craftSpells }) do
+        for id, made in (data or ""):gmatch("(%d+):(%d+)") do makes[kind][tonumber(id)] = tonumber(made) end
+    end
+    for _, bucket in pairs(ns.crafts or {}) do
+        for id, sources in bucket:gmatch("(%d+):([^;]+)") do madeWith[tonumber(id)] = sources end
+    end
+end
+
+-- The gear a recipe item, or a trainer's crafting spell with `spell`, teaches
+-- the player to make: its itemID, when it is gear and the player has a
+-- profession that makes it. Nil for anything else.
+function ns.Makes(id, spell)
+    if not makes then ReadMakes() end
+    if not spell then
+        local itemID, _, _, _, _, classID = C_Item.GetItemInfoInstant(id)
+        if classID ~= RECIPE_CLASS then return nil end
+        id = itemID
+    end
+    local made = makes[spell and "spell" or "recipe"][id]
+    for profession in (made and madeWith[made] or ""):gmatch("C(%d+)") do
+        profession = tonumber(profession)
+        if PROFESSION[profession] and Practises(profession) then return made end
+    end
+    return nil
+end
+
 -- A profession as a source of a piece: for a player who has it, and for
 -- anyone when the piece can be traded, which one that binds when picked up
 -- cannot. The place to go for it is the profession.

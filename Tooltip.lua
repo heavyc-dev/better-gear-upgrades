@@ -1,6 +1,7 @@
 -- A few lines of this addon's own at the foot of an item's tooltip: whether
 -- it is an upgrade or a downgrade, what its set would go on to add, and
--- whether it is an upgrade for the second spec the player chose. And two
+-- whether it is an upgrade for the second spec the player chose. A recipe, and
+-- a crafting spell at a trainer, has the lines of the gear it makes. And two
 -- lines on a character-panel slot's tooltip naming the next upgrade for that
 -- slot and where it comes from. Also listens for the events that make answers
 -- stale, and redraws the open lists.
@@ -78,13 +79,12 @@ local function MainLines(Row, Detail, link, level)
     end
 end
 
-TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
-    -- Not the comparison tooltips: those show what is already worn.
-    if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
-    local _, link = TooltipUtil.GetDisplayedItem(tooltip)
+-- This addon's lines for a piece: `link` is the piece, `data` its tooltip's
+-- data, which says whether the player can use it.
+local function PieceLines(tooltip, link, data)
     -- A level yet to be reached is met by leveling: the piece is judged as
     -- it will be then, against what is worn now.
-    if not link or ns.Unusable(data, true) then return end
+    if ns.Unusable(data, true) then return end
     local required = select(5, C_Item.GetItemInfo(link))
     local level = required and required > UnitLevel("player") and required or nil
     local Row, Detail = Block(tooltip)
@@ -102,7 +102,47 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
         local word = (loss and DOWNGRADE_FOR or UPGRADE_FOR):format(second)
         Row(level and AT_LEVEL:format(word, level) or word, secondGain, loss and RED_FONT_COLOR or GREEN_FONT_COLOR)
     end
+end
+
+-- The lines for the gear a recipe or a trainer's crafting spell makes, when
+-- the player has the profession: as that piece's own tooltip would have them.
+-- A piece the client has yet to load is asked for, and the tooltip has its
+-- lines the next time it is shown.
+local function MadeLines(tooltip, made)
+    local _, link = C_Item.GetItemInfo(made)
+    if not link then
+        C_Item.RequestLoadItemDataByID(made)
+        return false
+    end
+    PieceLines(tooltip, link, C_TooltipInfo.GetItemByID(made))
+    return true
+end
+
+TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+    -- Not the comparison tooltips: those show what is already worn.
+    if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
+    local _, link = TooltipUtil.GetDisplayedItem(tooltip)
+    if not link then return end
+    -- A recipe speaks for what it makes. Its own tooltip may say the player
+    -- cannot use it yet, for want of skill, which is no matter here.
+    local made = ns.Makes(link)
+    if made then
+        MadeLines(tooltip, made)
+    else
+        PieceLines(tooltip, link, data)
+    end
 end)
+
+-- A trainer's crafting spell: the gear it makes, as for a recipe. A service
+-- whose tooltip is the made piece's own has its lines already.
+if GameTooltip.SetTrainerService then
+    hooksecurefunc(GameTooltip, "SetTrainerService", function(tooltip, index)
+        local info = C_TooltipInfo and C_TooltipInfo.GetTrainerService and C_TooltipInfo.GetTrainerService(index)
+        if not info or info.type == Enum.TooltipDataType.Item or not info.id then return end
+        local made = ns.Makes(info.id, true)
+        if made and MadeLines(tooltip, made) then tooltip:Show() end
+    end)
+end
 
 -- The slot being hovered while its candidate items are still loading.
 local waitingSlot

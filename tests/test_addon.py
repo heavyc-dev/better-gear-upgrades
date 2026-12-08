@@ -141,7 +141,10 @@ C_TooltipInfo = {
     GetItemByID = tooltipData,
     GetHyperlink = function(link) return tooltipData(idOf(link)) end,
     GetBagItem = function(_, slot) return tooltipData(inBackpack()[slot]) end,
+    -- W.trainer[index] is a trainer's service as its tooltip data has it: { type =, id = }.
+    GetTrainerService = function(index) return W.trainer[index] end,
 }
+W.trainer = {}
 C_ClassTalents = { GetActiveConfigID = function() return 1 end }
 C_Traits = {
     GetConfigInfo = function() return { treeIDs = { 10 } } end,
@@ -189,6 +192,7 @@ local function newTooltip()
     function tip:SetItemByID(id) self.shownItem, self.lines = id, {} end
     function tip:SetHyperlink(link) self.shownItem, self.lines = idOf(link), {} end
     function tip:SetText(text) self.lines = { text } end
+    function tip:SetTrainerService() self.lines = {} end
     function tip:Hide() end
     return tip
 end
@@ -201,9 +205,15 @@ TooltipUtil = { GetDisplayedItem = function(tip) return tip.item and W.items[tip
 PaperDollItemSlotButton_OnEnter = function(button)
     GameTooltip.owner, GameTooltip.lines = button, {}
 end
-hooksecurefunc = function(name, hook)
+hooksecurefunc = function(name, method, hook)
+    -- hooksecurefunc(table, "Method", hook) hooks a method, as on a tooltip.
+    if type(name) == "table" then
+        local original = name[method]
+        name[method] = function(...) original(...) hook(...) end
+        return
+    end
     local original = _G[name]
-    _G[name] = function(...) original(...) hook(...) end
+    _G[name] = function(...) original(...) method(...) end
 end
 -- A widget that accepts any method call. It keeps its scripts, text and shown
 -- state, and the arguments of the last call to each other method.
@@ -1390,6 +1400,42 @@ class AddonTest(unittest.TestCase):
         self.open_panel()
         self.w.view("Weakest")
         self.assertEqual(self.w.panelRows().split("\n")[0], "Blackened Defias Armor | 122% | Chest")
+
+    def craftable_vest(self):
+        """A leather vest made with Leatherworking, its pattern, and the spell a trainer teaches it by."""
+        self.item(99210, name="Stitched Vest", req=15, stats={AGI: 12}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.item(99200, name="Pattern: Stitched Vest", requires="Requires Leatherworking (75)", **{"class": 9, "sub": 1})
+        self.ns["crafts"][15] = (self.ns["crafts"][15] or "") + ";99210:C8"
+        self.ns["recipes"], self.ns["craftSpells"] = "99200:99210", "5555:99210"
+
+    def test_a_recipe_says_what_the_gear_it_makes_gains(self):
+        self.boot()
+        self.craftable_vest()
+        self.equip(s5=99001)
+        # Without Leatherworking the pattern says nothing.
+        self.assertEqual(self.w.hoverItem(99200), "")
+        self.w.known[2108] = True  # Apprentice Leatherworking
+        self.ns.ResetUpgrades()
+        # The vest's 12 agility over the shirt's 2, as the vest's own tooltip has it,
+        # though the pattern asks for more skill than the player has.
+        self.assertEqual(self.w.hoverItem(99200), self.w.hoverItem(99210))
+        self.assertTrue(self.w.hoverItem(99200).startswith("Beast Mastery upgrade +"))
+
+    def test_a_trainers_crafting_spell_says_what_the_gear_it_makes_gains(self):
+        self.boot()
+        self.craftable_vest()
+        self.equip(s5=99001)
+        self.w.known[2108] = True
+        self.w.trainer[1] = self.lua.table_from({"type": 1, "id": 5555})
+        tip = self.lua.globals().GameTooltip
+        tip.SetTrainerService(tip, 1)
+        made = "\n".join(list(tip.lines.values())[1:])
+        self.assertTrue(made.startswith("Beast Mastery upgrade +"))
+        self.assertEqual(made, self.w.hoverItem(99210))
+        # A service whose tooltip is an item's has the item's lines already.
+        self.w.trainer[1] = self.lua.table_from({"type": 0, "id": 99210})
+        tip.SetTrainerService(tip, 1)
+        self.assertEqual(list(tip.lines.values()), [])
 
     def journal_search(self, text):
         self.w.journalSearch.text = text

@@ -213,11 +213,42 @@ def crafted(items):
     return buckets
 
 
+# What a recipe is called before the name of what it makes: "Pattern: Red Woolen Boots".
+RECIPE_CLASS = 9
+RECIPE_NAME = re.compile(r"^[^:]+:\s*(.+)$")
+
+
+def recipes(db, items):
+    """The gear each recipe teaches to make, by the recipe's name, which is the gear's after a word
+    such as "Pattern:", and the gear each crafting spell makes, as a trainer teaches it:
+    ({recipe itemID: itemID}, {spellID: itemID}). A name two pieces share is the one in the game,
+    the lower number first."""
+    by_name, by_spell = {}, {}
+    for item in sorted(items, key=lambda item: (item.get("phase") != RELEASED, item["id"])):
+        for source in item.get("sources", ()):
+            made = source.get("crafted", {})
+            if made.get("profession") and (item.get("reqLvl") or 0) <= MAX_LEVEL:
+                by_name.setdefault(item["name"].strip().lower(), item["id"])
+                if made.get("spellId"):
+                    by_spell.setdefault(made["spellId"], item["id"])
+    by_recipe = {}
+    for item_id in db.ids("Item"):
+        row = db.row("Item", item_id)
+        if not row or row.get(ITEM_CLASS) != RECIPE_CLASS:
+            continue
+        name = RECIPE_NAME.match(row.get(ITEM_NAME) or "")
+        made = name and by_name.get(name.group(1).strip().lower())
+        if made:
+            by_recipe[item_id] = made
+    return by_recipe, by_spell
+
+
 def build(db, sim_db=None):
     npc_cache, quest_cache, object_cache, chain_cache = {}, {}, {}, {}
     database = sim_database(sim_db)
     sim = database["items"]
     crafts = crafted(sim)
+    by_recipe, by_spell = recipes(db, sim)
     enchants = {enchant["effectId"]: enchant_stats(enchant) for enchant in database["enchants"]}
     unreleased = sorted(item["id"] for item in sim if item.get("phase") != RELEASED)
     # The simulator does not have every piece of a raid. A zone whose drops it does have are all
@@ -422,6 +453,11 @@ def build(db, sim_db=None):
     out += [
         "}",
         "",
+        "-- The gear a recipe teaches to make, \"recipe itemID:itemID;...\", and the gear a crafting",
+        "-- spell makes, as a trainer teaches it, \"spellID:itemID;...\".",
+        f"ns.recipes = {lua_string(';'.join(f'{r}:{i}' for r, i in sorted(by_recipe.items())))}",
+        f"ns.craftSpells = {lua_string(';'.join(f'{r}:{i}' for r, i in sorted(by_spell.items())))}",
+        "",
         "-- [the enchant's number in an item's link] = what it adds, for the enchants that add stats.",
         "ns.enchants = {",
         *(f"[{effect}]={{{','.join(f'{stat}={value:g}' for stat, value in sorted(stats.items()))}}},"
@@ -441,6 +477,7 @@ def build(db, sim_db=None):
     print(f"sources: {counts}  npcs {len(used['N'])}  quests {len(used['Q'])}  objects {len(used['O'])}")
     chained = [len(quest_cache[q]["chain"]) for q in used["Q"] if quest_cache[q]["chain"]]
     print(f"quests in a chain: {len(chained)}, longest {max(chained, default=0) + 1}")
+    print(f"recipes: {len(by_recipe)}  crafting spells: {len(by_spell)}")
     print(f"made with a profession: {sum(map(len, crafts.values()))}  yet to be released: {len(unreleased)}, in zones {closed}")
 
 

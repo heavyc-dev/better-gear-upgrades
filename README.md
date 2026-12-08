@@ -29,6 +29,8 @@ If you have chosen a second spec, see Your spec below, a piece that is an upgrad
 
 A piece that takes a level you have not reached is judged against what you wear now, and says the level: `Arms upgrade at level 21  +3%`.
 
+A recipe speaks for the gear it makes, when you have the profession: a pattern, plans or a schematic in your bags or at a merchant gains the lines that piece of gear would have, whatever skill the recipe still asks for. So does a crafting spell at a profession trainer.
+
 No line at all means the piece is the one you are wearing, is worth the same or so nearly the same that changing is not worth it, is not gear you can use, or cannot be judged.
 
 ### On quest rewards and loot rolls
