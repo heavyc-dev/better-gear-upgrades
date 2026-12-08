@@ -1354,27 +1354,42 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.panelRows(), "# Chest\nBlackened Defias Armor | +4.7% | Drop: Edwin VanCleef, Area1581\nLavishly Jeweled Ring | +3.6% | Drop: Gilnid, Area1581\nRockslicer | +2.6% | Drop: Rhahk'Zor, Area1581")
         self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
 
-    def test_weakest_holds_each_piece_to_a_typical_one_for_its_slot(self):
+    def test_weakest_holds_each_piece_to_the_best_to_be_had_for_its_slot(self):
         self.boot()
         self.more_chests()
         self.equip(s5=99001, s16=5191)
         self.open_panel()
         self.assertEqual(self.w.view("Weakest"), "[By slot], By location, Best location, Route, Weakest")
-        # The chests to be had have 11, 9, 7 and 5 agility: a typical one has 8, and
-        # the shirt's 2 is a quarter of that. No other weapon is known for the main
-        # hand, so the barb cannot be held to one, and comes last with no share.
+        # The best three chests to be had have 11, 9 and 7 agility, 9 on average,
+        # and the shirt's 2 is 22% of that. No other weapon is known for the main
+        # hand, so the barb has nothing to be held to, and comes last with no share.
         self.assertEqual(self.w.panelRows().split("\n"), [
-            "Plain Shirt | 25% | Chest - best upgrade +4.7%",
+            "Plain Shirt | 22% | Chest - best upgrade +4.7%",
             "Cruel Barb |  | Main Hand",
         ])
         # An empty slot is the weakest of all.
         self.equip(s5=None)
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
         self.assertEqual(self.w.panelRows().split("\n")[0], "Empty | 0% | Chest - best upgrade +5.8%")
-        # Better than typical, and nothing left to gain: 11 over the 7 of the rest.
+        # The best there is counts among the three: 11 over the mean of 11, 9 and 7.
         self.equip(s5=10399)
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
-        self.assertEqual(self.w.panelRows().split("\n")[0], "Blackened Defias Armor | 157% | Chest")
+        self.assertEqual(self.w.panelRows().split("\n")[0], "Blackened Defias Armor | 122% | Chest")
+
+    def test_weakest_is_not_thrown_by_gear_made_for_another_spec(self):
+        self.boot()
+        self.more_chests()
+        # Robes a hunter can wear with nothing on them a hunter wants but a
+        # little stamina: they score next to nothing, and do not lower the bar.
+        for item_id in range(99070, 99080):
+            self.item(item_id, name="Robe", stats={"ITEM_MOD_STAMINA_SHORT": 1}, loc="INVTYPE_CHEST",
+                      **{"class": 4, "sub": 1})
+            self.ns["items"][15] = (self.ns["items"][15] or "") + ";%d:D639" % item_id
+        self.ns.ResetCandidates()
+        self.equip(s5=10399, s16=5191)
+        self.open_panel()
+        self.w.view("Weakest")
+        self.assertEqual(self.w.panelRows().split("\n")[0], "Blackened Defias Armor | 122% | Chest")
 
     def journal_search(self, text):
         self.w.journalSearch.text = text

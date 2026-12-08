@@ -874,12 +874,20 @@ local function IsTwoHander(item)
     return item and select(4, C_Item.GetItemInfoInstant(item)) == "INVTYPE_2HWEAPON"
 end
 
--- What a typical piece for a slot is worth at the player's level: the middle
--- of the gear to be had for it now, from the last few levels. A main hand is
--- held to its own kind, a two-hander against two-handers and a one-hander
--- against the rest, since a two-hander is worth both hands. Nil when nothing
--- known for the slot scores, as most trinkets do not.
-local function Typical(slot, twoHanded)
+-- How many of the best pieces for a slot make the bar a piece is held to.
+local BAR_PIECES = 3
+
+-- What good gear for a slot is worth at the player's level: the mean of the
+-- best few pieces to be had for it now, from the last few levels, with the
+-- one worn among them. The best and not the middle: most of what a class can
+-- wear is made for another spec and scores next to nothing, a caster's
+-- weapons most of all, and the middle of that is no bar. Counting the piece
+-- worn keeps a share to three times the bar at most where nothing else for
+-- the slot is any good. A main hand is held to its own kind, a two-hander
+-- against two-handers and a one-hander against the rest, since a two-hander
+-- is worth both hands. Nil when nothing else for the slot scores, as most
+-- trinkets do not.
+local function Bar(slot, twoHanded, wornScore)
     local all, loading = ns.SlotUpgrades(slot, "all")
     local scores = {}
     for _, piece in ipairs(all) do
@@ -890,21 +898,25 @@ local function Typical(slot, twoHanded)
             if score and score > 0 then scores[#scores + 1] = score end
         end
     end
+    -- With nothing else known for the slot there is nothing to hold it to.
     if #scores == 0 then return nil, loading end
-    table.sort(scores)
-    local middle = (#scores + 1) / 2
-    return (scores[math.floor(middle)] + scores[math.ceil(middle)]) / 2, loading
+    if wornScore and wornScore > 0 then scores[#scores + 1] = wornScore end
+    table.sort(scores, function(a, b) return a > b end)
+    local total, count = 0, math.min(BAR_PIECES, #scores)
+    for i = 1, count do total = total + scores[i] end
+    return total / count, loading
 end
 
--- What the player wears, weakest first: each piece as a share of a typical
--- piece for its slot at the player's level, so that a wrist is held to what
--- wrists are and a chest to what chests are, with what the best upgrade for
--- the slot would gain. An empty slot that gear is known for comes first.
+-- What the player wears, weakest first: each piece as a share of the bar for
+-- its slot at the player's level, the best gear to be had for it, so that a
+-- wrist is held to what wrists are and a chest to what chests are, with what
+-- the best upgrade for the slot would gain. An empty slot that gear is known
+-- for comes first.
 --   list, loading = ns.Weakest()
 -- list holds entries as ns.AllUpgrades has them, for the piece worn: { slot,
 -- itemID, share as text, "Slot - best upgrade +2%", name, share less one,
--- link = [10] }, and `icon` for an empty slot. A piece that cannot be held to
--- a typical one, a trinket that scores nothing, has no share and comes last.
+-- link = [10] }, and `icon` for an empty slot. A piece with no bar to be held
+-- to, a trinket that scores nothing, has no share and comes last.
 function ns.Weakest()
     local list, loading = {}, false
     local mainHand = ns.ComparedWith(MAINHAND)
@@ -912,15 +924,15 @@ function ns.Weakest()
     for order, slot in ipairs(WEAKEST_SLOTS) do
         -- Nothing goes in the off hand beside a two-hander.
         if not (slot == OFFHAND and twoHanded) then
-            local typical, typicalLoading = Typical(slot, twoHanded)
-            local upgrades, upgradesLoading = ns.SlotUpgrades(slot)
-            loading = loading or typicalLoading or upgradesLoading
             local worn = ns.ComparedWith(slot)
             local score = worn and ns.PieceScore(worn, slot)
             if worn and not score then loading = true end
+            local bar, barLoading = Bar(slot, twoHanded, score)
+            local upgrades, upgradesLoading = ns.SlotUpgrades(slot)
+            loading = loading or barLoading or upgradesLoading
             -- An empty slot is worth saying only where there is gear for it.
-            if worn or typical then
-                local share = typical and (score or 0) / typical
+            if worn or bar then
+                local share = bar and (score or 0) / bar
                 local best = upgrades[1]
                 local source = ns.SLOT_NAME[slot] or ""
                 if best then source = BEST_UPGRADE:format(source, best[2]) end

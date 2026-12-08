@@ -25,8 +25,8 @@ local VIEWS = {
     { "Best location", "The one location worth the most to you now.", "Interface\\Icons\\INV_Misc_Spyglass_03" },
     { "Route", "Every slot that can be improved now or within three levels, in the order to go.",
         "Interface\\Icons\\Ability_Mount_RidingHorse" },
-    { "Weakest", "What you wear, weakest first: each piece as a share of a typical piece for its slot at your"
-        .. " level, with what the best upgrade for the slot gains.", "Interface\\Icons\\Ability_Warrior_Sunder" },
+    { "Weakest", "What you wear, weakest first: each piece as a share of the best three you can get for its"
+        .. " slot at your level, with what the best upgrade for the slot gains.", "Interface\\Icons\\Ability_Warrior_Sunder" },
 }
 -- The dropdown, each opening a list of the class's specs: the one everything
 -- is scored as, which is the one the talents make unless another is chosen,
