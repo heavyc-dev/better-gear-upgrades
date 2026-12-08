@@ -213,15 +213,39 @@ end
 -- [profession] = whether the player has it. Kept until something changes.
 local practised = {}
 
+-- Each profession's skill line, by the number the data has for it.
+local SKILL_LINE = { [1] = 171, [2] = 164, [3] = 333, [4] = 202, [8] = 165, [11] = 197 }
+
+-- Whether the player has a skill line, by its number or, for a client that
+-- gives only names, by its name. Forever's client keeps the list in
+-- C_SkillInfo, an entry a table; others have the old functions, an entry its
+-- name first.
+local function HasSkillLine(id, name)
+    local professions = GetProfessions and { GetProfessions() } or {}
+    for i = 1, 2 do
+        if professions[i] and select(7, GetProfessionInfo(professions[i])) == id then return true end
+    end
+    local info = C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID and C_SkillInfo.GetSkillLineInfoByID(id)
+    if type(info) == "table" and (info.rank or 0) > 0 then return true end
+    local count = C_SkillInfo and C_SkillInfo.GetNumSkillLines or GetNumSkillLines
+    local line = C_SkillInfo and C_SkillInfo.GetSkillLineInfo or GetSkillLineInfo
+    for index = 1, count and count() or 0 do
+        local entry = line(index)
+        if type(entry) == "table" then
+            if entry.skillID == id or (name and entry.name == name) then return true end
+        elseif name and entry == name then
+            return true
+        end
+    end
+    return false
+end
+
 local function Practises(profession)
     if practised[profession] == nil then
         local ranks, has = PROFESSION[profession], false
         for _, spell in ipairs(ranks) do has = has or IsPlayerSpell(spell) end
         -- The list of skills names a profession as its spell is named.
-        local name = SpellName(ranks[1])
-        for line = 1, not has and GetNumSkillLines and GetNumSkillLines() or 0 do
-            has = has or GetSkillLineInfo(line) == name
-        end
+        has = has or HasSkillLine(SKILL_LINE[profession], SpellName(ranks[1]))
         practised[profession] = has or false
     end
     return practised[profession]

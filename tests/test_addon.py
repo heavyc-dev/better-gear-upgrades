@@ -1428,6 +1428,20 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.hoverItem(99210), "")
         self.assertTrue(self.w.hoverItem(99200).startswith("Beast Mastery downgrade -"))
 
+    def test_a_profession_is_known_by_its_skill_line_as_forevers_client_lists_it(self):
+        self.boot()
+        self.craftable_vest()
+        self.equip(s5=99001)
+        # No rank's spell is known; the skill list has Leatherworking, an entry a table.
+        self.lua.execute("""C_SkillInfo = {
+            GetSkillLineInfoByID = function() return nil end,
+            GetNumSkillLines = function() return 2 end,
+            GetSkillLineInfo = function(i)
+                return ({ { skillID = 98, name = "Language" }, { skillID = 165, name = "Leatherworking" } })[i]
+            end,
+        }""")
+        self.assertTrue(self.w.hoverItem(99200).startswith("Beast Mastery upgrade +"))
+
     def test_a_trainers_crafting_spell_says_what_the_gear_it_makes_gains(self):
         self.boot()
         self.craftable_vest()
