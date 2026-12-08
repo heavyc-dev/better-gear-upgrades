@@ -58,13 +58,15 @@ local function Block(tooltip)
 end
 
 -- The lines for the spec everything is scored as. `level` is the level the
--- piece takes, when the player has yet to reach it.
-local function MainLines(Row, Detail, link, level)
+-- piece takes, when the player has yet to reach it. `made`: the piece is what
+-- a recipe or a trainer's crafting spell makes.
+local function MainLines(Row, Detail, link, level, made)
     local gain, slot, choice, enchant = ns.Compare(link, nil, level, true)
     if not gain then return end
-    -- A downgrade only for a piece the player holds, in bags or bank. Most
-    -- gear seen anywhere else is worse than what is worn, and saying so is noise.
-    if gain < 0 and C_Item.GetItemCount(C_Item.GetItemInfoInstant(link), true) == 0 then return end
+    -- A downgrade only for a piece the player holds, in bags or bank, or is
+    -- deciding whether to make. Most gear seen anywhere else is worse than
+    -- what is worn, and saying so is noise.
+    if gain < 0 and not made and C_Item.GetItemCount(C_Item.GetItemInfoInstant(link), true) == 0 then return end
     local word = (gain < 0 and DOWNGRADE_FOR or UPGRADE_FOR):format(ns.ScoredAs())
     if level then word = AT_LEVEL:format(word, level) end
     Row(word, ns.GainText(gain), gain < 0 and RED_FONT_COLOR or GREEN_FONT_COLOR)
@@ -81,14 +83,14 @@ end
 
 -- This addon's lines for a piece: `link` is the piece, `data` its tooltip's
 -- data, which says whether the player can use it.
-local function PieceLines(tooltip, link, data)
+local function PieceLines(tooltip, link, data, made)
     -- A level yet to be reached is met by leveling: the piece is judged as
     -- it will be then, against what is worn now.
     if ns.Unusable(data, true) then return end
     local required = select(5, C_Item.GetItemInfo(link))
     local level = required and required > UnitLevel("player") and required or nil
     local Row, Detail = Block(tooltip)
-    MainLines(Row, Detail, link, level)
+    MainLines(Row, Detail, link, level, made)
     -- The second spec comes last, under everything said for the one played.
     -- A piece the player holds says where it stands for that spec whatever
     -- it is: with only upgrades said, the gear kept for the second spec read
@@ -114,13 +116,27 @@ local function MadeLines(tooltip, made)
         C_Item.RequestLoadItemDataByID(made)
         return false
     end
-    PieceLines(tooltip, link, C_TooltipInfo.GetItemByID(made))
+    PieceLines(tooltip, link, C_TooltipInfo.GetItemByID(made), true)
     return true
+end
+
+-- Whether a tooltip is for something in the trainer's window: see the hook on
+-- SetTrainerService below, which speaks for it.
+local function AtTrainer(tooltip)
+    local trainer = ClassTrainerFrame
+    if not (trainer and trainer:IsShown() and tooltip.GetOwner) then return false end
+    local frame = tooltip:GetOwner()
+    while frame do
+        if frame == trainer then return true end
+        frame = frame.GetParent and frame:GetParent()
+    end
+    return false
 end
 
 TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
     -- Not the comparison tooltips: those show what is already worn.
     if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
+    if AtTrainer(tooltip) then return end
     local _, link = TooltipUtil.GetDisplayedItem(tooltip)
     if not link then return end
     -- A recipe speaks for what it makes. Its own tooltip may say the player
@@ -133,13 +149,20 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
     end
 end)
 
--- A trainer's crafting spell: the gear it makes, as for a recipe. A service
--- whose tooltip is the made piece's own has its lines already.
+-- A trainer's crafting spell: the gear it makes, as for a recipe. The game
+-- may show the spell or the piece itself, or neither tooltip data says it:
+-- the piece's link the trainer has for it is asked for then.
 if GameTooltip.SetTrainerService then
     hooksecurefunc(GameTooltip, "SetTrainerService", function(tooltip, index)
         local info = C_TooltipInfo and C_TooltipInfo.GetTrainerService and C_TooltipInfo.GetTrainerService(index)
-        if not info or info.type == Enum.TooltipDataType.Item or not info.id then return end
-        local made = ns.Makes(info.id, true)
+        local made
+        if info and info.id and info.type == Enum.TooltipDataType.Item then
+            made = ns.Makes(info.id, "item")
+        elseif info and info.id then
+            made = ns.Makes(info.id, "spell")
+        end
+        local link = not made and GetTrainerServiceItemLink and GetTrainerServiceItemLink(index)
+        if link then made = ns.Makes(C_Item.GetItemInfoInstant(link), "item") end
         if made and MadeLines(tooltip, made) then tooltip:Show() end
     end)
 end

@@ -245,17 +245,22 @@ local function ReadMakes()
     end
 end
 
--- The gear a recipe item, or a trainer's crafting spell with `spell`, teaches
--- the player to make: its itemID, when it is gear and the player has a
--- profession that makes it. Nil for anything else.
-function ns.Makes(id, spell)
+-- The gear a recipe item teaches the player to make, or with `kind` "spell" a
+-- trainer's crafting spell, or with "item" the piece itself: its itemID, when
+-- it is gear and the player has a profession that makes it. Nil for anything
+-- else.
+function ns.Makes(id, kind)
     if not makes then ReadMakes() end
-    if not spell then
+    local made
+    if kind == "item" then
+        made = id
+    elseif kind == "spell" then
+        made = makes.spell[id]
+    else
         local itemID, _, _, _, _, classID = C_Item.GetItemInfoInstant(id)
         if classID ~= RECIPE_CLASS then return nil end
-        id = itemID
+        made = makes.recipe[itemID]
     end
-    local made = makes[spell and "spell" or "recipe"][id]
     for profession in (made and madeWith[made] or ""):gmatch("C(%d+)") do
         profession = tonumber(profession)
         if PROFESSION[profession] and Practises(profession) then return made end

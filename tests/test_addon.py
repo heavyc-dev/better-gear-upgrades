@@ -1408,7 +1408,7 @@ class AddonTest(unittest.TestCase):
         self.ns["crafts"][15] = (self.ns["crafts"][15] or "") + ";99210:C8"
         self.ns["recipes"], self.ns["craftSpells"] = "99200:99210", "5555:99210"
 
-    def test_a_recipe_says_what_the_gear_it_makes_gains(self):
+    def test_a_recipe_says_what_the_gear_it_makes_gains_or_loses(self):
         self.boot()
         self.craftable_vest()
         self.equip(s5=99001)
@@ -1420,6 +1420,13 @@ class AddonTest(unittest.TestCase):
         # though the pattern asks for more skill than the player has.
         self.assertEqual(self.w.hoverItem(99200), self.w.hoverItem(99210))
         self.assertTrue(self.w.hoverItem(99200).startswith("Beast Mastery upgrade +"))
+        # Worse than what is worn: the vest itself, not held, says nothing, but
+        # the pattern says what making it would lose.
+        self.item(99211, name="Fine Vest", stats={AGI: 30}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.equip(s5=99211)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertEqual(self.w.hoverItem(99210), "")
+        self.assertTrue(self.w.hoverItem(99200).startswith("Beast Mastery downgrade -"))
 
     def test_a_trainers_crafting_spell_says_what_the_gear_it_makes_gains(self):
         self.boot()
@@ -1432,10 +1439,10 @@ class AddonTest(unittest.TestCase):
         made = "\n".join(list(tip.lines.values())[1:])
         self.assertTrue(made.startswith("Beast Mastery upgrade +"))
         self.assertEqual(made, self.w.hoverItem(99210))
-        # A service whose tooltip is an item's has the item's lines already.
+        # A service whose tooltip is the piece's own says the same.
         self.w.trainer[1] = self.lua.table_from({"type": 0, "id": 99210})
         tip.SetTrainerService(tip, 1)
-        self.assertEqual(list(tip.lines.values()), [])
+        self.assertEqual("\n".join(list(tip.lines.values())[1:]), made)
 
     def test_a_pieces_menu_shows_its_slots_upgrades_alone(self):
         self.boot()
