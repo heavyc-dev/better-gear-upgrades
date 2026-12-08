@@ -173,8 +173,9 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
     end
 end)
 
--- A service whose tooltip data names nothing the addon knows: the piece's link
--- the trainer has for it is asked for.
+-- A service the data does not know, as it does not know much gear made at
+-- low levels: the piece the trainer says it makes. What a trainer teaches is
+-- for its own profession, so it is said whoever looks.
 if GameTooltip.SetTrainerService then
     hooksecurefunc(GameTooltip, "SetTrainerService", function(tooltip, index)
         local info = C_TooltipInfo and C_TooltipInfo.GetTrainerService and C_TooltipInfo.GetTrainerService(index)
@@ -182,7 +183,7 @@ if GameTooltip.SetTrainerService then
             return
         end
         local link = GetTrainerServiceItemLink and GetTrainerServiceItemLink(index)
-        local made = link and ns.Makes(C_Item.GetItemInfoInstant(link), "item")
+        local made = link and C_Item.GetItemInfoInstant(link)
         if made and MadeLines(tooltip, made) then tooltip:Show() end
     end)
 end

@@ -145,6 +145,9 @@ C_TooltipInfo = {
     GetTrainerService = function(index) return W.trainer[index] end,
 }
 W.trainer = {}
+-- W.trainerItems[index] is the piece a trainer's service makes, as the trainer links it.
+W.trainerItems = {}
+GetTrainerServiceItemLink = function(index) return W.trainerItems[index] and linkOf(W.trainerItems[index]) end
 C_ClassTalents = { GetActiveConfigID = function() return 1 end }
 C_Traits = {
     GetConfigInfo = function() return { treeIDs = { 10 } } end,
@@ -1466,6 +1469,12 @@ class AddonTest(unittest.TestCase):
         # A service whose tooltip is the piece's own says the same.
         self.w.trainer[1] = self.lua.table_from({"type": 0, "id": 99210})
         tip.SetTrainerService(tip, 1)
+        self.assertEqual("\n".join(list(tip.lines.values())[1:]), made)
+        # A spell the data does not know: the piece the trainer links is scored.
+        self.item(99212, name="Dark Vest", stats={AGI: 12}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.w.trainer[2] = self.lua.table_from({"type": 1, "id": 7777})
+        self.w.trainerItems[2] = 99212
+        tip.SetTrainerService(tip, 2)
         self.assertEqual("\n".join(list(tip.lines.values())[1:]), made)
 
     def test_a_pieces_menu_shows_its_slots_upgrades_alone(self):
