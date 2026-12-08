@@ -5,3 +5,6 @@ ignore:
   - pipeline
   - .github
   - README.md
+
+required-dependencies:
+  - questiedb
