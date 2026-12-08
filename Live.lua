@@ -1,9 +1,9 @@
--- Reads where gear comes from out of QuestieDB when it is installed, in place
+-- Reads where gear comes from out of the installed QuestieDB, in place
 -- of the copy of it in Data.lua. The installed one is the newer, has its
 -- corrections applied, and names creatures and objects in the client's
--- language. Data.lua stays the answer without QuestieDB or with an older one
--- than it was built from, for anything QuestieDB does not know, and until its
--- items have been read through.
+-- language. Data.lua stays the answer when QuestieDB is older than the one it
+-- was built from or its API has changed, for anything QuestieDB does not know,
+-- and until its items have been read through.
 --
 -- pipeline/build_data.py makes Data.lua by these same rules: change both.
 local _, ns = ...
