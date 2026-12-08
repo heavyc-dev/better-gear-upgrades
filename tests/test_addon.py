@@ -198,6 +198,7 @@ local function newTooltip()
     function tip:SetText(text) self.lines = { text } end
     -- The trainer draws a service from its tooltip data, as the client does,
     -- the tooltip owned by the trainer's window.
+    function tip:SetQuestItem() self.lines = {} end
     function tip:SetTrainerService(index)
         self.lines, self.owner = {}, ClassTrainerFrame
         local data = W.trainer[index]
@@ -388,7 +389,7 @@ end
 
 -- Where gear is offered. The client lays out the reward buttons in
 -- QuestInfo_Display; W.offer makes them as it would and calls it.
-QuestInfoRewardsFrame = { RewardButtons = {} }
+QuestInfoRewardsFrame = { RewardButtons = {}, IsShown = function() return true end }
 QuestInfoFrame = { rewardsFrame = QuestInfoRewardsFrame, questLog = false }
 QuestInfo_Display = function() end
 GetQuestItemLink = function(_, index) return W.rewards[index] and linkOf(W.rewards[index]) end
@@ -403,10 +404,26 @@ function W.offer(rewards, fromLog)
         local button = newWidget()
         button.type, button.objectType = "choice", "item"
         button.GetID = function() return index end
+        button.GetParent = function() return QuestInfoRewardsFrame end
         QuestInfoRewardsFrame.RewardButtons[index] = button
     end
     QuestInfo_Display()
     return W.written()
+end
+-- Hover a reward of the quest shown: its tooltip drawn from item data, as
+-- the client draws it, or with `bySetter` by SetQuestItem alone.
+function W.hoverReward(index, bySetter)
+    W.now = W.now + 1
+    local tip = GameTooltip
+    tip.lines, tip.owner, tip.item = {}, QuestInfoRewardsFrame.RewardButtons[index], nil
+    if bySetter then
+        tip:SetQuestItem("choice", index)
+    else
+        tip.item = W.rewards[index]
+        W.postCalls[0](tip, tooltipData(tip.item))
+    end
+    if tip.lines[1] == " " then table.remove(tip.lines, 1) end
+    return table.concat(tip.lines, "\n")
 end
 function W.written()
     W.runTimers()
@@ -1139,6 +1156,21 @@ class AddonTest(unittest.TestCase):
                          "Beast Mastery +4.7% | Beast Mastery +1% |  | ")
         # The quest log shows rewards with the same buttons: nothing stays written from before.
         self.assertEqual(self.w.offer(self.lua.table_from([2140, 10399]), True), " | Beast Mastery +4.7%")
+
+    def test_a_quest_reward_hovered_says_what_it_gains_or_loses(self):
+        self.boot()
+        self.item(99023, name="Frayed Vest", stats={AGI: 1}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.equip(s5=99001)
+        self.w.offer(self.lua.table_from([10399, 99023]))
+        gain = self.w.hoverReward(1)
+        self.assertTrue(gain.startswith("Beast Mastery upgrade +"))
+        # One reward is chosen over the others: a worse one says what it loses,
+        # though the same piece seen anywhere else says nothing.
+        self.assertTrue(self.w.hoverReward(2).startswith("Beast Mastery downgrade -"))
+        self.assertEqual(self.w.hoverItem(99023), "")
+        # A client that does not draw the reward from item data says the same.
+        self.assertEqual(self.w.hoverReward(1, True), gain)
+        self.assertTrue(self.w.hoverReward(2, True).startswith("Beast Mastery downgrade -"))
 
     def test_quest_reward_fills_in_once_the_item_loads(self):
         self.boot()

@@ -1,7 +1,8 @@
 -- A few lines of this addon's own at the foot of an item's tooltip: whether
 -- it is an upgrade or a downgrade, what its set would go on to add, and
 -- whether it is an upgrade for the second spec the player chose. A recipe, and
--- a crafting spell at a trainer, has the lines of the gear it makes. And two
+-- a crafting spell at a trainer, has the lines of the gear it makes, and a
+-- quest's reward says a downgrade too, being chosen over others. And two
 -- lines on a character-panel slot's tooltip naming the next upgrade for that
 -- slot and where it comes from. Also listens for the events that make answers
 -- stale, and redraws the open lists.
@@ -120,17 +121,28 @@ local function MadeLines(tooltip, made)
     return true
 end
 
--- Whether a tooltip is for something in the trainer's window: see the hook on
--- SetTrainerService below, which speaks for it.
-local function AtTrainer(tooltip)
-    local trainer = ClassTrainerFrame
-    if not (trainer and trainer:IsShown() and tooltip.GetOwner) then return false end
+-- Whether a tooltip's owner is in a window that is shown.
+local function OwnedBy(tooltip, window)
+    if not (window and window.IsShown and window:IsShown() and tooltip.GetOwner) then return false end
     local frame = tooltip:GetOwner()
     while frame do
-        if frame == trainer then return true end
+        if frame == window then return true end
         frame = frame.GetParent and frame:GetParent()
     end
     return false
+end
+
+-- Whether a tooltip is for something in the trainer's window.
+local function AtTrainer(tooltip)
+    return OwnedBy(tooltip, ClassTrainerFrame)
+end
+
+-- Whether a tooltip is for a quest's reward, at the quest giver, in the quest
+-- log or on the map. One reward is chosen over others, so a downgrade is said
+-- of it too.
+local function AtReward(tooltip)
+    return OwnedBy(tooltip, QuestInfoFrame and QuestInfoFrame.rewardsFrame or QuestInfoRewardsFrame)
+        or OwnedBy(tooltip, MapQuestInfoRewardsFrame)
 end
 
 -- A trainer's crafting spell: the gear it makes, as for a recipe. The game
@@ -154,6 +166,10 @@ if Enum.TooltipDataType.Spell then
     end)
 end
 
+-- [tooltip] = when the item post-call last gave it lines, for the hooks on
+-- quest rewards below to know they are said.
+local drawn = setmetatable({}, { __mode = "k" })
+
 TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
     -- Not the comparison tooltips: those show what is already worn.
     if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
@@ -169,8 +185,9 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
     if made then
         MadeLines(tooltip, made)
     else
-        PieceLines(tooltip, link, data)
+        PieceLines(tooltip, link, data, AtReward(tooltip))
     end
+    drawn[tooltip] = GetTime()
 end)
 
 -- A service the data does not know, as it does not know much gear made at
@@ -186,6 +203,19 @@ if GameTooltip.SetTrainerService then
         local made = link and C_Item.GetItemInfoInstant(link)
         if made and MadeLines(tooltip, made) then tooltip:Show() end
     end)
+end
+
+-- A quest's reward, where the client does not draw its tooltip from item data:
+-- its lines, as the item post-call gives them, unless that has just done so.
+local function RewardLines(tooltip, link)
+    if not link or drawn[tooltip] == GetTime() then return end
+    PieceLines(tooltip, link, C_TooltipInfo.GetHyperlink(link), true)
+    tooltip:Show()
+end
+for setter, linkOf in pairs({ SetQuestItem = GetQuestItemLink, SetQuestLogItem = GetQuestLogItemLink }) do
+    if GameTooltip[setter] and linkOf then
+        hooksecurefunc(GameTooltip, setter, function(tooltip, kind, index) RewardLines(tooltip, linkOf(kind, index)) end)
+    end
 end
 
 -- The slot being hovered while its candidate items are still loading.
