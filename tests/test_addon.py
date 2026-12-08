@@ -189,17 +189,27 @@ local function newTooltip()
     function tip:Show() end
     function tip:IsOwned(owner) return self.owner == owner end
     function tip:SetOwner(owner) self.owner = owner end
+    function tip:GetOwner() return self.owner end
     function tip:SetItemByID(id) self.shownItem, self.lines = id, {} end
     function tip:SetHyperlink(link) self.shownItem, self.lines = idOf(link), {} end
     function tip:SetText(text) self.lines = { text } end
-    function tip:SetTrainerService() self.lines = {} end
+    -- The trainer draws a service from its tooltip data, as the client does,
+    -- the tooltip owned by the trainer's window.
+    function tip:SetTrainerService(index)
+        self.lines, self.owner = {}, ClassTrainerFrame
+        local data = W.trainer[index]
+        local postCall = data and W.postCalls[data.type]
+        if postCall then postCall(self, data) end
+    end
     function tip:Hide() end
     return tip
 end
 GameTooltip, ItemRefTooltip, ShoppingTooltip1 = newTooltip(), newTooltip(), newTooltip()
 
-Enum = { TooltipDataType = { Item = 0 } }
-TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) W.itemPostCall = fn end }
+Enum = { TooltipDataType = { Item = 0, Spell = 1 } }
+W.postCalls = {}
+TooltipDataProcessor = { AddTooltipPostCall = function(kind, fn) W.postCalls[kind] = fn end }
+ClassTrainerFrame = { IsShown = function() return true end, GetParent = function() return nil end }
 TooltipUtil = { GetDisplayedItem = function(tip) return tip.item and W.items[tip.item].name, tip.item and linkOf(tip.item) end }
 
 PaperDollItemSlotButton_OnEnter = function(button)
@@ -419,8 +429,8 @@ end
 -- What the tests drive.
 function W.hoverItem(id, tip)
     tip = tip or GameTooltip
-    tip.item, tip.lines = id, {}
-    W.itemPostCall(tip, tooltipData(id))
+    tip.item, tip.lines, tip.owner = id, {}, nil
+    W.postCalls[0](tip, tooltipData(id))
     -- The addon's lines come after a blank one, which is not theirs to read.
     W.blank = tip.lines[1] == " "
     if W.blank then table.remove(tip.lines, 1) end

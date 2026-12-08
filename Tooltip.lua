@@ -133,10 +133,34 @@ local function AtTrainer(tooltip)
     return false
 end
 
+-- A trainer's crafting spell: the gear it makes, as for a recipe. The game
+-- may show the spell or the piece itself. Said each time the tooltip is
+-- drawn from its data, as it is again whenever the client refreshes it, which
+-- would take away lines added only when the trainer first set it.
+local function TrainerLines(tooltip, data)
+    local made
+    if data and data.id and data.type == Enum.TooltipDataType.Item then
+        made = ns.Makes(data.id, "item")
+    elseif data and data.id then
+        made = ns.Makes(data.id, "spell")
+    end
+    if made then MadeLines(tooltip, made) end
+    return made ~= nil
+end
+
+if Enum.TooltipDataType.Spell then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Spell, function(tooltip, data)
+        if tooltip == GameTooltip and AtTrainer(tooltip) then TrainerLines(tooltip, data) end
+    end)
+end
+
 TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
     -- Not the comparison tooltips: those show what is already worn.
     if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
-    if AtTrainer(tooltip) then return end
+    if AtTrainer(tooltip) then
+        TrainerLines(tooltip, data)
+        return
+    end
     local _, link = TooltipUtil.GetDisplayedItem(tooltip)
     if not link then return end
     -- A recipe speaks for what it makes. Its own tooltip may say the player
@@ -149,20 +173,16 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
     end
 end)
 
--- A trainer's crafting spell: the gear it makes, as for a recipe. The game
--- may show the spell or the piece itself, or neither tooltip data says it:
--- the piece's link the trainer has for it is asked for then.
+-- A service whose tooltip data names nothing the addon knows: the piece's link
+-- the trainer has for it is asked for.
 if GameTooltip.SetTrainerService then
     hooksecurefunc(GameTooltip, "SetTrainerService", function(tooltip, index)
         local info = C_TooltipInfo and C_TooltipInfo.GetTrainerService and C_TooltipInfo.GetTrainerService(index)
-        local made
-        if info and info.id and info.type == Enum.TooltipDataType.Item then
-            made = ns.Makes(info.id, "item")
-        elseif info and info.id then
-            made = ns.Makes(info.id, "spell")
+        if info and info.id and (ns.Makes(info.id, info.type == Enum.TooltipDataType.Item and "item" or "spell")) then
+            return
         end
-        local link = not made and GetTrainerServiceItemLink and GetTrainerServiceItemLink(index)
-        if link then made = ns.Makes(C_Item.GetItemInfoInstant(link), "item") end
+        local link = GetTrainerServiceItemLink and GetTrainerServiceItemLink(index)
+        local made = link and ns.Makes(C_Item.GetItemInfoInstant(link), "item")
         if made and MadeLines(tooltip, made) then tooltip:Show() end
     end)
 end
