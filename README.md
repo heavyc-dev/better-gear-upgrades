@@ -170,11 +170,11 @@ A piece is listed only if all of these hold:
 
 Download the zip from the [releases page](https://github.com/heavyc-dev/better-gear-upgrades/releases) and extract it into `World of Warcraft\_forever_\Interface\AddOns`, so that the folder there is named `BetterGearUpgrades`.
 
-Nothing else is needed. If [QuestieDB](https://github.com/Questie/QuestieDB) is installed as well and is not older than the one the addon's own copy was made from, the addon reads where gear comes from out of it instead, so the sources are as new as your QuestieDB. When the two differ it reads QuestieDB's items through in the background in the first moments after the game starts.
+[QuestieDB](https://github.com/Questie/QuestieDB) is required: install it as well. When it is not older than the one the addon's own copy was made from, the addon reads where gear comes from out of it, so the sources are as new as your QuestieDB. When the two differ it reads QuestieDB's items through in the background in the first moments after the game starts.
 
 ## Development
 
-`Data.lua` is the copy of the item data that ships with the addon, for players without QuestieDB. It is built from [QuestieDB](https://github.com/Questie/QuestieDB). With QuestieDB installed in the game, rebuild it after QuestieDB updates:
+`Data.lua` is the copy of the item data that ships with the addon, read when the installed QuestieDB is older than it or does not know an item. It is built from [QuestieDB](https://github.com/Questie/QuestieDB). With QuestieDB installed in the game, rebuild it after QuestieDB updates:
 
 ```
 python pipeline/build_data.py [path\to\QuestieDB_Forever.toc [path\to\db.json]]

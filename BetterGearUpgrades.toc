@@ -6,7 +6,7 @@
 ## X-License: GPL-3.0-or-later
 ## X-Curse-Project-ID: 1842886
 ## IconTexture: Interface\AddOns\BetterGearUpgrades\media\BetterGearUpgrades_logo_512.png
-## OptionalDeps: QuestieDB
+## Dependencies: QuestieDB
 ## SavedVariablesPerCharacter: BetterGearUpgradesDB
 
 Data.lua
