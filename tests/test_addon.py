@@ -1437,6 +1437,24 @@ class AddonTest(unittest.TestCase):
         tip.SetTrainerService(tip, 1)
         self.assertEqual(list(tip.lines.values()), [])
 
+    def test_a_pieces_menu_shows_its_slots_upgrades_alone(self):
+        self.boot()
+        self.more_chests()
+        self.item(99030, name="Stout Helm", stats={AGI: 1}, loc="INVTYPE_HEAD", **{"class": 4, "sub": 2})
+        self.equip(s1=99030, s5=99001, s16=5191)
+        self.open_panel()
+        self.w.view("Weakest")
+        # A piece's menu shows that slot's upgrades, every one of them, in By slot.
+        self.ns.ShowSlotUpgrades(5)
+        panel = self.lua.globals().BetterGearUpgradesPanel
+        self.assertEqual(panel.TitleText.text, "Upgrades: Beast Mastery - Chest")
+        self.assertEqual([r.split(" | ")[0] for r in self.w.panelRows().split("\n")], [
+            "# Chest", "Blackened Defias Armor", "Lavishly Jeweled Ring", "Rockslicer", "Taskmaster Axe"])
+        # A tab shows every slot again.
+        self.assertEqual(self.w.view("By slot"), "[By slot], By location, Best location, Route, Weakest")
+        self.assertEqual(panel.TitleText.text, "Upgrades: Beast Mastery")
+        self.assertEqual(self.w.panelRows().split("\n")[0], "# Chest")
+
     def journal_search(self, text):
         self.w.journalSearch.text = text
         self.w.journalSearch.scripts.OnTextChanged(self.w.journalSearch)

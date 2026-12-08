@@ -76,7 +76,7 @@ A better piece you are already carrying is listed with the rest, with **In your 
 
 The dropdown beside the Browse button, **Specs**, has **Score as** and **Also show for**, described under Your spec.
 
-Hover a row for the item's tooltip. Shift-click links it in chat, and Ctrl-click previews it. The list goes back to By slot each time you log in; the spec choices are kept.
+Hover a row for the item's tooltip. Shift-click links it in chat, and Ctrl-click previews it. Right-click it, or a slot on the character panel, for **Show upgrades for this slot**: the panel turns to By slot with that slot's ten best upgrades alone, its name in the title, until you choose a tab. A slot holding something with a use, such as a trinket, keeps right-click for using it. The list goes back to By slot each time you log in; the spec choices are kept.
 
 ### The Gear Journal
 

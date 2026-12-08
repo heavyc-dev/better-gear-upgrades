@@ -129,6 +129,7 @@ for index = 1, PER_PAGE do
     row:SetScript("OnEnter", RowEnter)
     row:SetScript("OnLeave", ns.HideTooltip)
     row:SetScript("OnClick", ns.RowClick)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     rows[index] = row
 end
 
@@ -156,7 +157,7 @@ local function Render()
             local itemID, gain = upgrade[2], upgrade[6]
             local name, _, quality = C_Item.GetItemInfo(itemID)
             local color = ITEM_QUALITY_COLORS[quality]
-            row.itemID = itemID
+            row.itemID, row.slotID = itemID, upgrade[1]
             row.whence = upgrade[8] and (LEVEL_WORD .. " " .. upgrade[8] .. " - " .. upgrade[4]) or upgrade[4]
             row.icon:SetTexture(C_Item.GetItemIconByID(itemID))
             row.name:SetText(upgrade.pair or name or upgrade[5])

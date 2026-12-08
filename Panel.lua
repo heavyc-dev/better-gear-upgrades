@@ -40,6 +40,10 @@ local LIST_FOR = "For %s"
 local TOTAL, TOTAL_ONE = "Total: %s in %d locations", "Total: %s in 1 location"
 local PANEL_WIDTH, ROW_HEIGHT, HEADER_HEIGHT, ICON_SIZE = 320, 40, 24, 32
 local TOP_PER_SLOT = 3
+-- One slot's upgrades, asked for from a piece's menu: as many as this.
+local ONE_SLOT = 10
+-- The menu on a piece of gear, or on an empty slot: its one entry.
+local SHOW_SLOT = "Show upgrades for this slot"
 local TITLE_BAR_HEIGHT = 24
 -- A tab whose left edge is within this of the frame's right edge is a side tab.
 local SIDE_TAB_TOLERANCE = 12
@@ -111,7 +115,12 @@ function ns.HideTooltip()
 end
 
 -- Shift-click links the item in chat and Ctrl-click previews it, as on any item.
-function ns.RowClick(row)
+-- Right-click opens the menu for the row's slot: see ns.SlotMenu.
+function ns.RowClick(row, button)
+    if button == "RightButton" then
+        if row.slotID then ns.SlotMenu(row, row.slotID, row.name and row.name:GetText()) end
+        return
+    end
     local link = row.link
     if not link and row.itemID then _, link = C_Item.GetItemInfo(row.itemID) end
     if link then HandleModifiedItemClick(link) end
@@ -137,6 +146,7 @@ local function BuildRow(row)
     row:SetScript("OnEnter", RowEnter)
     row:SetScript("OnLeave", ns.HideTooltip)
     row:SetScript("OnClick", ns.RowClick)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 end
 
 local function FillRow(row, upgrade)
@@ -145,7 +155,7 @@ local function FillRow(row, upgrade)
     local name, quality
     if upgrade[10] or itemID then name, _, quality = C_Item.GetItemInfo(upgrade[10] or itemID) end
     local color = ITEM_QUALITY_COLORS[quality]
-    row.itemID, row.link = itemID, upgrade[10]
+    row.itemID, row.link, row.slotID = itemID, upgrade[10], upgrade[1]
     -- An empty slot, in the Weakest list, shows the slot's own empty art.
     row.icon:SetTexture(upgrade.icon or (itemID and C_Item.GetItemIconByID(itemID)))
     -- A row is used again for other items: every part of it is set each time.
@@ -253,6 +263,15 @@ local loading = false
 
 -- By slot until a tab says otherwise; not remembered.
 local shown = BY_SLOT
+-- The one slot By slot is showing, when a piece's menu asked for it, until a
+-- tab is chosen. A ring is either ring, and a trinket either trinket.
+local onlySlot
+local function SlotGroup(slot)
+    return (slot == 12 and 11) or (slot == 14 and 13) or slot
+end
+local function InOnlySlot(slot)
+    return SlotGroup(slot) == SlotGroup(onlySlot)
+end
 
 -- Fill the list with what is worn, weakest first, as ns.Weakest has it.
 local function ShowWeakest(list)
@@ -266,7 +285,10 @@ end
 local function Refresh()
     -- The title says which spec the numbers are scored for.
     local spec = ns.ListedSpec()
-    if panel.TitleText then panel.TitleText:SetText(spec and SCORED:format(TITLE, spec) or TITLE) end
+    local title = spec and SCORED:format(TITLE, spec) or TITLE
+    -- One slot's upgrades say so: "Upgrades: Arms - Wrist".
+    if onlySlot and shown == BY_SLOT then title = title .. " - " .. (SLOT_NAME[onlySlot] or "") end
+    if panel.TitleText then panel.TitleText:SetText(title) end
     local list
     if shown == WEAKEST then
         list, loading = ns.Listed(ns.Weakest)
@@ -277,7 +299,11 @@ local function Refresh()
     elseif shown == BY_PLACE then
         list, loading = ns.Listed(ns.UpgradesByPlace)
     else
-        list, loading = ns.Listed(ns.AllUpgrades, TOP_PER_SLOT, nil, nil, true)
+        if onlySlot then
+            list, loading = ns.Listed(ns.AllUpgrades, ONE_SLOT, InOnlySlot, nil, true)
+        else
+            list, loading = ns.Listed(ns.AllUpgrades, TOP_PER_SLOT, nil, nil, true)
+        end
     end
     if shown == WEAKEST then
         ShowWeakest(list)
@@ -357,7 +383,7 @@ for index, entry in ipairs(VIEWS) do
     button:SetChecked(index == shown)
     button.view = entry[1]
     button:SetScript("OnClick", function()
-        shown = index
+        shown, onlySlot = index, nil
         for other, otherButton in ipairs(tabs) do otherButton:SetChecked(other == index) end
         Refresh()
         scrollBox:ScrollToBegin()
@@ -373,6 +399,49 @@ for index, entry in ipairs(VIEWS) do
 end
 -- For the tests, which pick a tab as the player would.
 panel.tabs = tabs
+
+-- Open the panel on one slot's upgrades, the best ONE_SLOT of them, in the By
+-- slot list. The character panel opens with it when it is closed, unless in
+-- a fight, when the game does not let it.
+function ns.ShowSlotUpgrades(slot)
+    if not CharacterFrame:IsShown() then
+        if InCombatLockdown and InCombatLockdown() then return end
+        ToggleCharacter("PaperDollFrame")
+    end
+    shown, onlySlot = BY_SLOT, slot
+    for index, tab in ipairs(panel.tabs) do tab:SetChecked(index == BY_SLOT) end
+    if panel:IsShown() then Refresh() else panel:Show() end
+    scrollBox:ScrollToBegin()
+end
+
+-- The menu on a piece of gear, worn or listed, or on an empty slot: its name,
+-- and the one thing to do, show that slot's upgrades.
+function ns.SlotMenu(owner, slot, title)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return ns.ShowSlotUpgrades(slot) end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle(title or SLOT_NAME[slot] or "")
+        root:CreateButton(SHOW_SLOT, function() ns.ShowSlotUpgrades(slot) end)
+    end)
+end
+
+-- Right-click on a slot of the character panel opens that menu, unless what
+-- is in the slot has a use, which right-click is for: a trinket to set off.
+local function SlotClicked(button, mouse)
+    if mouse ~= "RightButton" or IsModifiedClick() then return end
+    local slot = button:GetID()
+    if not SLOT_NAME[slot] then return end
+    local link = GetInventoryItemLink("player", slot)
+    if link and C_Item.GetItemSpell(link) then return end
+    ns.SlotMenu(button, slot, link and C_Item.GetItemInfo(link) or SLOT_NAME[slot])
+end
+local SLOT_BUTTONS = {
+    "Head", "Neck", "Shoulder", "Back", "Chest", "Wrist", "Hands", "Waist", "Legs", "Feet", "Finger0", "Finger1",
+    "Trinket0", "Trinket1", "MainHand", "SecondaryHand", "Ranged",
+}
+for _, name in ipairs(SLOT_BUTTONS) do
+    local button = _G["Character" .. name .. "Slot"]
+    if button then button:HookScript("OnClick", SlotClicked) end
+end
 
 -- Redraw the open lists. loadedOnly: items finished loading, which matters
 -- only to a list that is waiting for some.
