@@ -165,8 +165,20 @@ end
 -- is worn: a piece of a set is kept only until gear changes.
 local read = {}
 
+-- What a link is kept under: the item with its enchant, gems and suffix, and
+-- whatever a link has past the level and spec of the player who made it,
+-- which the client writes into every link and which change nothing of the item.
+local FIELD = "[^:|]*"
+local KEPT = "item:(" .. FIELD .. (":?" .. FIELD):rep(7) .. "):?" .. FIELD .. ":?" .. FIELD .. "([^|]*)"
+local function Key(item)
+    if type(item) ~= "string" then return item end
+    local kept, rest = item:match(KEPT)
+    return kept and (kept .. rest) or item
+end
+
 -- Gear changed: what is worn has a new score.
 function ns.ResetWorn()
+    ns.ForgetHeld()
     -- A two-hander taken up or put down is another build: see Resolve.
     local reweigh = main.twoHand ~= nil and main.twoHand ~= TwoHanded()
     for _, context in ipairs({ main, second }) do
@@ -223,7 +235,8 @@ end
 -- An item's stats, with what its enchant adds, its set, and whether it is
 -- one of a kind. Nil while the client has not loaded it.
 local function Read(item)
-    local entry = read[item]
+    local key = Key(item)
+    local entry = read[key]
     if entry then return entry end
     local listed = GetItemStats(item)
     if not listed then return nil end
@@ -242,7 +255,7 @@ local function Read(item)
         stats[stat] = (stats[stat] or 0) + math.max(0, value - (enchant and enchant[stat] or 0))
     end
     entry = { stats = stats, set = set, enchant = enchant, unique = Unique(tooltip) }
-    read[item] = entry
+    read[key] = entry
     return entry
 end
 

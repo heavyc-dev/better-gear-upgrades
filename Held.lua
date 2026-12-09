@@ -92,8 +92,16 @@ function ns.Banked(held)
 end
 
 -- Every piece of gear the player holds, as links: worn, carried, banked.
+-- Kept until what is worn, carried or banked changes: see ns.ForgetHeld.
+local held
 function ns.Held()
-    local links = OnAndCarried()
-    for _, link in ipairs(ns.Banked(links)) do links[#links + 1] = link end
-    return links
+    if not held then
+        held = OnAndCarried()
+        for _, link in ipairs(ns.Banked(held)) do held[#held + 1] = link end
+    end
+    return held
+end
+
+function ns.ForgetHeld()
+    held = nil
 end

@@ -152,8 +152,14 @@ for area in (ns.unreleasedZones or ""):gmatch("%d+") do closed[tonumber(area)] =
 -- them, and the creatures no longer drop them.
 local EVENT_FIRST, EVENT_LAST = 288823, 289334
 
+-- Gathering the gear to look through must not be felt either: a character at
+-- 60 has some thousands of pieces to ask the client about. It is done in a
+-- coroutine that stands back, after each so many pieces, when the frame has
+-- spent its time, and goes on in the next.
+local BUILD_PIECES = 200
+
 local function BuildCandidates(level)
-    candidates = {}
+    local built, count = {}, 0
     -- [itemID] = its entry, or false for gear that is not this player's to
     -- wear or is not in the game yet.
     local entries = {}
@@ -162,6 +168,8 @@ local function BuildCandidates(level)
         for bucketLevel = math.max(1, level - LEVEL_WINDOW), level + LOOK_AHEAD do
             for id, sources in (data[bucketLevel] or ""):gmatch("(%d+):([^;]+)") do
                 id = tonumber(id)
+                count = count + 1
+                if count % BUILD_PIECES == 0 and OutOfTime() then coroutine.yield() end
                 local entry = entries[id]
                 if entry == nil then
                     local slots = not unreleased[id] and (id < EVENT_FIRST or id > EVENT_LAST)
@@ -169,8 +177,8 @@ local function BuildCandidates(level)
                     entry = slots and { id, sources, bucketLevel } or false
                     entries[id] = entry
                     for _, slot in ipairs(slots or {}) do
-                        candidates[slot] = candidates[slot] or {}
-                        table.insert(candidates[slot], entry)
+                        built[slot] = built[slot] or {}
+                        table.insert(built[slot], entry)
                     end
                 elseif entry and not entry[2]:find(sources, 1, true) then
                     -- Seen before with other sources: a piece that is made
@@ -182,6 +190,7 @@ local function BuildCandidates(level)
             end
         end
     end
+    return built
 end
 
 -- A source as tooltip text, and the place to go for it: its zone, or its own
@@ -452,15 +461,26 @@ local function AddCarried(upgrades, slot, pieces)
     return pending
 end
 
+-- The gathering under way, and who it is for.
+local build, buildFor
+
 -- Gather the gear to look through, when it is not yet gathered for the
--- player as they are. Returns the player's level.
+-- player as they are. Returns the player's level, and true while the
+-- gathering takes more frames than this one: ask again in the next.
 local function Gather()
     local level = UnitLevel("player")
     -- Learning dual wield opens the off hand to weapons, as a level does more gear.
     local gatheredFor = level * 2 + (ns.CanDualWield() and 1 or 0)
     if candidatesFor ~= gatheredFor then
-        BuildCandidates(level)
-        candidatesFor = gatheredFor
+        if buildFor ~= gatheredFor then build, buildFor = coroutine.create(BuildCandidates), gatheredFor end
+        local ok, built = coroutine.resume(build, level)
+        if not ok then
+            build, buildFor = nil, nil
+            error(built, 0)
+        end
+        if coroutine.status(build) ~= "dead" then return level, true end
+        build, buildFor = nil, nil
+        candidates, candidatesFor = built, gatheredFor
         ForgetResults()
     end
     return level
@@ -480,7 +500,8 @@ local warming, warmed = nil, 0
 local function Warm()
     if InCombatLockdown and InCombatLockdown() then return C_Timer.After(FIGHT_DELAY, Warm) end
     if not warming then
-        Gather()
+        local _, gathering = Gather()
+        if gathering then return C_Timer.After(0, Warm) end
         local seen = {}
         warming = {}
         for _, entries in pairs(candidates) do
@@ -533,12 +554,20 @@ end
 -- upgrade is listed as well: its gain is negative when it is worth less than
 -- what is worn, and 0 with no gainText when the two cannot be compared.
 function ns.SlotUpgrades(slot, scope)
-    local level = Gather()
+    local level, gathering = Gather()
+    if gathering then
+        -- Nothing to show yet: asked again in the next frame.
+        if not resumeQueued then
+            resumeQueued = true
+            C_Timer.After(0, ns.FinishSlots)
+        end
+        return {}, true
+    end
     local ahead, all = scope ~= nil, scope == "all"
     local second = ns.ScoringSecond()
     local cache = results[second and "second" or "main"][scope or "now"]
     local state = cache[slot]
-    if state and state.done then return state.upgrades, false end
+    if state and state.done and not state.stale then return state.upgrades, false end
 
     -- A piece found to be worth listing, { itemID, gainText, name, gain,
     -- sources, level it can first be worn at }, goes on the list when it has
@@ -570,20 +599,38 @@ function ns.SlotUpgrades(slot, scope)
 
     -- Asked again while items load, only those still waiting are looked at:
     -- the rest keep the answer they had.
-    -- held: pieces in the bank still waited for.
-    local held
+    -- held: pieces in the bank still waited for, and pieces carried that a
+    -- frame had no time for. scored: the pieces found worth listing, as List
+    -- takes them, kept for when only where they come from changes.
+    -- late: the frame's time is spent, and the rest wait for the next.
+    local held, scored
+    local late = OutOfTime()
     if state then
-        upgrades = state.upgrades
-        held = #state.held > 0 and AddCarried(upgrades, slot, state.held) or state.held
+        upgrades, scored = state.upgrades, state.scored
+        if state.stale then
+            -- The quest log or a standing changed: what each piece is worth
+            -- did not. What is carried stays, and the rest is listed again
+            -- with where it comes from now, with nothing compared again.
+            upgrades = {}
+            for _, upgrade in ipairs(state.upgrades) do
+                if upgrade[9] then upgrades[#upgrades + 1] = upgrade end
+            end
+            for _, piece in ipairs(scored) do List(piece) end
+        end
+        held = (#state.held > 0 and not late) and AddCarried(upgrades, slot, state.held) or state.held
     else
-        upgrades = {}
+        upgrades, scored = {}, {}
         -- A browse of gear to go and get has no use for what is already held.
-        held = not all and AddCarried(upgrades, slot) or {}
+        if all then
+            held = {}
+        elseif late then
+            held = Carried()
+        else
+            held = AddCarried(upgrades, slot)
+        end
     end
     local waiting, now = {}, GetTime()
     local room = RoomToLoad(now)
-    -- late: the frame's time is spent, and the rest wait for the next.
-    local late = OutOfTime()
     for _, entry in ipairs(state and state.waiting or candidates[slot] or {}) do
         local id = entry[1]
         local name, link, _, _, minLevel
@@ -610,7 +657,9 @@ function ns.SlotUpgrades(slot, scope)
             -- it is what the player has on.
             if all and not gain and not Worn(id) then gain, text = 0, "" end
             if gain then
-                List({ id, text, name, gain, entry[2], minLevel, moved = moved, stays = stays })
+                local piece = { id, text, name, gain, entry[2], minLevel, moved = moved, stays = stays }
+                scored[#scored + 1] = piece
+                List(piece)
             end
             late = OutOfTime()
         end
@@ -628,7 +677,8 @@ function ns.SlotUpgrades(slot, scope)
         end
     end
     table.sort(upgrades, BetterFirst)
-    cache[slot] = { upgrades = upgrades, waiting = waiting, held = held, done = #waiting + #held == 0 }
+    cache[slot] = { upgrades = upgrades, waiting = waiting, held = held, scored = scored,
+        done = #waiting + #held == 0 }
     return upgrades, #waiting + #held > 0
 end
 
@@ -1163,7 +1213,14 @@ end
 -- gear's tooltips say, stay as they were.
 function ns.ResetStanding()
     for _, spec in pairs(results) do
-        for _, cache in pairs(spec) do wipe(cache) end
+        for scope, cache in pairs(spec) do
+            if scope == "pair" then
+                wipe(cache)
+            else
+                -- What each piece gains stands: see ns.SlotUpgrades.
+                for _, state in pairs(cache) do state.stale = true end
+            end
+        end
     end
     for id in pairs(asksStanding) do
         unusable.now[id], unusable.ahead[id] = nil, nil
@@ -1172,7 +1229,7 @@ end
 
 -- ns.items itself changed: the gear to look through is gathered again.
 function ns.ResetCandidates()
-    candidatesFor = nil
+    candidatesFor, build, buildFor = nil, nil, nil
 end
 
 function ns.ItemAnswered(itemID)

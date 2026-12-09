@@ -2306,6 +2306,35 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.panelRows(), "# Chest\nBlackened Defias Armor | +4.7% | Drop: Edwin VanCleef, Area1581\nLavishly Jeweled Ring | +3.6% | Drop: Gilnid, Area1581\nRockslicer | +2.6% | Drop: Rhahk'Zor, Area1581")
         self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
 
+    def test_a_quest_log_change_lists_again_without_comparing_again(self):
+        self.boot()
+        self.more_chests()
+        self.equip(s5=99001, s16=2140)
+        self.open_panel()
+        rows = self.w.panelRows()
+        self.assertIn("Blackened Defias Armor", rows)
+        self.w.ns = self.ns
+        self.lua.execute("""
+            world.compares = 0
+            local ns, compare = world.ns, world.ns.Compare
+            ns.Compare = function(...) world.compares = world.compares + 1 return compare(...) end
+        """)
+        # A kill while questing: the log changes, and where gear comes from may have.
+        self.w.fire("QUEST_LOG_UPDATE")
+        self.w.runTimers()
+        self.assertEqual(self.w.panelRows(), rows)
+        self.assertEqual(self.w.compares, 0)
+        # The coat's quest is taken: it is listed as in the log, still with nothing compared.
+        self.w.log[219] = "taken"
+        self.w.fire("QUEST_LOG_UPDATE")
+        self.w.runTimers()
+        self.assertEqual(self.w.compares, 0)
+        # A change of gear is another matter.
+        self.equip(s5=99001, s16=5191)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.w.runTimers()
+        self.assertGreater(self.w.compares, 0)
+
     def test_weakest_holds_each_piece_to_the_best_to_be_had_for_its_slot(self):
         self.boot()
         self.more_chests()
@@ -2983,13 +3012,33 @@ class AddonTest(unittest.TestCase):
             frames += 1
         return frames
 
+    def slot_at_once(self, slot):
+        """A slot's advice with all the time a frame could want: these tests' clock gives it next to none."""
+        self.w.stuckClock = True
+        text = self.w.hoverSlot(slot)
+        self.w.stuckClock = False
+        return text
+
+    def test_gear_is_gathered_over_as_many_frames_as_it_takes(self):
+        built_from = (ADDON / "Data.lua").read_text(encoding="utf-8").split('ns.questieBuild = ')[1].split('"')[3]
+        self.boot(questie=True, questieBuild=built_from)
+        self.equip(s5=99001)
+        # The clock says each frame's time is soon spent: the gear to look through is not all
+        # gathered in the first, and the slot says nothing until it is.
+        text, frames = self.w.hoverSlot(5), 0
+        self.assertEqual(text, "")
+        while not text and frames < 500:
+            text, frames = self.w.runTimers(), frames + 1
+        self.assertGreaterEqual(frames, 1)
+        self.assertTrue(text.startswith("Next upgrade: Blackened Defias Armor"), text)
+
     def test_questiedb_is_read_in_place_of_the_data_when_it_is_installed(self):
         self.boot(questie=True)
         self.item(99100, name="Tailored Vest", req=12, stats={AGI: 20}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
         self.equip(s5=99001)
         shipped = self.ns["items"]
         # Until its items are read through, the gear is the data's, named as QuestieDB names it.
-        self.assertEqual(self.w.hoverSlot(5),
+        self.assertEqual(self.slot_at_once(5),
                          "Next upgrade: Blackened Defias Armor|r +4.7%\n  Drop: Edwin der Echte, Area1581")
         self.assertGreater(self.read_questie(), 2)  # over several frames, not in one
         self.assertFalse(self.lua.eval("rawequal")(self.ns["items"], shipped))
@@ -3058,7 +3107,7 @@ class AddonTest(unittest.TestCase):
             shipped = self.ns["items"]
             self.read_questie()
             self.assertTrue(self.lua.eval("rawequal")(self.ns["items"], shipped))
-            self.assertEqual(self.w.hoverSlot(5),
+            self.assertEqual(self.slot_at_once(5),
                              "Next upgrade: Blackened Defias Armor|r +4.7%\n  Drop: Edwin VanCleef, Area1581")
 
     def test_items_are_not_read_from_the_questiedb_the_data_was_built_from(self):
@@ -3069,7 +3118,7 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.read_questie(), 0)  # nothing to wait for
         self.assertTrue(self.lua.eval("rawequal")(self.ns["items"], shipped))
         # Its names are still the ones shown: they are in the client's language.
-        self.assertEqual(self.w.hoverSlot(5),
+        self.assertEqual(self.slot_at_once(5),
                          "Next upgrade: Blackened Defias Armor|r +4.7%\n  Drop: Edwin der Echte, Area1581")
 
 
