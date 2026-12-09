@@ -84,7 +84,20 @@ C_Item = {
             nil, nil, it.bind or 1
     end,
     RequestLoadItemDataByID = function(id) W.requests[#W.requests + 1] = id end,
-    GetItemCount = function(id) return W.bags[id] or 0 end,
+    -- The client counts what is worn as held too.
+    GetItemCount = function(id)
+        local count = W.bags[id] or 0
+        for _, worn in pairs(W.equipped) do
+            if worn == id then count = count + 1 end
+        end
+        return count
+    end,
+    IsEquippedItem = function(item)
+        for _, worn in pairs(W.equipped) do
+            if worn == idOf(item) then return true end
+        end
+        return false
+    end,
 }
 -- An item's tooltip lines. The client prints an unmet requirement in red.
 local RED, WHITE = { r = 1, g = 0.125, b = 0.125 }, { r = 1, g = 1, b = 1 }
@@ -932,6 +945,9 @@ class AddonTest(unittest.TestCase):
         # To a tank the vest worn is worth 6.8 stamina, 20 strength at 0.34: 7.2 more, of the 46.4 a
         # tank is worth at 19 with it on.
         self.assertEqual(self.w.hoverItem(99051), "Protection upgrade +14%")
+        # The vest worn is the best a tank holds, and a hybrid's worn gear so often is that
+        # saying so of it would be noise.
+        self.assertEqual(self.w.hoverItem(99052), "")
         # A better vest for a tank is in the bank, seen when the bank was last open: that is what
         # the tank would wear, and the piece is 4 better than it, of 49.6.
         self.w.bank[1] = 99050
@@ -942,6 +958,7 @@ class AddonTest(unittest.TestCase):
         # 3.2 worse than it for a tank, of 49.6: gear held says where it stands for the second spec
         # whatever it is.
         self.assertEqual(self.w.hoverItem(99050), "Protection: best you hold")
+        self.assertEqual(self.w.hoverItem(99052), "Protection downgrade -6.5%")
         self.assertEqual(self.w.hoverItem(99054), "Arms downgrade -27%\nProtection downgrade -9.8%")
         # A piece that is an upgrade for both says so for the spec played first.
         self.item(99053, name="Stout and Strong Vest", **vest,

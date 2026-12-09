@@ -99,7 +99,9 @@ local function PieceLines(tooltip, link, data, made)
     local held = C_Item.GetItemCount(C_Item.GetItemInfoInstant(link), true) > 0
     local second, secondGain = ns.CompareSecond(link, level, held)
     if second and not secondGain then
-        Row(BEST_HELD:format(second), nil, HIGHLIGHT_FONT_COLOR)
+        -- Only of a piece kept in bags or bank. What is worn is so often the
+        -- best a hybrid holds for both specs that it would be said on every slot.
+        if not C_Item.IsEquippedItem(link) then Row(BEST_HELD:format(second), nil, HIGHLIGHT_FONT_COLOR) end
     elseif second then
         local loss = secondGain:sub(1, 1) == "-"
         local word = (loss and DOWNGRADE_FOR or UPGRADE_FOR):format(second)

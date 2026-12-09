@@ -25,7 +25,7 @@ A piece in your bags or bank that is worth less than what you wear gains a red l
 
 A ring, a trinket, or a weapon that can go in either hand is compared with one of the two you wear, and a second line says which: `In place of Band of the Fox`. That is the one to take off.
 
-If you have chosen a second spec, see Your spec below, a piece that is an upgrade for it gains a line as well, named for that spec: `Protection upgrade  +2%`. That one is measured against the best gear you hold for the second spec, worn, in your bags, or in your bank, not against what you have on. A piece you already hold always says where it stands for the second spec: `Restoration: best you hold` for the one the others are measured against, and `Restoration downgrade  -3%` for one that is worse than it.
+If you have chosen a second spec, see Your spec below, a piece that is an upgrade for it gains a line as well, named for that spec: `Protection upgrade  +2%`. That one is measured against the best gear you hold for the second spec, worn, in your bags, or in your bank, not against what you have on. A piece you already hold says where it stands for the second spec: `Restoration: best you hold` for the one in your bags or bank that the others are measured against, and `Restoration downgrade  -3%` for one that is worse than it. A piece you are wearing that is the best you hold says nothing, since for gear shared between specs that would be every slot.
 
 A piece that takes a level you have not reached is judged against what you wear now, and says the level: `Arms upgrade at level 21  +3%`.
 
