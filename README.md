@@ -82,7 +82,7 @@ Hover a row for the item's tooltip. Shift-click links it in chat, and Ctrl-click
 
 The **Browse** button on the panel opens the Gear Journal, a window of its own for looking through gear rather than being told what is best. It turns pages as the spellbook does: sixteen pieces to a page, arrows at the foot, and the mouse wheel turns pages too.
 
-- **Tabs** down the right edge choose which gear to show: **Upgrades**, which it opens on, and which unlike the panel's By slot includes upgrades up to three levels ahead; **All gear**, upgrade or not; and **Later levels**, upgrades you cannot wear or cannot get until a later level.
+- **Tabs** down the right edge choose which gear to show: **Upgrades**, which it opens on, and which unlike the panel's By slot includes upgrades up to three levels ahead, each marked with the level it takes; and **All gear**, upgrade or not.
 - **A dropdown** picks one slot, or all of them.
 - **A search box** looks through item names and sources: `deadmines` lists everything from there.
 

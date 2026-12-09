@@ -1740,8 +1740,8 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.journal_page(), ["Butcher's Vest | +9.5% | Chest | Level 20 - Drop: Razorclaw the Butcher, Area209"])
         self.w.choose(self.w.journalSlots, "All slots")
         self.assertEqual([row.split(" | ")[0] for row in self.journal_page()], ["Butcher's Vest", "Cruel Barb"])
-        journal.tabs[3].scripts.OnClick(journal.tabs[3])
-        self.assertEqual(self.journal_page(), ["Butcher's Vest | +9.5% | Chest | Level 20 - Drop: Razorclaw the Butcher, Area209"])
+        # Upgrades and All gear are the only two: Upgrades already marks a piece for a later level.
+        self.assertEqual(len(list(journal.tabs.values())), 2)
         journal.tabs[2].scripts.OnClick(journal.tabs[2])
         self.journal_search("SNEED")
         self.assertEqual(self.journal_page(), ["Taskmaster Axe | -3% | Chest | Drop: Sneed, Area1581"])

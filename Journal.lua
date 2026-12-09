@@ -35,15 +35,12 @@ local HEIGHT = PAGE_TOP + PER_PAGE / 2 * LINE + FOOT * 2
 
 -- The tabs, top to bottom, the first being the one the journal opens on:
 -- name, what it is for, icon, and which gear it keeps. `gain` is negative for
--- a piece worth less than what is worn and `level` is set for a piece that
--- takes a level the player has yet to reach.
+-- a piece worth less than what is worn.
 local TABS = {
     { "Upgrades", "Only gear worth more than what you wear.", "Interface\\Icons\\Spell_ChargePositive",
         function(gain) return gain > 0 end },
     { "All gear", "Everything you can wear, now or within a few levels.", "Interface\\Icons\\INV_Misc_Book_09",
         function() return true end },
-    { "Later levels", "Only upgrades for a level you have yet to reach.", "Interface\\Icons\\INV_Misc_PocketWatch_01",
-        function(gain, level) return level ~= nil and gain > 0 end },
 }
 
 local journal = CreateFrame("Frame", NAME, UIParent, "BasicFrameTemplateWithInset")
@@ -186,7 +183,7 @@ end
 -- two rings are one choice, and so are the two trinkets.
 local function Matches(slot, upgrade)
     if chosen ~= 0 and slot ~= chosen and slot ~= ns.PAIRED[chosen] then return false end
-    if not TABS[tab][4](upgrade[5], upgrade[7]) then return false end
+    if not TABS[tab][4](upgrade[5]) then return false end
     return wanted == "" or Contains(upgrade[4]) or Contains(upgrade[3])
 end
 
