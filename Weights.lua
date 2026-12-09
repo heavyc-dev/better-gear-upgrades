@@ -760,3 +760,28 @@ function ns.SpecName(class, key)
     end
     return sets.names[sets[key] and key or sets.default]
 end
+
+-- A character is of one class for good, and most of this file is the other
+-- classes' weights: they are let go once it is known whose are wanted. The
+-- pipeline, which reads this file with no character, keeps them all.
+local function KeepOnly(class)
+    local kept = {}
+    for _, set in ipairs(CLASS_WEIGHTS[class]) do kept[set] = true end
+    -- The sets a class's builds and other specs are scored by, by name.
+    local builds = { WARRIOR = { "twohand" }, WARLOCK = { "wrack", "fire", "shadow" }, MAGE = { "frostfire" },
+        DRUID = { "bear" } }
+    for _, name in ipairs(builds[class] or {}) do kept[NAMED[name]] = true end
+    for _, by in ipairs({ LEVELS, CAPS, BASE, LIFE, unitOf }) do
+        for set in pairs(by) do
+            if not kept[set] then by[set] = nil end
+        end
+    end
+    for name, set in pairs(NAMED) do
+        if not kept[set] then NAMED[name] = nil end
+    end
+    for other in pairs(CLASS_WEIGHTS) do
+        if other ~= class then CLASS_WEIGHTS[other], VARIANT[other] = nil, nil end
+    end
+end
+local playerClass = UnitClass and select(2, UnitClass("player"))
+if playerClass and CLASS_WEIGHTS[playerClass] then KeepOnly(playerClass) end

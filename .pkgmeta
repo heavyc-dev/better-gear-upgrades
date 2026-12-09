@@ -5,6 +5,7 @@ ignore:
   - pipeline
   - .github
   - README.md
+  - media/BetterGearUpgrades_logo_512.png
 
 required-dependencies:
   - questiedb

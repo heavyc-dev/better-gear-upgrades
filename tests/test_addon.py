@@ -2940,7 +2940,7 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.hoverSlot(3), "Next upgrade: Mooncloth Shoulders|r +4.5%\n  Crafted: Tailoring")
 
     def test_below_60_a_spec_is_weighed_as_its_level_was_measured(self):
-        self.boot()
+        self.boot(**{"class": "WARRIOR", "classID": 1})
 
         def weights(level):
             return self.ns.WeightsFor("WARRIOR", 1, None, level)
@@ -2961,7 +2961,11 @@ class AddonTest(unittest.TestCase):
         # Stamina was not measured, and is worth what it is at 60.
         self.assertEqual(weights(30)["ITEM_MOD_STAMINA_SHORT"], weights(60)["ITEM_MOD_STAMINA_SHORT"])
         # A tank's worth is told by their health at every level: a bear's is a Dire Bear's from 40.
+        self.boot(**{"class": "DRUID", "classID": 11})
         self.assertEqual([self.ns.WeightsFor("DRUID", 2, "bear", level).LIFE for level in (39, 40, 60)], [7.5, 9, 9])
+        # Only the character's own class is kept: the others' weights are let go.
+        self.assertIsNone(self.ns.WeightsFor("WARRIOR", 1, None, 60))
+        self.assertEqual(len(list(self.ns.Specs("WARRIOR"))), 0)
 
     def test_a_level_gained_is_weighed_anew(self):
         # 99001 Plain Shirt: 2 agility, over nothing worn.
