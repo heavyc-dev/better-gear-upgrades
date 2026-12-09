@@ -548,14 +548,59 @@ local function PairChange(items, ...)
     return change
 end
 
+-- The stamina on what the player wears, with the set bonuses they have.
+local function WornStamina()
+    local stamina, sets = 0, {}
+    for slot = 1, INVSLOT_TABARD or 19 do
+        local link = GetInventoryItemLink("player", slot)
+        local entry = link and Read(link)
+        if link and not entry then ctx.pending = true end
+        if entry then
+            stamina = stamina + (entry.stats.ITEM_MOD_STAMINA_SHORT or 0)
+            local set = entry.set
+            if set and not sets[set.name] then
+                sets[set.name] = true
+                stamina = stamina + (set.active and set.active.ITEM_MOD_STAMINA_SHORT or 0)
+            end
+        end
+    end
+    return stamina
+end
+
+-- The first 20 points of stamina give a point of health each, and each past
+-- them what the client says.
+local STAMINA_STAT, STAMINA_BREAK = 3, 20
+local function HealthOf(stamina, perPoint)
+    return math.min(STAMINA_BREAK, stamina) + math.max(0, stamina - STAMINA_BREAK) * perPoint
+end
+
+-- The player's health without what buffs add to it: Power Word: Fortitude,
+-- Blood Pact, a scroll or an elixir of stamina. The client gives stamina as
+-- the character's own, and on top of it what gear and buffs add together, so
+-- the buffs' part is that less the stamina on what is worn. The health it
+-- gives is taken off, and what a debuff took off is given back. A buff that
+-- adds health and not stamina is not told apart. A druid's forms add
+-- stamina as a buff does, and a bear's worth is its health in its form, so a
+-- druid's health is taken as it stands.
+local function OwnHealth()
+    local health = UnitHealthMax and UnitHealthMax("player") or 0
+    if health <= 0 or class == "DRUID" or not UnitStat then return health end
+    local _, stamina, positive, negative = UnitStat("player", STAMINA_STAT)
+    if not stamina then return health end
+    local buffed = math.max(0, (positive or 0) - WornStamina()) + (negative or 0)
+    local perPoint = UnitHPPerStamina and UnitHPPerStamina("player") or 10
+    return health - (HealthOf(stamina, perPoint) - HealthOf(stamina - buffed, perPoint))
+end
+
 -- Everything the character is worth: what is worn, and what the character is
 -- with nothing on, which grows with level: measured at the level where the
 -- spec's weights are, see LEVELS in Weights.lua, and else a share of what it
 -- is at 60, see GROWTH there. A tank's is told by their health instead, as it
--- stands: see LIFE.
+-- would be without buffs, so that a buff does not make every piece look
+-- smaller: see LIFE.
 local function Whole()
     local w = Weights()
-    local health = w.LIFE and UnitHealthMax and UnitHealthMax("player") or 0
+    local health = w.LIFE and OwnHealth() or 0
     if health > 0 then return health / w.LIFE end
     return WornScore() + (w.NONE or w.BASE * ns.Grown(w.GROWTH, UnitLevel("player")))
 end

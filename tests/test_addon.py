@@ -845,6 +845,27 @@ class AddonTest(unittest.TestCase):
         self.w.fire("TRAIT_CONFIG_UPDATED")
         self.assertEqual(self.w.hoverItem(99050), "Arms upgrade +6.3%")
 
+    def test_a_tanks_percent_is_the_same_with_a_stamina_buff_as_without(self):
+        self.boot(level=60, health=5000, **{"class": "WARRIOR", "classID": 1})
+        self.w.spent = self.lua.table_from([0, 0, 5])
+        vest = {"loc": "INVTYPE_CHEST", "class": 4, "sub": 2}
+        self.item(99050, name="Stout Vest", stats={"ITEM_MOD_STAMINA_SHORT": 30}, **vest)
+        self.item(99051, name="Stouter Vest", stats={"ITEM_MOD_STAMINA_SHORT": 40}, **vest)
+        self.equip(s5=99050)
+        # The client's stamina: the character's own, all of it, and what gear and buffs add, as one.
+        self.lua.execute("""
+            UnitStat = function(_, index) assert(index == 3) return 100, 100 + world.plus, world.plus, 0 end
+            UnitHPPerStamina = function() return 10 end
+        """)
+        # Unbuffed, the 30 stamina added is the vest's. 10 stamina more is 10 points, of 5000 health
+        # over 7.5 a point, 666.7: 1.5%.
+        self.w.plus = 30
+        self.assertEqual(self.w.hoverItem(99051), "Protection upgrade +1.5%")
+        # Power Word: Fortitude, 80 stamina, is 800 health: 5800 would be 773.3, and 1.3%. The buff
+        # is the stamina past the vest's, and its health is not counted.
+        self.w.health, self.w.plus = 5800, 110
+        self.assertEqual(self.w.hoverItem(99051), "Protection upgrade +1.5%")
+
     def test_a_druid_can_be_scored_as_a_bear(self):
         # Talents do not tell a bear from a cat: the tree is scored as a cat until the player says.
         self.boot(**{"class": "DRUID", "classID": 11})
