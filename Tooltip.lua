@@ -271,15 +271,23 @@ local function RefreshSettled()
     ns.RefreshPanel()
 end
 
+local function WeighAnew()
+    ns.ResetWeights()
+    ns.ResetUpgrades()
+    ns.RefreshPanel()
+end
+
 -- What each event means. LOADED: an item's data arrived. TALENTS: the weights
--- may have changed, as they do with a level. BURST: the event comes many at a time, when looting,
--- fighting or questing, so the open lists wait for it to settle. The rest
--- are single events and the open lists are drawn again at once.
-local LOADED, TALENTS, BURST, ONCE = 1, 2, 3, 4
+-- may have changed. LEVEL: a level is gained, and the weights change with it,
+-- but the client can still give the old level while it says so: the gear is
+-- weighed again a frame later, at the new one. BURST: the event comes many at
+-- a time, when looting, fighting or questing, so the open lists wait for it
+-- to settle. The rest are single events and the open lists are drawn again at once.
+local LOADED, TALENTS, BURST, ONCE, LEVEL = 1, 2, 3, 4, 5
 local EVENTS = {
     ITEM_DATA_LOAD_RESULT = LOADED,
     TRAIT_CONFIG_UPDATED = TALENTS, TRAIT_CONFIG_LIST_UPDATED = TALENTS, ACTIVE_TALENT_GROUP_CHANGED = TALENTS,
-    PLAYER_EQUIPMENT_CHANGED = ONCE, PLAYER_LEVEL_UP = TALENTS,
+    PLAYER_EQUIPMENT_CHANGED = ONCE, PLAYER_LEVEL_UP = LEVEL,
     QUEST_TURNED_IN = ONCE, QUEST_ACCEPTED = ONCE, QUEST_REMOVED = ONCE,
     BAG_UPDATE_DELAYED = BURST, QUEST_LOG_UPDATE = BURST,
     -- The bank is seen only while it is open: see Held.lua.
@@ -305,6 +313,10 @@ frame:SetScript("OnEvent", function(_, event, itemID)
             loadQueued = true
             C_Timer.After(REFRESH_DELAY, RefreshLoaded)
         end
+        return
+    end
+    if kind == LEVEL then
+        C_Timer.After(0, WeighAnew)
         return
     end
     if kind == TALENTS then ns.ResetWeights() end

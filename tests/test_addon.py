@@ -1950,9 +1950,12 @@ class AddonTest(unittest.TestCase):
     def test_a_level_gained_is_weighed_anew(self):
         # 99001 Plain Shirt: 2 agility, over nothing worn.
         self.boot(level=30)
+        self.open_panel()
         before = self.w.hoverItem(99001)
-        self.w.level = 40
+        # The client says the level is gained while it still gives the old one, and the open
+        # panel is drawn again: the gear is weighed when it gives the new one.
         self.w.fire("PLAYER_LEVEL_UP", 40)
+        self.w.level = 40
         self.w.runTimers()
         after = self.w.hoverItem(99001)
         self.assertNotEqual(after, before)
