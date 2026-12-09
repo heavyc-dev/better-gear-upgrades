@@ -479,6 +479,43 @@ function W.rollInWindow(itemID)
     return label and label.text or ""
 end
 
+-- A merchant's window: ten items to a page, twelve bought back, on the same
+-- buttons. W.merchant shows a page of what is sold, W.buyback the other tab.
+MERCHANT_ITEMS_PER_PAGE, BUYBACK_ITEMS_PER_PAGE = 10, 12
+MerchantFrame = newWidget()
+MerchantFrame.shown, MerchantFrame.page, MerchantFrame.selectedTab = false, 1, 1
+for i = 1, 12 do _G["MerchantItem" .. i .. "ItemButton"] = newWidget() end
+W.wares = {}
+GetMerchantNumItems = function() return #W.wares end
+GetMerchantItemLink = function(index)
+    local id = W.wares[index]
+    return id and not (W.unnamed and W.unnamed[id]) and linkOf(id) or nil
+end
+MerchantFrame_UpdateMerchantInfo = function() end
+MerchantFrame_UpdateBuybackInfo = function() end
+local function merchantWritten(count)
+    W.runTimers()
+    local written = {}
+    for i = 1, count do
+        local label = rawget(_G["MerchantItem" .. i .. "ItemButton"], "BetterGearUpgradesGain")
+        written[i] = label and label.text or ""
+    end
+    return table.concat(written, " | ")
+end
+W.merchantWritten = merchantWritten
+-- Show a page of what the merchant sells: itemIDs. Returns what is written on its first buttons.
+function W.merchant(wares, page)
+    W.wares, MerchantFrame.page, MerchantFrame.selectedTab = wares, page or 1, 1
+    MerchantFrame.shown = true
+    MerchantFrame_UpdateMerchantInfo()
+    return merchantWritten(math.min(10, #wares - (MerchantFrame.page - 1) * 10))
+end
+function W.buyback()
+    MerchantFrame.selectedTab = 2
+    MerchantFrame_UpdateBuybackInfo()
+    return merchantWritten(12)
+end
+
 -- What the tests drive.
 function W.hoverItem(id, tip)
     tip = tip or GameTooltip
@@ -1366,6 +1403,35 @@ class AddonTest(unittest.TestCase):
         self.w.runTimers()
         lua = self.lua.globals()
         self.assertEqual(lua.rawget(lua.GroupLootFrame1, "BetterGearUpgradesGain").text, "+4.7%")
+
+    def test_merchant_items_say_what_each_gains(self):
+        self.boot()
+        self.equip(s5=99001, s16=2140)
+        # The armor is an upgrade; the knife is what is on; the coat is mail, on a hunter under 40.
+        self.assertEqual(self.w.merchant(self.lua.table_from([10399, 2140, 1275])), "+4.7% |  | ")
+        # The buttons are used again on the next page: nothing stays written from before.
+        wares = [2140] * 10 + [5191]
+        self.assertEqual(self.w.merchant(self.lua.table_from(wares), 2), "+1%")
+        self.assertEqual(self.w.merchantWritten(3), "+1% |  | ")
+        # Nor on the buyback tab, which is left alone.
+        self.assertEqual(self.w.buyback(), " | ".join([""] * 12))
+
+    def test_merchant_item_fills_in_once_it_loads(self):
+        self.boot()
+        self.equip(s5=99001, s16=2140)
+        self.w.loaded[10399] = False
+        self.assertEqual(self.w.merchant(self.lua.table_from([2140, 10399])), " | ")
+        self.assertEqual(len(self.w.timers), 0)
+        self.w.loaded[10399] = True
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 10399, True)
+        self.assertEqual(self.w.merchantWritten(2), " | +4.7%")
+        # A window closed by the time the item arrives is not written on.
+        self.w.loaded[5191] = False
+        self.w.merchant(self.lua.table_from([5191]))
+        self.lua.globals().MerchantFrame.shown = False
+        self.w.loaded[5191] = True
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 5191, True)
+        self.assertEqual(self.w.merchantWritten(1), "")
 
     # Character panel slots ---------------------------------------------
 

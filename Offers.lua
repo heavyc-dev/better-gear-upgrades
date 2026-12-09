@@ -1,7 +1,7 @@
 -- The gain, written where gear is offered and a choice has to be made: on the
--- rewards of a quest and on a group loot roll. The same answer an item's
--- tooltip gives, without having to hover each piece. Nothing is chosen or
--- rolled for the player.
+-- rewards of a quest, on a group loot roll and on what a merchant sells. The same answer an item's
+-- tooltip gives, without having to hover each piece. Nothing is chosen,
+-- rolled or bought for the player.
 local _, ns = ...
 
 -- How long to wait before looking again at a window whose item the client
@@ -60,7 +60,9 @@ end
 
 -- Write `text` on a frame of the client's, in the green of the tooltip's
 -- Upgrade line. Only the gain is written, "+3%": these windows only ever
--- judge for the spec played, and the green already says it is an upgrade. place(label, frame) puts the label, the first time.
+-- judge for the spec played, and the green already says it is an upgrade.
+-- place(label, frame) puts the label, the first time. With no text, what was
+-- written before is cleared.
 local function Write(frame, text, place)
     -- Asked for plainly: a frame answers for names of its own through its methods.
     local label = rawget(frame, LABEL)
@@ -117,7 +119,7 @@ local function PlaceOnRoll(label, frame)
 end
 
 -- [roll window] = what looks at it again, once its item has loaded.
-local lookAgain = setmetatable({}, { __mode = "k" })
+local lookAgain = {}
 
 local function MarkRoll(frame)
     local look = lookAgain[frame]
@@ -151,3 +153,45 @@ end
 if GroupLootFrame_OnShow then
     hooksecurefunc("GroupLootFrame_OnShow", RollShown)
 end
+
+-- Merchants --------------------------------------------------------------
+
+-- In the corner of the item's icon, where a stack's count would be: gear
+-- comes one at a time. On the icon itself, as the window's own text is drawn
+-- under it.
+local function PlaceOnMerchant(label, button)
+    label:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
+end
+
+-- The merchant's buttons are used again for each page, and for what was sold
+-- to the merchant: say nothing on any of them.
+local function ClearMerchant()
+    for i = 1, math.max(MERCHANT_ITEMS_PER_PAGE or 10, BUYBACK_ITEMS_PER_PAGE or 12) do
+        local button = _G["MerchantItem" .. i .. "ItemButton"]
+        if button then Write(button, nil) end
+    end
+end
+
+-- What the merchant sells, on the page shown. Buying back is left alone.
+local function MarkMerchant()
+    if not (MerchantFrame and MerchantFrame:IsShown() and MerchantFrame.selectedTab == 1) then return end
+    local perPage = MERCHANT_ITEMS_PER_PAGE or 10
+    local count = GetMerchantNumItems()
+    for i = 1, perPage do
+        local button = _G["MerchantItem" .. i .. "ItemButton"]
+        local index = ((MerchantFrame.page or 1) - 1) * perPage + i
+        if button then
+            Write(button, index <= count and (Gain(GetMerchantItemLink(index), MarkMerchant)) or nil, PlaceOnMerchant)
+        end
+    end
+end
+
+if MerchantFrame_UpdateMerchantInfo then
+    hooksecurefunc("MerchantFrame_UpdateMerchantInfo", MarkMerchant)
+end
+if MerchantFrame_UpdateBuybackInfo then
+    hooksecurefunc("MerchantFrame_UpdateBuybackInfo", ClearMerchant)
+end
+
+-- For other windows that offer gear to write on the same way.
+ns.OfferGain, ns.OfferWrite = Gain, Write
