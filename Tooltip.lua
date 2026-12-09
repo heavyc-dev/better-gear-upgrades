@@ -29,7 +29,6 @@ local MORE_OF_SET = "%d more of the set"
 local ENCHANT_LOST = "Enchant lost"
 -- What sets a line that explains the one above it in from the edge.
 local INDENT = "  "
-ns.UPGRADE_FOR = UPGRADE_FOR
 -- How long after items load, or after an event that comes in bursts, the open
 -- lists are drawn again.
 local REFRESH_DELAY, SETTLE_DELAY = 0.2, 0.5
@@ -95,7 +94,7 @@ local function OfWorn(tooltip)
     local info = tooltip.GetProcessingTooltipInfo and tooltip:GetProcessingTooltipInfo()
     local args = info and info.getterName == "GetInventoryItem" and info.getterArgs
     local slot = args and args[1] == "player" and tonumber(args[2])
-    return slot ~= nil and slot >= 1 and slot <= (INVSLOT_LAST_EQUIPPED or 19)
+    return slot and slot >= 1 and slot <= (INVSLOT_LAST_EQUIPPED or 19) and slot or false
 end
 
 -- This addon's lines for a piece: `link` is the piece, `data` its tooltip's
@@ -188,6 +187,8 @@ end
 -- [tooltip] = when the item post-call last gave it lines, for the hooks on
 -- quest rewards below to know they are said.
 local drawn = setmetatable({}, { __mode = "k" })
+-- The advice for a slot of the character panel, under its piece's own lines: see below.
+local SlotLines
 
 TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
     -- Not the comparison tooltips: those show what is already worn.
@@ -204,7 +205,13 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
     if made then
         MadeLines(tooltip, made)
     else
-        PieceLines(tooltip, link, data, AtReward(tooltip), OfWorn(tooltip))
+        local worn = OfWorn(tooltip)
+        PieceLines(tooltip, link, data, AtReward(tooltip), worn)
+        -- The client draws a tooltip again from its data while it is up, which
+        -- takes away lines added only when the mouse came over the slot: the
+        -- slot's advice is said each time its piece is drawn.
+        local owner = worn and tooltip == GameTooltip and tooltip:GetOwner()
+        if owner and type(owner) == "table" and owner.GetID and owner:GetID() == worn then SlotLines(owner) end
     end
     drawn[tooltip] = GetTime()
 end)
@@ -255,10 +262,15 @@ local function Advice(Row, label, upgrade)
         upgrade[2], GREEN_FONT_COLOR)
 end
 
-hooksecurefunc("PaperDollItemSlotButton_OnEnter", function(button)
+-- The button and the time advice was last put on the tooltip: a slot that
+-- hears of the mouse more than one way in a frame is advised once.
+local advisedFor, advisedAt
+
+function SlotLines(button)
     local slot = button:GetID()
     if slot < 1 or slot > ns.LAST_GEAR_SLOT or not GameTooltip:IsOwned(button) then return end
     local inBags, next, loading = ns.SlotAdvice(slot)
+    advisedFor, advisedAt = button, GetTime()
     waitingSlot = loading and button or nil
     if not inBags and not next then return end
     local Row, Detail = Block(GameTooltip)
@@ -270,7 +282,22 @@ hooksecurefunc("PaperDollItemSlotButton_OnEnter", function(button)
         Detail(next[3])
     end
     GameTooltip:Show()
-end)
+end
+
+-- The mouse comes over a slot: an empty one has no piece to be drawn, and
+-- one with a piece has its advice from the drawing of it, just now.
+local function SlotEntered(button)
+    if advisedFor == button and advisedAt == GetTime() then return end
+    SlotLines(button)
+end
+hooksecurefunc("PaperDollItemSlotButton_OnEnter", SlotEntered)
+-- A slot told what to do with the mouse before this addon loaded never calls
+-- the function by its name: each is watched itself as well.
+for _, name in ipairs({ "Head", "Neck", "Shoulder", "Back", "Chest", "Wrist", "Hands", "Waist", "Legs", "Feet",
+    "Finger0", "Finger1", "Trinket0", "Trinket1", "MainHand", "SecondaryHand", "Ranged" }) do
+    local button = _G["Character" .. name .. "Slot"]
+    if button and button.HookScript then button:HookScript("OnEnter", SlotEntered) end
+end
 
 -- Items have loaded: draw again the slot tooltip that was waiting for them,
 -- and the open lists that were.
@@ -311,7 +338,8 @@ local LOADED, TALENTS, BURST, ONCE, LEVEL = 1, 2, 3, 4, 5
 local EVENTS = {
     ITEM_DATA_LOAD_RESULT = LOADED,
     TRAIT_CONFIG_UPDATED = TALENTS, TRAIT_CONFIG_LIST_UPDATED = TALENTS, ACTIVE_TALENT_GROUP_CHANGED = TALENTS,
-    PLAYER_EQUIPMENT_CHANGED = ONCE, PLAYER_LEVEL_UP = LEVEL,
+    -- A set of gear put on is one of these for each of its pieces.
+    PLAYER_EQUIPMENT_CHANGED = BURST, PLAYER_LEVEL_UP = LEVEL,
     QUEST_TURNED_IN = ONCE, QUEST_ACCEPTED = ONCE, QUEST_REMOVED = ONCE,
     BAG_UPDATE_DELAYED = BURST, QUEST_LOG_UPDATE = BURST,
     -- The bank is seen only while it is open: see Held.lua.

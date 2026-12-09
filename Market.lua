@@ -62,7 +62,9 @@ local function AuctionItem(list, index)
     local result = list.getEntry and list.getEntry(index)
     local key = result and result.itemKey
     if not key or (key.battlePetSpeciesID or 0) ~= 0 then return nil end
-    local link = C_AuctionHouse.GetItemKeySampleLink(key)
+    -- Not every client's auction house links a sample of what is on sale.
+    local sample = C_AuctionHouse and C_AuctionHouse.GetItemKeySampleLink
+    local link = sample and sample(key)
     if not link and (key.itemSuffix or 0) == 0 then link = "item:" .. key.itemID end
     return link, key.itemID
 end
@@ -121,8 +123,10 @@ frame:SetScript("OnEvent", function(_, event, arg)
         if HOOKS[arg] then HOOKS[arg]() end
     elseif unlinked[arg] then
         -- The auction house knows more of a piece on sale: perhaps a link.
+        -- A page of results brings one of these for each piece on it: each
+        -- list is written again once, a frame later, for all of them.
         unlinked[arg] = nil
-        for _, list in pairs(lists) do list.look() end
+        for _, list in pairs(lists) do ns.OfferSoon(list.look, 0) end
     end
 end)
 

@@ -6,7 +6,30 @@ local _, ns = ...
 local NumSlots = C_Container and C_Container.GetContainerNumSlots or GetContainerNumSlots
 local BagLink = C_Container and C_Container.GetContainerItemLink or GetContainerItemLink
 local LAST_BAG = NUM_BAG_SLOTS or 4
-local BANK, LAST_BANK_BAG = BANK_CONTAINER or -1, LAST_BAG + (NUM_BANKBAGSLOTS or 7)
+-- The bags of the bank. A client names them in Enum.BagIndex, where the bank
+-- is its own slots and bags, or tabs, or both; one that does not has them by
+-- the numbers they always had.
+local BANK_BAGS = {}
+do
+    local index, seen = Enum and Enum.BagIndex, {}
+    local function Add(bag)
+        if bag and not seen[bag] then
+            seen[bag] = true
+            BANK_BAGS[#BANK_BAGS + 1] = bag
+        end
+    end
+    if index then
+        Add(index.Bank)
+        for bag = 1, 12 do
+            Add(index["BankBag_" .. bag])
+            Add(index["CharacterBankTab_" .. bag])
+        end
+    end
+    if #BANK_BAGS == 0 then
+        Add(BANK_CONTAINER or -1)
+        for bag = LAST_BAG + 1, LAST_BAG + (NUM_BANKBAGSLOTS or 7) do Add(bag) end
+    end
+end
 local SHIRT, LAST_GEAR_SLOT = 4, 18
 
 -- What is kept for this character between sessions:
@@ -39,8 +62,7 @@ function ns.SeeBank(event)
     end
     if not bankOpen then return end
     local links = {}
-    Gear(BANK, links)
-    for bag = LAST_BAG + 1, LAST_BANK_BAG do Gear(bag, links) end
+    for _, bag in ipairs(BANK_BAGS) do Gear(bag, links) end
     ns.DB().bank = links
 end
 

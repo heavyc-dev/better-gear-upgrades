@@ -1,6 +1,8 @@
 -- A green arrow in the corner of a bag slot that holds an upgrade, so that a
 -- piece looted and then forgotten is not left in the bags. The arrow is the
--- one the client's own bag buttons have for this, hidden until it is shown.
+-- one the client's own bag buttons have for this, hidden until it is shown;
+-- where the client decides for itself whether to show it, this addon's answer
+-- is given again after the client's.
 -- Only the client's own bags have it: an addon that draws bags of its own,
 -- as Bagnon and AdiBags do, draws them without it.
 local _, ns = ...
@@ -31,11 +33,24 @@ local function IsUpgrade(bag, slot)
     return upgrade[link]
 end
 
+local function MarkButton(button)
+    local arrow = button.UpgradeIcon
+    if arrow then arrow:SetShown(IsUpgrade(button:GetBagID(), button:GetID())) end
+end
+
+-- [button] = true once its own say on the arrow is followed by this addon's.
+local watched = setmetatable({}, { __mode = "k" })
+
 -- Show or hide the arrow on each of a bag frame's slots.
 local function Mark(frame)
     for _, button in frame:EnumerateValidItems() do
-        local arrow = button.UpgradeIcon
-        if arrow then arrow:SetShown(IsUpgrade(button:GetBagID(), button:GetID())) end
+        -- The client's buttons may set the arrow themselves, and again a
+        -- moment after a bag is drawn: this addon's answer follows each time.
+        if not watched[button] and type(button.UpdateItemUpgradeIcon) == "function" then
+            watched[button] = true
+            hooksecurefunc(button, "UpdateItemUpgradeIcon", MarkButton)
+        end
+        MarkButton(button)
     end
 end
 

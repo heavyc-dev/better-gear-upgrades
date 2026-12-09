@@ -7,6 +7,8 @@ local _, ns = ...
 -- How long to wait before looking again at a window whose item the client
 -- has not even named yet, so it cannot be told which item to wait for.
 local RETRY_DELAY = 0.3
+-- And how many times, for a window whose item never is named.
+local MAX_RETRIES = 20
 -- The label's name on the client's own frames: ours, so nothing of theirs is touched.
 local LABEL = "BetterGearUpgradesGain"
 
@@ -25,6 +27,8 @@ end
 -- [itemID] = { [look] = true }: the open windows to look at again when the
 -- client has loaded an item they offer.
 local waiting = {}
+-- [look] = how many times it has looked again for an item with no name.
+local retries = {}
 
 -- An item's data arrived, or never will: Tooltip.lua hears of it.
 function ns.OfferLoaded(itemID, success)
@@ -47,11 +51,13 @@ local function Gain(link, look)
             waiting[id] = waiting[id] or {}
             waiting[id][look] = true
             C_Item.RequestLoadItemDataByID(id)
-        elseif look then
+        elseif look and (retries[look] or 0) < MAX_RETRIES then
+            retries[look] = (retries[look] or 0) + 1
             Soon(look, RETRY_DELAY)
         end
         return nil, nil, true
     end
+    if look then retries[look] = nil end
     if C_TooltipInfo.GetHyperlink and ns.Unusable(C_TooltipInfo.GetHyperlink(link)) then return nil end
     local gain = ns.Compare(link)
     if not gain then return nil end
@@ -194,4 +200,4 @@ if MerchantFrame_UpdateBuybackInfo then
 end
 
 -- For other windows that offer gear to write on the same way.
-ns.OfferGain, ns.OfferWrite = Gain, Write
+ns.OfferGain, ns.OfferWrite, ns.OfferSoon = Gain, Write, Soon

@@ -147,10 +147,11 @@ local function inBackpack()
     return ids
 end
 -- W.bank is the items in the bank's own slots, in order. Its bags are empty.
-W.bank = {}
+W.bank, W.bankBag = {}, -1
 C_Container = {
-    GetContainerNumSlots = function(bag) return bag == 0 and #inBackpack() or bag == -1 and #W.bank or 0 end,
-    GetContainerItemLink = function(bag, slot) return linkOf(bag == -1 and W.bank[slot] or inBackpack()[slot]) end,
+    -- W.bankBag is the bag the bank is: -1, unless a client keeps it in a tab.
+    GetContainerNumSlots = function(bag) return bag == 0 and #inBackpack() or bag == W.bankBag and #W.bank or 0 end,
+    GetContainerItemLink = function(bag, slot) return linkOf(bag == W.bankBag and W.bank[slot] or inBackpack()[slot]) end,
 }
 C_TooltipInfo = {
     -- W.tooltipReads counts the items' tooltips read: each takes the client time.
@@ -622,9 +623,9 @@ function W.recipes(box, rows)
 end
 
 -- What the tests drive.
-function W.hoverItem(id, tip, info)
+function W.hoverItem(id, tip, info, owner)
     tip = tip or GameTooltip
-    tip.item, tip.lines, tip.owner, tip.info = id, {}, nil, info
+    tip.item, tip.lines, tip.owner, tip.info = id, {}, owner, info
     W.postCalls[0](tip, tooltipData(id))
     -- The addon's lines come after a blank one, which is not theirs to read.
     W.blank = tip.lines[1] == " "
@@ -632,8 +633,11 @@ function W.hoverItem(id, tip, info)
     return table.concat(tip.lines, "\n")
 end
 -- The tooltip of what is worn in a slot, as the character panel draws it.
-function W.hoverWorn(slot)
-    return W.hoverItem(W.equipped[slot], nil, { getterName = "GetInventoryItem", getterArgs = { "player", slot } })
+-- `onPanel`: owned by the slot's button, as when the client draws it again
+-- while the mouse is over the slot.
+function W.hoverWorn(slot, onPanel)
+    local owner = onPanel and { GetID = function() return slot end } or nil
+    return W.hoverItem(W.equipped[slot], nil, { getterName = "GetInventoryItem", getterArgs = { "player", slot } }, owner)
 end
 -- A slot's tooltip, without the blank line before the addon's own, as for an item.
 local function slotLines()
@@ -769,6 +773,9 @@ class AddonTest(unittest.TestCase):
             self.w[key] = value
         if questie:
             self.lua.execute(QUESTIE)
+        # A client whose bank is tabs, each a bag it names.
+        if world.get("bankBag", -1) != -1:
+            self.lua.execute("Enum.BagIndex = { Backpack = 0, CharacterBankTab_1 = world.bankBag }")
         # An addon such as Bagnon draws the bags in frames of its own, and the client's are not there.
         if world.get("bagless"):
             self.lua.execute("ContainerFrameContainer, ContainerFrameCombinedBags, ContainerFrame1 = nil, nil, nil")
@@ -1887,7 +1894,50 @@ class AddonTest(unittest.TestCase):
         self.w.fire("ITEM_KEY_ITEM_INFO_RECEIVED", 10399)
         self.assertEqual(self.w.rowsWritten(self.box), "+4.7%")
 
+    def test_auction_rows_are_written_once_for_a_page_of_news(self):
+        self.boot()
+        self.equip(s5=99001, s16=2140)
+        self.box = self.w.openAuctionHouse()
+        self.assertEqual(self.browse({"itemID": 10399, "suffix": 1200}, {"itemID": 5191, "suffix": 7}), " | ")
+        self.w.samples[10399], self.w.samples[5191] = self.w.link(10399), self.w.link(5191)
+        self.w.fire("ITEM_KEY_ITEM_INFO_RECEIVED", 10399)
+        self.w.fire("ITEM_KEY_ITEM_INFO_RECEIVED", 5191)
+        # Both arrive in one frame: the list is written again once, in the next.
+        self.assertEqual(len(self.w.timers), 1)
+        self.w.runTimers()
+        self.assertEqual(self.w.rowsWritten(self.box), "+4.7% | +1%")
+
+    def test_auction_house_that_links_no_sample_is_read_by_item(self):
+        self.boot()
+        self.equip(s5=99001)
+        self.lua.execute("C_AuctionHouse.GetItemKeySampleLink = nil")
+        self.box = self.w.openAuctionHouse()
+        self.assertEqual(self.browse(10399), "+4.7%")
+
+    def test_the_arrow_is_shown_again_after_the_client_has_its_say(self):
+        self.boot()
+        self.equip(s16=2140)
+        self.w.bags[5191] = 1
+        self.assertEqual(self.w.openBags(), "Cruel Barb")
+        # The client's button decides for itself a moment later, and hides the arrow.
+        self.lua.execute("""
+            for _, button in ipairs(ContainerFrame1.Items) do
+                button.UpdateItemUpgradeIcon = function(self) self.UpgradeIcon:SetShown(false) end
+            end
+            ContainerFrame1:UpdateItems()
+            for _, button in ipairs(ContainerFrame1.Items) do button:UpdateItemUpgradeIcon() end
+        """)
+        self.assertEqual(self.w.marked(), "Cruel Barb")
+
     # Character panel slots ---------------------------------------------
+
+    def test_slot_advice_stays_when_the_client_draws_the_tooltip_again(self):
+        self.boot()
+        self.equip(s5=99001)
+        advice = "Next upgrade: Blackened Defias Armor|r +4.7%\n  Drop: Edwin VanCleef, Area1581"
+        self.assertEqual(self.w.hoverSlot(5), advice)
+        # Drawn again from the piece's data, with the mouse still on the slot.
+        self.assertEqual(self.w.hoverWorn(5, True), advice)
 
     def test_learning_dual_wield_opens_the_off_hand_to_weapons(self):
         self.boot(**{"class": "WARRIOR", "classID": 1})
@@ -1973,6 +2023,15 @@ class AddonTest(unittest.TestCase):
         self.w.click("Browse")
         self.assertNotIn("Stored Tunic", " ".join(self.journal_page()))
 
+    def test_a_bank_kept_in_tabs_is_seen(self):
+        self.boot(bankBag=12)
+        self.item(99030, name="Stored Tunic", stats={AGI: 10}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.equip(s5=99001)
+        self.w.bank[1] = 99030
+        self.w.fire("BANKFRAME_OPENED")
+        self.w.fire("BANKFRAME_CLOSED")
+        self.assertEqual(self.w.hoverSlot(5).split("|r")[0], "In your bank: Stored Tunic")
+
     def test_a_piece_taken_from_the_bank_is_not_counted_there_too(self):
         self.boot()
         self.bank_tunic()
@@ -1988,6 +2047,7 @@ class AddonTest(unittest.TestCase):
         self.w.bags[99061] = 0
         self.equip(s5=99061)
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.w.runTimers()
         self.assertNotIn("Stored Tunic", self.w.panelRows())
 
     def test_a_banked_piece_the_client_has_not_loaded_is_waited_for(self):
@@ -2170,6 +2230,7 @@ class AddonTest(unittest.TestCase):
         self.open_panel()
         self.equip(s16=5191)
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.w.runTimers()
         self.assertEqual(self.w.panelRows(),
                          "# Chest\nBlackened Defias Armor | +4.7% | Drop: Edwin VanCleef, Area1581")
 
@@ -2207,15 +2268,18 @@ class AddonTest(unittest.TestCase):
         # An empty slot is the weakest of all.
         self.equip(s5=None)
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.w.runTimers()
         self.assertEqual(self.w.panelRows().split("\n")[0], "Empty | 0% of best | Chest - best upgrade +5.8%")
         # So is an empty main hand.
         self.equip(s5=None, s16=None)
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.w.runTimers()
         self.assertTrue(self.w.panelRows().split("\n")[1].startswith("Empty | 0% of best | Main Hand"))
         self.equip(s16=5191)
         # The best there is counts among the three: 11 over the mean of 11, 9 and 7.
         self.equip(s5=10399)
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.w.runTimers()
         self.assertEqual(self.w.panelRows().split("\n")[0], "Blackened Defias Armor | 122% of best | Chest")
 
     def test_weakest_is_not_thrown_by_gear_made_for_another_spec(self):
@@ -2444,6 +2508,7 @@ class AddonTest(unittest.TestCase):
         self.journal_search("")
         self.equip(s5=99001)  # an open journal follows gear changes
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.w.runTimers()
         self.assertIn("Blackened Defias Armor | +4.7% | Chest | Drop: Edwin VanCleef, Area1581",
                       self.journal_page())
         self.w.click("Browse")
@@ -2586,6 +2651,7 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.route(), ["# Area1581 (2)", "Blackened Defias Armor", "Cruel Barb", "# Total: +5.8% in 1 location"])
         self.equip(s16=5191)  # an open route follows gear changes
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.w.runTimers()
         self.assertEqual(self.w.panelRows().split("\n")[-1], "# Total: +5.2% in 1 location")
 
     def test_quest_in_a_chain_says_how_long_and_how_much_is_left(self):
