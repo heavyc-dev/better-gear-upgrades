@@ -158,10 +158,11 @@ function ns.ResetWorn()
     end
 end
 
--- Whether an answer given since the last reset left out a worn piece that had
--- not loaded. Such answers are worth making again once it has.
+-- Whether an answer given since the last reset left out a worn piece, or one
+-- held for the second spec, that had not loaded. Such answers are worth making
+-- again once it has.
 function ns.WornPending()
-    return main.pending
+    return main.pending or second.pending
 end
 
 -- Whether the player can hold a weapon in the off hand, now or at `level`.
@@ -626,7 +627,7 @@ local function BestHeld()
             local fits = false
             for _, s in ipairs(slots or {}) do fits = fits or s == slot end
             if fits and not used[index] and (twoHand == nil or twoHand == (equipLoc == "INVTYPE_2HWEAPON")) then
-                local score, _, _, _, required = Score(link, slot), C_Item.GetItemInfo(link)
+                local score, required = Score(link, slot), select(5, C_Item.GetItemInfo(link))
                 if not score or not required then
                     ctx.pending = true
                 elseif required <= level and (not bestScore or score > bestScore) then
