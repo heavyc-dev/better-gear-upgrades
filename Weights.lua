@@ -537,6 +537,41 @@ local LEVELS = {
 local MISSED = { [ARMS] = 0.29, [PROTECTION_PALADIN] = 0.38, [RETRIBUTION] = 0.39, [COMBAT] = 0.3, [ENHANCEMENT] = 0.26, [FERAL_BEAR] = 0.47 }
 -- END LEVELS
 
+-- What an effect that is no stat is worth, a chance on hit or one to use:
+-- [set] = { [itemID] = as many points of the set's own stat }. Measured with
+-- the simulator at 60 as the share of the build's damage the piece adds past
+-- its stats, and kept where that is surely there: see pipeline/effect_worth.py.
+-- A piece with such an effect that is not here is not judged: see Effects.lua.
+-- BEGIN EFFECTS: written by pipeline/effect_worth.py
+local EFFECTS = {
+    [ARMS] = { [7284] = 15.2, [10725] = 110.8, [11815] = 47.2, [12631] = 16.7, [18383] = 5.7, [19289] = 67, [260205] = 52.2, [274759] = 11.3, [280032] = 31.5 },
+    [FURY] = { [7284] = 27, [10725] = 89.9, [11815] = 11.8, [12631] = 25.9, [12632] = 21, [13965] = 57, [18383] = 11.5, [19289] = 59.4, [22321] = 66.2, [260205] = 52.6, [270226] = 3.8, [274759] = 8.4, [280032] = 35.9 },
+    [FURY_2H] = { [7284] = 13.7, [10725] = 105.8, [12631] = 19.1, [12632] = 10, [13965] = 67.6, [19289] = 57.7, [260205] = 52.8, [274759] = 9.7, [280032] = 29.4 },
+    [RETRIBUTION] = { [744] = 31.5, [7284] = 34.6, [8348] = 20.7, [10455] = 53.3, [10725] = 160.8, [11815] = 34.3, [11819] = 25.4, [12631] = 83.4, [12632] = 82.7, [13171] = 34.2, [13965] = 64.9, [13968] = 8, [14134] = 15, [18383] = 71.5, [19289] = 99.8, [20512] = 14.8, [260205] = 112.7, [270226] = 7.4, [272438] = 9.5, [274759] = 19.9, [274760] = 17.6, [280032] = 54.9, [280071] = 10.5 },
+    [HUNTER_BM] = { [8348] = 5.3, [10455] = 15.3, [10725] = 33.7, [11819] = 12.3, [13171] = 7.7, [18371] = 17.1, [226881] = 11.5, [226883] = 8.6, [260205] = 20.4, [270226] = 2.4, [272438] = 3, [274760] = 5.7, [280032] = 10.7, [280071] = 5.6 },
+    [HUNTER_MM] = { [10455] = 16, [10725] = 18.2, [11819] = 10.9, [13171] = 8, [18371] = 22.4, [260205] = 23, [270226] = 2.4, [272438] = 2.5, [274760] = 5.6, [280032] = 12.9, [280071] = 5.9 },
+    [HUNTER_SV] = { [8348] = 5.4, [10455] = 17, [10725] = 19.3, [11819] = 9.5, [11905] = 2.4, [13171] = 8.8, [18371] = 17.6, [260205] = 22.7, [270226] = 2.4, [272438] = 2.2, [274760] = 5.6, [280032] = 11.8, [280071] = 5.9 },
+    [ASSASSINATION] = { [744] = 12.7, [7284] = 67.2, [8348] = 16.4, [10455] = 42.6, [10725] = 100, [13171] = 21.5, [13965] = 36.3, [19289] = 101.9, [260205] = 91, [274759] = 12.8, [274760] = 12.5, [280032] = 60.5, [280071] = 9 },
+    [COMBAT] = { [744] = 11.2, [7284] = 41.9, [8348] = 11.8, [10455] = 36, [10725] = 86.2, [13171] = 18.5, [13965] = 27.2, [19289] = 94.1, [249470] = 5.1, [260205] = 83.1, [270226] = 3.9, [274759] = 11.3, [274760] = 12.7, [280032] = 42.4, [280071] = 8.3 },
+    [SUBTLETY] = { [744] = 8.5, [7284] = 39.7, [8348] = 10.5, [10455] = 27.9, [10725] = 74.1, [13171] = 15.3, [13965] = 24.7, [19289] = 62, [249470] = 4.2, [260205] = 50.6, [274759] = 7.6, [274760] = 8.8, [280032] = 45.2, [280071] = 7.4 },
+    [SHADOW] = { [10455] = 14.1, [10725] = 20, [11819] = 28.5, [13965] = 6.4, [18371] = 44.5, [19288] = 16.9, [22268] = 9, [272439] = 4.4, [280032] = 13.5 },
+    [ELEMENTAL] = { [744] = 3.6, [8348] = 6.3, [10455] = 14.7, [10725] = 18, [11819] = 18.9, [13171] = 7.9, [13965] = 6.2, [13968] = 16.7, [18371] = 29.1, [19288] = 7, [22268] = 10.3, [260205] = 6.9, [274759] = 3.8, [274760] = 4.5, [280032] = 8.9 },
+    [ENHANCEMENT] = { [744] = 15.8, [7284] = 24.8, [8348] = 15.9, [10455] = 40.8, [10725] = 138.7, [11815] = 28, [11819] = 25.6, [13171] = 21.4, [13968] = 23.6, [18371] = 26.3, [19289] = 89.6, [260205] = 89.3, [274759] = 9.8, [280032] = 54.1 },
+    [ARCANE_MAGE] = { [744] = 3.5, [10455] = 9.6, [10725] = 17.5, [11819] = 10.7, [13171] = 5.1, [18371] = 9.7, [19288] = 28.6, [260205] = 11.3, [280032] = 8.6 },
+    [FIRE_MAGE] = { [744] = 2.9, [10455] = 9.9, [10725] = 13.5, [11819] = 11.4, [13171] = 5.6, [13965] = 2.1, [18371] = 16.2, [19288] = 17, [260205] = 6.8, [280032] = 8.7 },
+    [FROSTFIRE_MAGE] = { [744] = 4.1, [10455] = 10.9, [10725] = 14.1, [11819] = 9.6, [13171] = 6.8, [13965] = 5.5, [18371] = 16.2, [19288] = 7.8, [260205] = 5.9, [272438] = 2, [272439] = 2.2, [274759] = 3.8, [274760] = 5, [280032] = 8 },
+    [FROST_MAGE] = { [744] = 4.3, [10455] = 11.2, [10725] = 15, [11819] = 13.8, [13171] = 4.2, [13965] = 2.8, [18371] = 21.9, [19288] = 11.8, [249469] = 2.4, [260205] = 6.2, [274760] = 4.4, [280032] = 4.2 },
+    [AFFLICTION] = { [10455] = 7.9, [10725] = 11, [11819] = 1.8, [19288] = 2.3, [22268] = 9.2, [260205] = 4, [274760] = 2, [280032] = 10.1 },
+    [AFFLICTION_WRACK] = { [10455] = 8.2, [10725] = 10.3, [11819] = 2.3, [13965] = 3.6, [13968] = 12.1, [18371] = 1.5, [19288] = 1.5, [22268] = 7.7, [280032] = 11.5 },
+    [DEMONOLOGY] = { [10455] = 6.4, [10725] = 11, [22268] = 10.8, [260205] = 4, [280032] = 8.1 },
+    [DEMONOLOGY_FIRE] = { [10455] = 6.2, [10725] = 11, [19288] = 2.4, [22268] = 11.7, [260205] = 3.9, [274760] = 1.5, [280032] = 8.5 },
+    [DEMONOLOGY_SHADOW] = { [10455] = 6.6, [10725] = 11, [22268] = 9.8, [260205] = 4, [280032] = 7.7 },
+    [DESTRUCTION] = { [10455] = 8.6, [10725] = 10.9, [13965] = 2.6, [19288] = 2.8, [22268] = 10.8, [260205] = 4, [274760] = 4.1, [280032] = 8.3 },
+    [BALANCE] = { [8348] = 4.1, [10455] = 10.7, [10725] = 12, [11819] = 11.5, [13965] = 3.4, [18371] = 12.8, [19288] = 20, [22268] = 11.3, [260205] = 6.2, [274760] = 3.3, [280032] = 10.6 },
+    [FERAL] = { [744] = 10.4, [7284] = 31.7, [8345] = 36.5, [8348] = 12.9, [10455] = 34, [10725] = 72.2, [11815] = 7.8, [13171] = 17.3, [18371] = 6.4, [19289] = 33.1, [22321] = 34.9, [260205] = 26.6, [274759] = 10.4, [274760] = 11.8, [280032] = 45.5, [280071] = 10.6 },
+}
+-- END EFFECTS
+
 -- A tree whose builds are too unlike for one set of weights has one for each,
 -- told apart by a talent. VARIANT[class][tree] is given rank(definitionID),
 -- the points in the talent the client knows by that number, and the points
@@ -638,7 +673,8 @@ end
 -- { keys = its GetItemStats keys, weight = its weight, stretches = see CAPS
 -- above } and with no weight under its keys, MISS = how far the weights were
 -- found to lie from the simulator, in percent of the character, KIND = "dagger"
--- or "blade" where that in the main hand makes the build }, scaled so that a point of the
+-- or "blade" where that in the main hand makes the build, EFFECTS = { [itemID]
+-- = what the piece's effect is worth, where that was measured } }, scaled so that a point of the
 -- stat scores are counted in is worth 1.
 -- Nil for a class this addon does not know. `build` is the character's
 -- talents, { rank = function(definitionID), spent = { points in each tree },
@@ -680,7 +716,7 @@ local BY_MAIN_HAND = { [ASSASSINATION] = "dagger", [COMBAT] = "blade" }
 -- and for a name where its stat stops being worth that.
 local function Expand(short, set, caps)
     local weights = { BASE = BASE[short] or 0, LIFE = LIFE[short], GROWTH = GROWTH[unitOf[short]], CAPS = {},
-        MISS = MISSED[short] or 0, KIND = BY_MAIN_HAND[short] }
+        MISS = MISSED[short] or 0, KIND = BY_MAIN_HAND[short], EFFECTS = EFFECTS[short] or {} }
     for name, weight in pairs(set) do
         if DPS_WEIGHTS[name] then
             weights[name] = weight
@@ -795,7 +831,7 @@ local function KeepOnly(class)
     local builds = { WARRIOR = { "twohand" }, WARLOCK = { "wrack", "fire", "shadow" }, MAGE = { "frostfire" },
         DRUID = { "bear" } }
     for _, name in ipairs(builds[class] or {}) do kept[NAMED[name]] = true end
-    for _, by in ipairs({ LEVELS, MISSED, CAPS, BASE, LIFE, unitOf }) do
+    for _, by in ipairs({ LEVELS, MISSED, EFFECTS, CAPS, BASE, LIFE, unitOf }) do
         for set in pairs(by) do
             if not kept[set] then by[set] = nil end
         end

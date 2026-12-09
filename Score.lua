@@ -288,7 +288,8 @@ local function Read(item)
     for stat, value in pairs(plain or {}) do
         stats[stat] = (stats[stat] or 0) + math.max(0, value - (enchant and enchant[stat] or 0))
     end
-    entry = { stats = stats, set = set, enchant = enchant, unique = Unique(tooltip), unscored = unscored }
+    entry = { stats = stats, set = set, enchant = enchant, unique = Unique(tooltip), unscored = unscored,
+        id = GetItemInfoInstant(item) }
     read[key] = entry
     return entry
 end
@@ -324,11 +325,18 @@ local function Worth(stats, slot, weights)
     return score
 end
 
+-- What a piece's effect that is no stat is worth, where the simulator has
+-- measured it for the spec: see EFFECTS in Weights.lua. Nil where it has not.
+local function EffectWorth(entry, weights)
+    local w = weights or Weights()
+    return w and entry.unscored and w.EFFECTS[entry.id] or nil
+end
+
 -- An item's worth to this player in an inventory slot. Nil while the client
 -- has not loaded it.
 local function Score(item, slot)
     local entry = Weights() and Read(item)
-    return entry and Worth(entry.stats, slot)
+    return entry and Worth(entry.stats, slot) + (EffectWorth(entry) or 0)
 end
 
 -- A set as the gear compared with has it. A tooltip tells a set by what is
@@ -516,11 +524,11 @@ local function EquippedScore(slot)
 end
 
 -- Whether a piece has an effect that is no stat, a chance on hit or one to
--- use: what it is worth cannot be told from its stats, and neither can what
--- a piece gains over it. See Effects.lua.
+-- use, that was not measured for the spec either: what it is worth cannot be
+-- told, and neither can what a piece gains over it. See Effects.lua.
 local function Unscored(link)
     local entry = link and Read(link)
-    return entry ~= nil and entry.unscored == true
+    return entry ~= nil and entry.unscored == true and not EffectWorth(entry)
 end
 
 -- What makes two links the same piece: the item and its random suffix, "of
@@ -942,7 +950,7 @@ local function BestHeld()
                 if not entry or not required then
                     ctx.pending = true
                 elseif required <= level and not (entry.unique and taken[Piece(link)]) then
-                    local score = Worth(entry.stats, slot, weights)
+                    local score = Worth(entry.stats, slot, weights) + (EffectWorth(entry, weights) or 0)
                     if not bestScore or score > bestScore then best, bestScore = index, score end
                 end
             end

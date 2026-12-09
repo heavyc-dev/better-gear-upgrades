@@ -759,6 +759,10 @@ end
 
 DAGGER = {"loc": "INVTYPE_WEAPON", "class": 2, "sub": 15}
 DAGGER_TYPE = {"class": 2, "sub": 15}
+# What the addon's verdicts are held to against the simulator's, in tests/fixtures/verdicts.json:
+# the share of those it names that may go the other way, how much of the character such a one may
+# really be, and how far a gain may lie from the real one on average.
+WRONG_SHARE, WRONG_BY, MISS_MEAN = 0.02, 0.01, 0.004
 AGI = "ITEM_MOD_AGILITY_SHORT"
 DPS = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT"
 
@@ -1487,6 +1491,72 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.hoverSlot(5), "")
         # The other slots are judged as ever.
         self.assertEqual(self.w.hoverItem(99006), "Beast Mastery upgrade +4.5%")
+
+    def test_an_effect_the_simulator_measured_is_counted_and_the_piece_judged(self):
+        self.boot()
+        vest = {"loc": "INVTYPE_CHEST", "class": 4, "sub": 2}
+        self.equip(s5=99001, s16=2140)
+        self.item(99212, name="Wound-up Vest", stats={AGI: 10}, plain=["Use: Increases your attack speed for 20 sec."], **vest)
+        self.item(99213, name="Plain Vest", stats={AGI: 10}, **vest)
+        # The weights have what the effect of some pieces was measured to be worth to the spec, in
+        # points of its own stat: here 10 agility, as much again as the vest's stats.
+        self.ns.WeightsFor("HUNTER", 1, None, 19).EFFECTS[99212] = 10
+        plain = self.ns.Compare(self.w.link(99213))[0]
+        self.assertAlmostEqual(self.ns.Compare(self.w.link(99212))[0], plain + 10)
+        self.assertTrue(self.w.hoverItem(99212).startswith("Beast Mastery upgrade +"))
+        # And what is worn in its place is compared with all of it.
+        self.equip(s5=99212, s16=2140)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertEqual(self.w.hoverItem(99213), "")
+        self.assertLess(self.ns.Compare(self.w.link(10399), None, None, True)[0], 0)
+        # The data has such pieces, and only ones the addon offers: a hunter's are in its weights.
+        self.assertGreater(len(list(self.ns.WeightsFor("HUNTER", 1).EFFECTS.keys())), 0)
+
+    def verdicts(self):
+        """Each change of gear the simulator was asked about, as (level, build, the share of the
+        character the addon's weights make it, the share the simulator found, the least share the
+        addon names for the spec at the level, whether a weapon was changed). See
+        pipeline/level_weights.py's verdicts."""
+        import json
+        import sys
+        sys.path.insert(0, str(ADDON / "pipeline"))
+        import measure_worth
+        class_ids = {"WARRIOR": 1, "PALADIN": 2, "HUNTER": 3, "ROGUE": 4, "PRIEST": 5, "SHAMAN": 7, "MAGE": 8,
+                     "WARLOCK": 9, "DRUID": 11}
+
+        def score(carried, weights):
+            stats, weapons = ({int(key): value for key, value in part.items()} for part in carried[:2])
+            return measure_worth.gear_score(stats, weapons, weights)
+
+        out = []
+        for level, builds in json.loads((ADDON / "tests" / "fixtures" / "verdicts.json").read_text(encoding="utf-8")).items():
+            for build, found in builds.items():
+                cls, tree, variant = found["spec"]
+                # The addon keeps only the weights of the class played.
+                self.boot(**{"class": cls, "classID": class_ids[cls]})
+                weights = self.ns.WeightsFor(cls, tree, variant, int(level))
+                worn = score(found["worn"], weights)
+                # A tank's worth is told by their health, which the simulator's stands for here.
+                whole = found["worth"] if weights.LIFE else worn + (weights.NONE or weights.BASE)
+                least = max(0.005, 2 * weights.MISS / 100)
+                out += [(int(level), build, (score(swap, weights) - worn) / whole, swap[2], least,
+                         swap[1] != found["worn"][1]) for swap in found["swaps"]]
+        return out
+
+    def test_what_is_said_of_a_change_of_gear_is_what_the_simulator_finds(self):
+        verdicts = self.verdicts()
+        self.assertGreater(len(verdicts), 2000)
+        named = [one for one in verdicts if abs(one[2]) >= one[4]]
+        self.assertGreater(len(named), len(verdicts) / 3)
+        # Of the changes the addon would call an upgrade or a downgrade, those the simulator finds
+        # to go the other way: few, and none by much but a weapon, whose speed and kind the addon
+        # does not score.
+        wrong = [one for one in named if one[2] * one[3] < 0]
+        self.assertLess(len(wrong), len(named) * WRONG_SHARE, wrong)
+        self.assertEqual([one for one in wrong if abs(one[3]) >= WRONG_BY and not one[5]], [])
+        # And the size it gives a change is near the size it has: on average within MISS_MEAN
+        # of the character.
+        self.assertLess(sum(abs(one[2] - one[3]) for one in verdicts) / len(verdicts), MISS_MEAN)
 
     def test_an_enchant_on_what_is_worn_counts_and_is_lost_with_it(self):
         self.boot()
