@@ -86,6 +86,17 @@ local MAX_LOADING = 40
 -- [itemID] = when it was asked for, for an item not answered for yet.
 local loading = {}
 
+-- An item the client never answers for must not keep a list waiting: while
+-- any is waited for, look once more when the time of those asked for runs out.
+local function TimeLoads()
+    if timeoutQueued then return end
+    timeoutQueued = true
+    C_Timer.After(LOAD_TIMEOUT, function()
+        timeoutQueued = nil
+        ns.RefreshPanel(true)
+    end)
+end
+
 -- How many more items the client can be asked for now.
 local function RoomToLoad(now)
     local room = MAX_LOADING
@@ -533,20 +544,12 @@ function ns.SlotUpgrades(slot, scope)
             if not requested[id] and room > 0 then
                 requested[id], loading[id], room = now, now, room - 1
                 C_Item.RequestLoadItemDataByID(id)
-                -- An item the client never answers for must not keep a list
-                -- waiting: look once more when its time is up.
-                if not timeoutQueued then
-                    timeoutQueued = true
-                    C_Timer.After(LOAD_TIMEOUT, function()
-                        timeoutQueued = nil
-                        ns.RefreshPanel(true)
-                    end)
-                end
             end
             -- Waited for: one yet to be asked for, and one asked for that
             -- has neither been answered nor run out of time.
             if not requested[id] or (not answered[id] and now - requested[id] < LOAD_TIMEOUT) then
                 waiting[#waiting + 1] = entry
+                TimeLoads()
             end
         else
             local gain = ns.Compare(link, slot, ahead and math.max(level, entry[3]) or nil, all)

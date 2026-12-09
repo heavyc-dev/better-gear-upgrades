@@ -1837,6 +1837,23 @@ class AddonTest(unittest.TestCase):
         self.assertTrue(self.w.shows("No known upgrades"))
         self.assertFalse(self.w.shows("Loading..."))
 
+    def test_an_item_asked_for_later_that_never_comes_stops_being_waited_on(self):
+        self.boot()
+        self.equip(s16=2140, s5=99001)
+        self.w.loaded[5191] = False
+        self.open_panel()
+        # Five seconds on, the lists are made again and another item is asked for, while the
+        # first is still waited on.
+        self.w.now = 5
+        self.w.loaded[10399] = False
+        self.w.fire("QUEST_ACCEPTED")
+        self.w.now = 11
+        self.w.runTimers()
+        self.assertTrue(self.w.shows("Loading..."))  # the second has had six seconds
+        self.w.now = 16
+        self.w.runTimers()
+        self.assertFalse(self.w.shows("Loading..."))
+
     def test_panel_says_so_when_there_is_nothing(self):
         self.boot()
         self.equip(s16=5191, s5=10399)
