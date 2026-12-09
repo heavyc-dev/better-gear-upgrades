@@ -266,7 +266,7 @@ local function Read(item)
     if not listed then return nil end
     local tooltip = C_TooltipInfo.GetHyperlink and C_TooltipInfo.GetHyperlink(item)
         or C_TooltipInfo.GetItemByID(GetItemInfoInstant(item))
-    local effects, set, plain = ns.Effects(tooltip, listed)
+    local effects, set, plain, unscored = ns.Effects(tooltip, listed)
     local stats = {}
     for stat, value in pairs(listed) do stats[stat] = value end
     for stat, value in pairs(effects) do stats[stat] = (stats[stat] or 0) + value end
@@ -278,7 +278,7 @@ local function Read(item)
     for stat, value in pairs(plain or {}) do
         stats[stat] = (stats[stat] or 0) + math.max(0, value - (enchant and enchant[stat] or 0))
     end
-    entry = { stats = stats, set = set, enchant = enchant, unique = Unique(tooltip) }
+    entry = { stats = stats, set = set, enchant = enchant, unique = Unique(tooltip), unscored = unscored }
     read[key] = entry
     return entry
 end
@@ -505,6 +505,14 @@ local function EquippedScore(slot)
     return score
 end
 
+-- Whether a piece has an effect that is no stat, a chance on hit or one to
+-- use: what it is worth cannot be told from its stats, and neither can what
+-- a piece gains over it. See Effects.lua.
+local function Unscored(link)
+    local entry = link and Read(link)
+    return entry ~= nil and entry.unscored == true
+end
+
 -- What makes two links the same piece: the item and its random suffix, "of
 -- the Bear" or "of the Monkey". Enchants and the rest do not.
 local function Piece(item)
@@ -722,6 +730,7 @@ local function PairGain(main, off)
     local mainScore, offScore = Score(main, MAINHAND), Score(off, OFFHAND)
     local wornMain, wornOff = EquippedScore(MAINHAND), EquippedScore(OFFHAND)
     if not (mainScore and offScore and wornMain and wornOff) then return nil end
+    if Unscored(main) or Unscored(off) or Unscored(Worn(MAINHAND)) or Unscored(Worn(OFFHAND)) then return nil end
     if HoldsTwoHander() and Holding(false) ~= Holding(true) then
         -- Two weapons where a two-hander was are another build: see Rebuilt.
         return Rebuilt(false, main, off)
@@ -786,6 +795,8 @@ function ns.Compare(item, slot, level, either)
     local slots, equipLoc = ns.SlotsFor(item, level)
     if not slots then return nil end
     if not Score(item, slots[1]) then return nil end
+    -- A piece worth an effect its stats do not show cannot be judged.
+    if Unscored(item) then return nil end
 
     local twoHanded = HoldsTwoHander()
     -- A slot that holds the same piece is not compared: the piece is another
@@ -808,6 +819,7 @@ function ns.Compare(item, slot, level, either)
             if equipLoc == "INVTYPE_2HWEAPON" then
                 local main, off = EquippedScore(MAINHAND), EquippedScore(OFFHAND)
                 if main and off then replaced = main + off end
+                if Unscored(Worn(MAINHAND)) or Unscored(Worn(OFFHAND)) then replaced, known = nil, false end
             elseif s == OFFHAND and twoHanded then
                 -- Nothing goes in the off hand beside a two-hander.
                 known = false
@@ -817,6 +829,8 @@ function ns.Compare(item, slot, level, either)
                 -- to score. Against a worn trinket that scores nothing,
                 -- nothing can be claimed.
                 if replaced == 0 and TRINKET[s] and Worn(s) then replaced = nil end
+                -- Nor against a piece worth an effect its stats do not show.
+                if Unscored(Worn(s)) then replaced, known = nil, false end
             end
             -- Whether a two-hander is in the main hand once the piece is on.
             local twoHand = equipLoc == "INVTYPE_2HWEAPON" or (s ~= MAINHAND and twoHanded)

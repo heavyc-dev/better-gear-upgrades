@@ -2,6 +2,10 @@
 -- an "Equip:" effect worth a known amount of a stat, and the bonuses of a set.
 -- The effects are known by their English wording, so in another language
 -- they count for nothing, as every effect did before.
+--
+-- An effect that is not a stat, a chance on hit, something to use, or an
+-- "Equip:" line of no known wording, is said to be there: what such a piece
+-- is worth cannot be told from its stats, and nothing is claimed of it.
 local _, ns = ...
 
 -- One of the client's format strings as a pattern: "(%d) Set: %s" is matched
@@ -16,6 +20,8 @@ end
 ns.Pattern = Pattern
 
 local EQUIP = Pattern((ITEM_SPELL_TRIGGER_ONEQUIP or "Equip:") .. " %s")
+-- How the lines of an effect that is used, and of one that has a chance on a hit, begin.
+local USE, PROC = ITEM_SPELL_TRIGGER_ONUSE or "Use:", ITEM_SPELL_TRIGGER_ONPROC or "Chance on hit:"
 -- "Feralheart Raiment (2/8)": the set, and how many of its pieces are worn.
 local SET_NAME = Pattern(ITEM_SET_NAME or "%s (%d/%d)")
 -- A bonus the player has, and one that takes that many pieces.
@@ -127,23 +133,43 @@ for _, school in ipairs({ "arcane", "fire", "frost", "holy", "nature", "shadow" 
     table.insert(PLAIN, { "^%+" .. N .. " " .. school .. " spell damage", nil, "SCHOOL_" .. school:upper(), 1 })
 end
 
+-- "Equip:" effects that do nothing for what a character is worth in a fight:
+-- a piece is no harder to judge for having one.
+local IDLE = {
+    "^restores %d+ health per 5 sec", "^restores %d+ health every 5 sec", "^%+%d+ %a+ resistance",
+    "^increases your lockpicking skill", "^increased fishing", "^increased mining", "^increased herbalism",
+    "^increased skinning", "^fishing skill", "^increases swim speed", "^allows underwater breathing",
+    "^increases mount speed", "^increases your effective stealth level", "^increases your stealth detection",
+}
+
 -- Add to `stats` what an effect is worth in stats, when it is one that is
 -- known. `listed` holds the stats the client lists for the item, and `rules`
--- the wordings to know it by, RULES without.
+-- the wordings to know it by, RULES without. Returns whether the effect is
+-- of a known wording, a stat under a condition or an idle one among them.
 local function Add(stats, effect, listed, rules)
     effect = effect:lower()
+    local begun = false
     for _, rule in ipairs(rules or RULES) do
         local first, second, rest = effect:match(rule[1] .. "(.*)$")
         if not rule[5] or rule[7] then second, rest = first, second end
         if first and Ends(rest) then
             for _, stat in ipairs(listed and (rule[2] or { rule[3] }) or {}) do
-                if listed[stat] then return end
+                if listed[stat] then return true end
             end
             stats[rule[3]] = (stats[rule[3]] or 0) + first * rule[4]
             if rule[5] then stats[rule[5]] = (stats[rule[5]] or 0) + second * rule[6] end
-            return
+            return true
+        elseif first then
+            -- Perhaps the stat with a condition, counted for nothing and with
+            -- nothing hidden, unless a wording further on is the whole of it.
+            begun = true
         end
     end
+    if begun then return true end
+    for _, idle in ipairs(IDLE) do
+        if effect:find(idle) then return true end
+    end
+    return false
 end
 
 -- How many pieces each bonus of a set takes, as far as tooltips have shown
@@ -172,7 +198,8 @@ function ns.SetBonusPieces(name, bonus)
 end
 
 -- What an item's tooltip adds to the stats the client lists for it.
---   stats, set, plain = ns.Effects(tooltipData, listed)
+--   stats, set, plain, unscored = ns.Effects(tooltipData, listed)
+-- unscored is true for a piece with an effect that is no stat: see the top.
 -- stats is { [GetItemStats key] = amount } for its "Equip:" effects. plain is
 -- the same for the lines that are a stat with no "Equip:", see PLAIN: an
 -- enchant's line reads as one of those too, so they are kept apart. set is
@@ -183,13 +210,15 @@ end
 -- those of the bonuses one more piece would bring, later = { [pieces] =
 -- those of the bonuses that take that many, more than one more } }.
 function ns.Effects(tooltipData, listed)
-    local stats, set, plain = {}, nil, {}
+    local stats, set, plain, unscored = {}, nil, {}, nil
     for _, line in ipairs(tooltipData and tooltipData.lines or {}) do
         local text = line.leftText or ""
         local effect = text:match(EQUIP)
         local name, worn = text:match(SET_NAME)
         if effect then
-            Add(stats, effect, listed)
+            if not Add(stats, effect, listed) then unscored = true end
+        elseif text:sub(1, #USE) == USE or text:sub(1, #PROC) == PROC then
+            unscored = true
         elseif not set and text:find("^%+") then
             Add(plain, text, listed, PLAIN)
         elseif name and not set then
@@ -216,5 +245,5 @@ function ns.Effects(tooltipData, listed)
             end
         end
     end
-    return stats, set, plain
+    return stats, set, plain, unscored
 end

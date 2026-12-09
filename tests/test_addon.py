@@ -1413,8 +1413,8 @@ class AddonTest(unittest.TestCase):
         self.item(99201, name="Listed Vest", stats={AGI: 10, "ITEM_MOD_HIT_RATING_SHORT": 10},
                   effects=["Improves your chance to hit by 1%."], **vest)
         self.assertEqual(self.w.hoverItem(99201), "Beast Mastery upgrade +3.2%")
-        # An effect that is no stat counts for nothing.
-        self.item(99202, name="Odd Vest", stats={AGI: 10}, effects=["Your pet grows larger."], **vest)
+        # An effect that does nothing in a fight counts for nothing, and hides nothing.
+        self.item(99202, name="Angler's Vest", stats={AGI: 10}, effects=["Increased Fishing +5."], **vest)
         self.assertEqual(self.w.hoverItem(99202), "Beast Mastery upgrade +1.5%")
         # Nor does a stat with a condition, though it begins as one that counts.
         self.item(99203, name="Slayer's Vest", stats={AGI: 10}, effects=["+30 Attack Power against Undead."], **vest)
@@ -1423,6 +1423,29 @@ class AddonTest(unittest.TestCase):
         self.item(99204, name="Forester's Vest", stats={AGI: 10},
                   effects=["+30 Attack Power. This effect is tripled in forest and grassland areas."], **vest)
         self.assertEqual(self.w.hoverItem(99204), "Beast Mastery upgrade +3%")
+
+    def test_a_piece_worth_an_effect_that_is_no_stat_is_not_judged(self):
+        self.boot()
+        vest = {"loc": "INVTYPE_CHEST", "class": 4, "sub": 2}
+        sword = {"loc": "INVTYPE_WEAPON", "class": 2, "sub": 7}
+        self.equip(s5=99001, s16=2140)
+        # An effect of no known wording, a chance on hit, and something to use: what each is worth is
+        # not in its stats, and by its stats alone the piece would be called an upgrade or not, wrongly.
+        self.item(99210, name="Odd Vest", stats={AGI: 10}, effects=["Your pet grows larger."], **vest)
+        self.item(99211, name="Flaming Sword", stats={DPS: 6.0}, plain=["Chance on hit: Blasts a target for 40 Fire damage."], **sword)
+        self.item(99212, name="Wound-up Vest", stats={AGI: 10}, plain=["Use: Increases your attack speed for 20 sec."], **vest)
+        for item_id in (99210, 99211, 99212):
+            self.assertEqual(self.w.hoverItem(item_id), "", item_id)
+            self.assertIsNone(self.ns.Compare(self.w.link(item_id), None, None, True))
+        self.assertEqual(self.w.merchant(self.lua.table_from([99210, 10399])), " | +4.7%")
+        # Nor is anything claimed over such a piece when it is the one worn.
+        self.equip(s5=99210, s16=99211)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertEqual(self.w.hoverItem(10399), "")
+        self.assertEqual(self.w.hoverItem(5191), "")
+        self.assertEqual(self.w.hoverSlot(5), "")
+        # The other slots are judged as ever.
+        self.assertEqual(self.w.hoverItem(99006), "Beast Mastery upgrade +4.5%")
 
     def test_an_enchant_on_what_is_worn_counts_and_is_lost_with_it(self):
         self.boot()
@@ -1541,7 +1564,7 @@ class AddonTest(unittest.TestCase):
         def plain(*lines, listed=None):
             tip = self.lua.table_from({"lines": self.lua.table_from(
                 [self.lua.table_from({"leftText": line}) for line in lines])})
-            _, _, found = self.ns.Effects(tip, self.lua.table_from(listed or {}))
+            _, _, found, _ = self.ns.Effects(tip, self.lua.table_from(listed or {}))
             return dict(found)
 
         damage, healing = "ITEM_MOD_SPELL_DAMAGE_DONE_SHORT", "ITEM_MOD_SPELL_HEALING_DONE_SHORT"
