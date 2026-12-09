@@ -16,6 +16,9 @@ local UPGRADE_FOR, DOWNGRADE_FOR = "%s upgrade", "%s downgrade"
 local BEST_HELD = "%s: best you hold"
 -- For a piece that takes a level the player has yet to reach: "Arms upgrade at level 21".
 local AT_LEVEL = "%s at level %d"
+-- For a weapon of a kind the class can use and the character has yet to be
+-- taught: "Arms upgrade once Polearm is trained".
+local ONCE_TRAINED = "%s once %s is trained"
 -- Under the line, for a piece that fits two slots: which of the two worn it was compared with.
 local IN_PLACE_OF = "In place of %s"
 -- Under that, for a weapon that does best in the main hand with what is there
@@ -29,6 +32,8 @@ local MORE_OF_SET = "%d more of the set"
 local ENCHANT_LOST = "Enchant lost"
 -- What sets a line that explains the one above it in from the edge.
 local INDENT = "  "
+-- The class of item that weapons are.
+local WEAPON = 2
 -- How long after items load, or after an event that comes in bursts, the open
 -- lists are drawn again.
 local REFRESH_DELAY, SETTLE_DELAY = 0.2, 0.5
@@ -63,15 +68,18 @@ end
 -- The lines for the spec everything is scored as. `level` is the level the
 -- piece takes, when the player has yet to reach it. `made`: the piece is what
 -- a recipe or a trainer's crafting spell makes.
-local function MainLines(Row, Detail, link, level, made)
+local function MainLines(Row, Detail, link, level, made, untrained)
     local gain, slot, choice, enchant, moved = ns.Compare(link, nil, level, true)
     if not gain then return end
+    -- A weapon to be trained for is worth saying only when it is worth training for.
+    if untrained and gain < 0 then return end
     -- A downgrade only for a piece the player holds, in bags or bank, or is
     -- deciding whether to make. Most gear seen anywhere else is worse than
     -- what is worn, and saying so is noise.
     if gain < 0 and not made and C_Item.GetItemCount(C_Item.GetItemInfoInstant(link), true) == 0 then return end
     local word = (gain < 0 and DOWNGRADE_FOR or UPGRADE_FOR):format(ns.ScoredAs())
     if level then word = AT_LEVEL:format(word, level) end
+    if untrained then word = ONCE_TRAINED:format(word, untrained) end
     Row(word, ns.GainText(gain), gain < 0 and RED_FONT_COLOR or GREEN_FONT_COLOR)
     -- A ring, a trinket or a weapon for either hand: say which one it was
     -- compared with, since that is the one to take off. Or, when that one
@@ -103,11 +111,16 @@ end
 local function PieceLines(tooltip, link, data, made, worn)
     -- A level yet to be reached is met by leveling: the piece is judged as
     -- it will be then, against what is worn now.
-    if ns.Unusable(data, true) then return end
+    -- So is a kind of weapon the class can use, by training: it is said
+    -- what the piece will gain then, for the spec played.
+    local unusable, kind = ns.Unusable(data, true)
+    local untrained = unusable and kind and select(6, C_Item.GetItemInfoInstant(link)) == WEAPON and kind or nil
+    if unusable and not untrained then return end
     local required = select(5, C_Item.GetItemInfo(link))
     local level = required and required > UnitLevel("player") and required or nil
     local Row, Detail = Block(tooltip)
-    if not worn then MainLines(Row, Detail, link, level, made) end
+    if not worn then MainLines(Row, Detail, link, level, made, untrained) end
+    if untrained then return end
     -- The second spec comes last, under everything said for the one played.
     -- A piece the player holds says where it stands for that spec whatever
     -- it is: with only upgrades said, the gear kept for the second spec read

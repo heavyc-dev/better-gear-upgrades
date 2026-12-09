@@ -1118,11 +1118,26 @@ class AddonTest(unittest.TestCase):
         # Worse than one trinket, and the other cannot be scored: nothing can be claimed.
         self.assertEqual(self.w.hoverItem(99021), "")
 
-    def test_no_line_for_a_kind_of_weapon_the_character_has_not_trained(self):
+    def test_a_kind_of_weapon_yet_to_be_trained_says_what_it_will_gain(self):
         self.boot(**{"class": "WARRIOR", "classID": 1})
         self.item(99041, name="Halberd", stats={DPS: 40.0}, untrained="Polearm",
                   loc="INVTYPE_2HWEAPON", **{"class": 2, "sub": 6})
-        self.assertEqual(self.w.hoverItem(99041), "")
+        self.item(99043, name="Blunt Halberd", stats={DPS: 10.0}, untrained="Polearm",
+                  loc="INVTYPE_2HWEAPON", **{"class": 2, "sub": 6})
+        self.equip(s16=99002)  # a two-hander of 30 dps
+        # A warrior can learn polearms: the line says what the halberd gains once they have.
+        self.assertEqual(self.w.hoverItem(99041), "Arms upgrade once Polearm is trained +27%")
+        # One not worth learning them for says nothing, held or not.
+        self.w.bags[99043] = 1
+        self.assertEqual(self.w.hoverItem(99043), "")
+        # It is not yet a piece to put on: no arrow in the bags, and nothing on a merchant's button.
+        self.w.bags[99041] = 1
+        self.assertEqual(self.w.openBags(), "")
+        self.assertEqual(self.w.merchant(self.lua.table_from([99041])), "")
+        # A requirement of another kind is not one a trainer meets.
+        self.item(99044, name="Sergeant's Halberd", stats={DPS: 40.0}, untrained="Polearm", requires="Requires Sergeant",
+                  loc="INVTYPE_2HWEAPON", **{"class": 2, "sub": 6})
+        self.assertEqual(self.w.hoverItem(99044), "")
 
     def test_off_hand_weapon_needs_dual_wield(self):
         self.boot(**{"class": "WARRIOR", "classID": 1})
@@ -1744,6 +1759,48 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.roll(10399), "+4.7%")
         self.assertEqual(self.w.roll(2140), "")  # the window is used again: nothing left from the last roll
         self.assertEqual(self.w.roll(1275), "")  # mail, on a hunter under 40
+
+    def test_loot_roll_says_an_upgrade_for_the_second_spec_too(self):
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        vest = {"loc": "INVTYPE_CHEST", "class": 4, "sub": 2}
+        self.item(99051, name="Stouter Vest", stats={"ITEM_MOD_STAMINA_SHORT": 14}, **vest)
+        self.item(99052, name="Strong Vest", stats={"ITEM_MOD_STRENGTH_SHORT": 20}, **vest)
+        self.item(99053, name="Stout and Strong Vest", **vest,
+                  stats={"ITEM_MOD_STRENGTH_SHORT": 30, "ITEM_MOD_STAMINA_SHORT": 10})
+        self.equip(s5=99052)
+        # No second spec chosen: only the spec played is spoken for.
+        self.assertEqual(self.w.roll(99051), "")
+        self.w.choose(self.w.grouping, "Also show for > Protection")
+        self.assertEqual(self.w.roll(99051), "Protection +14%")
+        self.assertEqual(self.w.roll(99053), "+19%  Protection +23%")
+        # A merchant's wares are judged for the spec played alone.
+        self.assertEqual(self.w.merchant(self.lua.table_from([99051, 99053])), " | +19%")
+
+    def test_gear_offered_for_the_next_level_is_marked_as_in_the_bags(self):
+        self.boot(level=18)
+        self.equip(s16=2140)
+        self.assertEqual(self.w.hoverItem(5191), "Beast Mastery upgrade at level 19 +1.1%")
+        self.assertEqual(self.w.merchant(self.lua.table_from([5191])), "+1.1%")
+        self.assertEqual(self.w.roll(5191), "+1.1%")
+
+    def test_offered_gear_is_judged_once_until_something_changes(self):
+        self.boot()
+        self.equip(s5=99001, s16=2140)
+        self.lua.execute("""
+            world.linkReads = 0
+            local read = C_TooltipInfo.GetHyperlink
+            C_TooltipInfo.GetHyperlink = function(...) world.linkReads = world.linkReads + 1 return read(...) end
+        """)
+        wares = self.lua.table_from([10399, 2140, 99001])
+        self.assertEqual(self.w.merchant(wares), "+4.7% |  | ")
+        # Drawn again, as a merchant's window is at every turn, nothing is read again.
+        reads = self.w.linkReads
+        for _ in range(3):
+            self.assertEqual(self.w.merchant(wares), "+4.7% |  | ")
+        self.assertEqual(self.w.linkReads, reads)
+        self.equip(s5=10399, s16=2140)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertEqual(self.w.merchant(wares), " |  | ")
 
     def test_a_roll_window_bound_before_the_addon_loaded_is_written_on_once(self):
         self.boot()
@@ -2482,14 +2539,14 @@ class AddonTest(unittest.TestCase):
             "Taskmaster Axe | -6 (-2.7%) | Chest | Drop: Sneed, Area1581",
         ]
         # 5202 is a real Deadmines drop. A trinket that cannot be compared has no number.
-        self.assertEqual(self.journal_page(), ["Butcher's Vest | +9.5% | Chest | Level 20 - Drop: Razorclaw the Butcher, Area209", "Lavishly Jeweled Ring | -1% | Chest | Drop: Gilnid, Area1581", "Rockslicer | -2% | Chest | Drop: Rhahk'Zor, Area1581", "Taskmaster Axe | -3% | Chest | Drop: Sneed, Area1581", "Corsair's Charm |  | Trinket | Drop: Edwin VanCleef, Area1581", "Cruel Barb | +1.5% | Main Hand | Drop: Edwin VanCleef, Area1581"])
+        self.assertEqual(self.journal_page(), ["Butcher's Vest | +9.5% | Chest - Level 20 | Drop: Razorclaw the Butcher, Area209", "Lavishly Jeweled Ring | -1% | Chest | Drop: Gilnid, Area1581", "Rockslicer | -2% | Chest | Drop: Rhahk'Zor, Area1581", "Taskmaster Axe | -3% | Chest | Drop: Sneed, Area1581", "Corsair's Charm |  | Trinket | Drop: Edwin VanCleef, Area1581", "Cruel Barb | +1.5% | Main Hand | Drop: Edwin VanCleef, Area1581"])
         self.assertEqual(journal.pageText.text, "Page 1 / 1")
         # The stand-in client names only these slots.
         self.assertEqual(self.w.choose(self.w.journalSlots, "Chest"), "[All slots], Chest, Finger, Trinket, Main Hand")
-        self.assertEqual(self.journal_page(), ["Butcher's Vest | +9.5% | Chest | Level 20 - Drop: Razorclaw the Butcher, Area209", "Lavishly Jeweled Ring | -1% | Chest | Drop: Gilnid, Area1581", "Rockslicer | -2% | Chest | Drop: Rhahk'Zor, Area1581", "Taskmaster Axe | -3% | Chest | Drop: Sneed, Area1581"])
+        self.assertEqual(self.journal_page(), ["Butcher's Vest | +9.5% | Chest - Level 20 | Drop: Razorclaw the Butcher, Area209", "Lavishly Jeweled Ring | -1% | Chest | Drop: Gilnid, Area1581", "Rockslicer | -2% | Chest | Drop: Rhahk'Zor, Area1581", "Taskmaster Axe | -3% | Chest | Drop: Sneed, Area1581"])
         # The tabs choose which of the gear to show.
         journal.tabs[1].scripts.OnClick(journal.tabs[1])
-        self.assertEqual(self.journal_page(), ["Butcher's Vest | +9.5% | Chest | Level 20 - Drop: Razorclaw the Butcher, Area209"])
+        self.assertEqual(self.journal_page(), ["Butcher's Vest | +9.5% | Chest - Level 20 | Drop: Razorclaw the Butcher, Area209"])
         self.w.choose(self.w.journalSlots, "All slots")
         self.assertEqual([row.split(" | ")[0] for row in self.journal_page()], ["Butcher's Vest", "Cruel Barb"])
         # Upgrades and All gear are the only two: Upgrades already marks a piece for a later level.

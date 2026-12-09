@@ -46,7 +46,7 @@ local LABEL = {
     V = BATTLE_PET_SOURCE_3 or "Vendor",
     D = BATTLE_PET_SOURCE_1 or "Drop",
     O = BATTLE_PET_SOURCE_1 or "Drop",
-    C = "Crafted",
+    C = BATTLE_PET_SOURCE_4 or "Crafted",
 }
 -- The professions that make gear, by the number the data has for each, with
 -- the spell of each of its ranks: Apprentice to Artisan.
@@ -758,14 +758,14 @@ function Pair()
     -- by itself, so it is not added to a change to the off hand: what it
     -- gains with the off hand left as it is, is. One piece cannot be in both
     -- hands, so the off hand's is the best that is not the main hand's.
-    local offs = ns.SlotUpgrades(OFFHAND)
+    local offUpgrades = ns.SlotUpgrades(OFFHAND)
     local function OffGain(except)
-        for _, upgrade in ipairs(offs) do
+        for _, upgrade in ipairs(offUpgrades) do
             if upgrade[1] ~= except then return upgrade[5] end
         end
         return 0
     end
-    local alone = offs[1] and offs[1][5] or 0
+    local alone = offUpgrades[1] and offUpgrades[1][5] or 0
     for _, upgrade in ipairs((ns.SlotUpgrades(MAINHAND))) do
         if upgrade.moved then
             alone = math.max(alone, upgrade[5], upgrade.stays and upgrade.stays + OffGain(upgrade[1]) or 0)

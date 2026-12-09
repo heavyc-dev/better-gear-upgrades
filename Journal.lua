@@ -13,6 +13,9 @@ local NAME, TITLE = "BetterGearUpgradesJournal", "Gear Journal"
 -- The title when the gear is weighed for the second spec: "Gear Journal: Protection".
 local SCORED = "%s: %s"
 local ALL_SLOTS, NOT_FOUND = "All slots", "Nothing found"
+-- A slot's name with the level a piece takes, when that is not yet the
+-- player's, written as the Upgrades panel writes a place's: "Chest - Level 21".
+local AT_LEVEL = "%s - %s %d"
 local LOADING = SEARCH_LOADING_TEXT or "Loading..."
 local LEVEL_WORD = LEVEL or "Level"
 local PAGE_OF = PAGE_NUMBER_WITH_MAX or "Page %d / %d"
@@ -37,7 +40,8 @@ local HEIGHT = PAGE_TOP + PER_PAGE / 2 * LINE + FOOT * 2
 -- name, what it is for, icon, and which gear it keeps. `gain` is negative for
 -- a piece worth less than what is worn.
 local TABS = {
-    { "Upgrades", "Only gear worth more than what you wear.", "Interface\\Icons\\Spell_ChargePositive",
+    { "Upgrades", "Only gear worth more than what you wear, to be had now or within a few levels.",
+        "Interface\\Icons\\Spell_ChargePositive",
         function(gain) return gain > 0 end },
     { "All gear", "Everything you can wear, now or within a few levels.", "Interface\\Icons\\INV_Misc_Book_09",
         function() return true end },
@@ -155,7 +159,7 @@ local function Render()
             local name, _, quality = C_Item.GetItemInfo(itemID)
             local color = ITEM_QUALITY_COLORS[quality]
             row.itemID, row.slotID = itemID, upgrade[1]
-            row.whence = upgrade[8] and (LEVEL_WORD .. " " .. upgrade[8] .. " - " .. upgrade[4]) or upgrade[4]
+            row.whence = upgrade[4]
             row.icon:SetTexture(C_Item.GetItemIconByID(itemID))
             row.name:SetText(upgrade.pair or name or upgrade[5])
             if color then
@@ -165,14 +169,18 @@ local function Render()
             end
             row.gain:SetText(upgrade[3])
             row.gain:SetTextColor((gain < 0 and RED_FONT_COLOR or GREEN_FONT_COLOR):GetRGB())
-            row.slot:SetText(ns.SLOT_NAME[upgrade[1]])
+            local slotName = ns.SLOT_NAME[upgrade[1]]
+            row.slot:SetText(upgrade[8] and AT_LEVEL:format(slotName or "", LEVEL_WORD, upgrade[8]) or slotName)
             row.source:SetText(row.whence)
         end
     end
     pageText:SetText(PAGE_OF:format(page, pages))
     previous:SetEnabled(page > 1)
     following:SetEnabled(page < pages)
-    status:SetText(#list > 0 and "" or (loading and LOADING or NOT_FOUND))
+    -- With nothing looked for, the first tab has no upgrades to show, as the
+    -- Upgrades panel says it; a search or a slot chosen found nothing.
+    local none = (tab == 1 and wanted == "" and chosen == 0) and ns.NO_UPGRADES or NOT_FOUND
+    status:SetText(#list > 0 and "" or (loading and LOADING or none))
 end
 
 local function Contains(text)

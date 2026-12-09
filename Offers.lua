@@ -24,6 +24,12 @@ local function Soon(look, delay)
     end)
 end
 
+-- On a loot roll, what the piece gains for the second spec, after what it
+-- gains for the one played or alone: "+3%  Protection +5%", "Protection +5%".
+local ALSO_FOR, ONLY_FOR = "%s  %s %s", "%s %s"
+-- [link] = whether the character meets what the piece requires, but for its level.
+local usables = {}
+
 -- [itemID] = { [look] = true }: the open windows to look at again when the
 -- client has loaded an item they offer.
 local waiting = {}
@@ -40,11 +46,45 @@ function ns.OfferLoaded(itemID, success)
     for look in pairs(looks) do Soon(look, 0) end
 end
 
+-- [link] = what the piece gains for the spec played, as text, or false for
+-- no upgrade. Kept until something makes every answer stale: a window is
+-- written again each time the client draws it, and the answer seldom changes.
+local gains = {}
+
+-- A piece that takes a level the player has yet to reach is judged as it will
+-- be then, against what is worn now, as its tooltip and the arrow on a bag
+-- slot judge it. Its tooltip is read, for a requirement the character does
+-- not meet, only when it is an upgrade: most gear offered is not.
+local function Judge(link, second)
+    local required = select(5, C_Item.GetItemInfo(link))
+    local level = required and required > UnitLevel("player") and required or nil
+    local text = gains[link]
+    if text == nil then
+        local gain = ns.Compare(link, nil, level)
+        text = gain and gain > 0 and ns.GainText(gain) or false
+        gains[link] = text
+    end
+    -- For the second spec too, where that is asked for: "Protection +5%".
+    local spec, also
+    if second then spec, also = ns.CompareSecond(link, level) end
+    if also and also:sub(1, 1) ~= "-" then
+        text = text and ALSO_FOR:format(text, spec, also) or ONLY_FOR:format(spec, also)
+    end
+    if not text then return nil end
+    local usable = usables[link]
+    if usable == nil then
+        usable = not (C_TooltipInfo.GetHyperlink and ns.Unusable(C_TooltipInfo.GetHyperlink(link), true))
+        usables[link] = usable
+    end
+    return usable and text or nil
+end
+
 -- What an offered item gains, as text, and the spec it gains it for; nil
 -- when it is no upgrade for this character. The last value is true while the
 -- client is still loading it; then look() is called once it has, to write
 -- the window again. look() checks for itself that its window is still open.
-local function Gain(link, look)
+-- With `second`, what it gains for the second spec is said as well.
+local function Gain(link, look, second)
     if not link or not C_Item.GetItemInfo(link) then
         local id = link and C_Item.GetItemInfoInstant(link)
         if look and id then
@@ -58,15 +98,25 @@ local function Gain(link, look)
         return nil, nil, true
     end
     if look then retries[look] = nil end
-    if C_TooltipInfo.GetHyperlink and ns.Unusable(C_TooltipInfo.GetHyperlink(link)) then return nil end
-    local gain = ns.Compare(link)
-    if not gain then return nil end
-    return ns.GainText(gain), ns.ScoredAs()
+    local text = Judge(link, second)
+    if not text then return nil end
+    return text, ns.ScoredAs()
+end
+
+-- Whatever makes every answer stale makes these stale too.
+for _, reset in ipairs({ "ResetUpgrades", "ResetStanding" }) do
+    local Reset = ns[reset]
+    ns[reset] = function(...)
+        wipe(gains)
+        wipe(usables)
+        return Reset(...)
+    end
 end
 
 -- Write `text` on a frame of the client's, in the green of the tooltip's
--- Upgrade line. Only the gain is written, "+3%": these windows only ever
--- judge for the spec played, and the green already says it is an upgrade.
+-- Upgrade line. Only the gain is written, "+3%": the green already says it
+-- is an upgrade, and it is for the spec played. A loot roll names the second
+-- spec where the piece is an upgrade for that: a roll is where gear for it is won.
 -- place(label, frame) puts the label, the first time. With no text, what was
 -- written before is cleared.
 local function Write(frame, text, place)
@@ -136,7 +186,7 @@ local function MarkRoll(frame)
         lookAgain[frame] = look
     end
     local link = frame.rollID and GetLootRollItemLink(frame.rollID)
-    Write(frame, (Gain(link, look)), PlaceOnRoll)
+    Write(frame, (Gain(link, look, true)), PlaceOnRoll)
 end
 
 -- [roll window] = the roll last written on it.

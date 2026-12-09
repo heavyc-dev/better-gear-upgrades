@@ -442,13 +442,19 @@ end
 -- level on the left of a line, and on the right the kind of weapon or armor
 -- when the character cannot use it. With ignoreLevel the level does not
 -- count: that one is met by leveling.
+--   unusable, kind = ns.Unusable(tooltipData [, ignoreLevel])
+-- `kind` is the kind of weapon or armor, as the game names it, when that is
+-- all the character lacks: a weapon of a kind the class can use is one a
+-- weapon master has yet to teach.
 function ns.Unusable(tooltipData, ignoreLevel)
+    local kind
     for _, line in ipairs(tooltipData and tooltipData.lines or {}) do
-        if Red(line.rightColor) then return true end
         if Red(line.leftColor) and not (ignoreLevel and line.leftText and line.leftText:find(LEVEL_LINE)) then
             return true
         end
+        if Red(line.rightColor) then kind = line.rightText or "" end
     end
+    if kind then return true, kind ~= "" and kind or nil end
     return false
 end
 

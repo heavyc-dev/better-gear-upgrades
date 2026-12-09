@@ -10,6 +10,7 @@
 local _, ns = ...
 
 local TITLE, NONE = "Upgrades", "No known upgrades"
+ns.NO_UPGRADES = NONE
 -- The panel's title once it knows the spec it scores for: "Upgrades: Arms".
 local SCORED = "%s: %s"
 local BROWSE = "Browse"
