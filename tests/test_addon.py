@@ -951,6 +951,34 @@ class AddonTest(unittest.TestCase):
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
         self.assertEqual(self.w.hoverItem(99070), "")
 
+    def test_a_better_one_hander_moves_the_main_hand_to_the_off_hand(self):
+        self.boot(level=60, **{"class": "ROGUE", "classID": 4})
+        sword = {"loc": "INVTYPE_WEAPON", "class": 2, "sub": 7}
+        self.item(99071, name="Main Sword", stats={DPS: 50.0}, **sword)
+        self.item(99072, name="Old Dagger", stats={DPS: 20.0}, **DAGGER)
+        self.item(99073, name="New Sword", stats={DPS: 60.0}, **sword)
+        self.equip(s16=99071, s17=99072)
+        self.w.bags[99073] = 1
+        link = self.w.link(99073)
+        # Combat: 10.05 a dps in the main hand, 3.54 in the off hand. In place of the sword worn the
+        # new one gains 100.5, of the 1033.3 the rogue is worth, and in place of the dagger 141.6. In
+        # the main hand with the sword worn moved to the off hand it gains 603 + 177 - 502.5 - 70.8,
+        # 206.7.
+        gain, slot, choice, enchant, moves = self.ns.Compare(link)
+        self.assertAlmostEqual(gain, 206.7)
+        self.assertEqual((slot, choice, moves), (16, True, True))
+        self.assertEqual(self.w.hoverItem(99073),
+                         "Combat upgrade +20%\n  In place of Main Sword\n  Main Sword to the off hand")
+        # Asked for the main hand alone, as the lists ask, it gains as much.
+        self.assertAlmostEqual(self.ns.Compare(link, 16)[0], 206.7)
+        self.assertTrue(self.w.hoverSlot(16).startswith("In your bags: New Sword|r +20%"), self.w.hoverSlot(16))
+        # Without dual wield nothing moves to the off hand.
+        self.boot(level=60, **{"class": "WARRIOR", "classID": 1})
+        self.item(99071, name="Main Sword", stats={DPS: 50.0}, **sword)
+        self.item(99073, name="New Sword", stats={DPS: 60.0}, **sword)
+        self.equip(s16=99071, s17=99003)
+        self.assertEqual(self.ns.Compare(self.w.link(99073))[4], None)
+
     def test_another_of_a_ring_worn_is_compared_for_the_other_ring(self):
         self.boot()
         self.equip(s11=99005, s12=99004)

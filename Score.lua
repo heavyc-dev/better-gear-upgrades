@@ -668,12 +668,38 @@ local function HoldsTwoHander()
     return mainHand ~= nil and select(4, GetItemInfoInstant(mainHand)) == "INVTYPE_2HWEAPON"
 end
 
+-- How much better `main` and `off` are in the two hands than what is in them
+-- now, however small. Either may be a piece worn now, in that hand or the
+-- other. Nil while a piece has not loaded.
+local function PairGain(main, off)
+    local mainScore, offScore = Score(main, MAINHAND), Score(off, OFFHAND)
+    local wornMain, wornOff = EquippedScore(MAINHAND), EquippedScore(OFFHAND)
+    if not (mainScore and offScore and wornMain and wornOff) then return nil end
+    if HoldsTwoHander() and Holding(false) ~= Holding(true) then
+        -- Two weapons where a two-hander was are another build: see Rebuilt.
+        return Rebuilt(false, main, off)
+    end
+    return mainScore + offScore - wornMain - wornOff + PairChange({ main, off }, Worn(MAINHAND), Worn(OFFHAND))
+end
+
+-- Whether what is in the main hand could go to the off hand, when a new
+-- one-hander takes its place: a weapon for either hand, beside no
+-- two-hander, for a player who can dual wield.
+local function MainCanMove(level)
+    local mainHand = Worn(MAINHAND)
+    return mainHand ~= nil and select(4, GetItemInfoInstant(mainHand)) == "INVTYPE_WEAPON"
+        and ns.CanDualWield(level)
+end
+
 -- How much better `item` is than what it would replace.
---   gain, slot, choice, enchant = ns.Compare(item [, slot [, level [, either]]])
+--   gain, slot, choice, enchant, moved = ns.Compare(item [, slot [, level [, either]]])
 -- gain is the score it adds, slot the slot it was compared in, and choice is
 -- true when the item fits two slots, so that which was compared is worth
 -- saying. enchant is what the gain counts as lost for the enchant on the
--- piece that comes off, when it has one that adds stats and the item none. The
+-- piece that comes off, when it has one that adds stats and the item none.
+-- moved is true when the item is best in the main hand with what is there
+-- now moved to the off hand, in place of what is there: slot is then the
+-- main hand, and the gain counts both hands. The
 -- item is taken to be another of what is worn: a slot where the same piece
 -- is worn is not compared, and the tooltip of the worn piece itself is the
 -- caller's to leave out. Returns nil when it is not an upgrade, is not gear
@@ -703,7 +729,7 @@ function ns.Compare(item, slot, level, either)
     end
     -- The best the piece does in a slot it fits, and whether there is a slot
     -- where that cannot be told.
-    local best, bestSlot, unknown
+    local best, bestSlot, unknown, moved
     for _, s in ipairs(slots) do
         if (not slot or s == slot) and not holding[s] then
             local new, replaced, known = Score(item, s), nil, true
@@ -733,23 +759,32 @@ function ns.Compare(item, slot, level, either)
                     + CapChange(item, Worn(s), offHand)
                 gain = new - replaced
             end
+            -- A one-hander in the main hand may do best with what was there
+            -- moved to the off hand, as a second sword like the first does
+            -- better than a dagger there.
+            local shifted = s == MAINHAND and equipLoc ~= "INVTYPE_2HWEAPON" and MainCanMove(level)
+                and PairGain(item, Worn(MAINHAND))
+            local moves = shifted and (not gain or shifted > gain)
+            if moves then gain = shifted end
             if not gain then
                 unknown = unknown or known
             elseif new == 0 and gain < 0 and TRINKET[s] then
                 -- A trinket that scores nothing is no worse for it: see above.
                 unknown = true
             elseif not best or gain > best then
-                best, bestSlot = gain, s
+                best, bestSlot, moved = gain, s, moves
             end
         end
     end
     if not best or (best < 0 and (unknown or not either)) then return nil end
     if best == 0 or math.abs(best) < NEGLIGIBLE * Whole() then return nil end
     -- The enchant on the piece that would come off, when the new piece has
-    -- none: its worth is in the gain as a loss, and is worth saying.
-    local wornEntry = Worn(bestSlot) and Read(Worn(bestSlot))
+    -- none: its worth is in the gain as a loss, and is worth saying. With
+    -- the main hand moved, what comes off is the off hand's.
+    local off = moved and OFFHAND or bestSlot
+    local wornEntry = Worn(off) and Read(Worn(off))
     local lost = wornEntry and wornEntry.enchant and not Read(item).enchant and Worth(wornEntry.enchant) or 0
-    return best, bestSlot, #slots > 1, lost > 0 and lost or nil
+    return best, bestSlot, #slots > 1, lost > 0 and lost or nil, moved or nil
 end
 
 -- The best of what the player holds for the spec being scored: [slot] = link.
@@ -881,19 +916,8 @@ end
 -- Either may be the piece already in that hand. Nil while a piece has not
 -- loaded, and for a difference too small to be worth changing for.
 function ns.ComparePair(main, off)
-    local mainScore, offScore = Score(main, MAINHAND), Score(off, OFFHAND)
-    local wornMain, wornOff = EquippedScore(MAINHAND), EquippedScore(OFFHAND)
-    if not (mainScore and offScore and wornMain and wornOff) then return nil end
-    local gain
-    if HoldsTwoHander() and Holding(false) ~= Holding(true) then
-        -- Two weapons where a two-hander was are another build: see Rebuilt.
-        gain = Rebuilt(false, main, off)
-        if not gain then return nil end
-    else
-        gain = mainScore + offScore - wornMain - wornOff
-            + PairChange({ main, off }, Worn(MAINHAND), Worn(OFFHAND))
-    end
-    if math.abs(gain) < NEGLIGIBLE * Whole() then return nil end
+    local gain = PairGain(main, off)
+    if not gain or math.abs(gain) < NEGLIGIBLE * Whole() then return nil end
     return gain
 end
 

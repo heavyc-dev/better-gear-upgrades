@@ -18,6 +18,9 @@ local BEST_HELD = "%s: best you hold"
 local AT_LEVEL = "%s at level %d"
 -- Under the line, for a piece that fits two slots: which of the two worn it was compared with.
 local IN_PLACE_OF = "In place of %s"
+-- Under that, for a weapon that does best in the main hand with what is there
+-- now moved to the off hand: "Main Sword to the off hand".
+local TO_OFF_HAND = "%s to the off hand"
 -- Under those, for a piece of a set: what the set's bonuses add on top as so
 -- many more of its pieces follow this one.
 local MORE_OF_SET = "%d more of the set"
@@ -62,7 +65,7 @@ end
 -- piece takes, when the player has yet to reach it. `made`: the piece is what
 -- a recipe or a trainer's crafting spell makes.
 local function MainLines(Row, Detail, link, level, made)
-    local gain, slot, choice, enchant = ns.Compare(link, nil, level, true)
+    local gain, slot, choice, enchant, moved = ns.Compare(link, nil, level, true)
     if not gain then return end
     -- A downgrade only for a piece the player holds, in bags or bank, or is
     -- deciding whether to make. Most gear seen anywhere else is worse than
@@ -72,10 +75,12 @@ local function MainLines(Row, Detail, link, level, made)
     if level then word = AT_LEVEL:format(word, level) end
     Row(word, ns.GainText(gain), gain < 0 and RED_FONT_COLOR or GREEN_FONT_COLOR)
     -- A ring, a trinket or a weapon for either hand: say which one it was
-    -- compared with, since that is the one to take off.
-    local wornLink = choice and GetInventoryItemLink("player", slot)
+    -- compared with, since that is the one to take off. Or, when that one
+    -- goes to the off hand instead, say so.
+    local wornLink = (choice or moved) and GetInventoryItemLink("player", slot)
     local wornName = wornLink and C_Item.GetItemInfo(wornLink)
     if wornName then Detail(IN_PLACE_OF:format(wornName)) end
+    if wornName and moved then Detail(TO_OFF_HAND:format(wornName)) end
     if enchant then Detail(ENCHANT_LOST, ns.GainText(-enchant)) end
     for _, rung in ipairs(ns.SetLadder(link, slot) or {}) do
         Detail(MORE_OF_SET:format(rung[1]), ns.GainText(rung[2]))

@@ -25,6 +25,8 @@ A piece in your bags or bank that is worth less than what you wear gains a red l
 
 A ring, a trinket, or a weapon that can go in either hand is compared with one of the two you wear, and a second line says which: `In place of Band of the Fox`. That is the one to take off.
 
+A weapon that does best in your main hand with the weapon there now moved to your off hand says so on a third line: `In place of Main Sword`, then `Main Sword to the off hand`. What was in your off hand is the one to take off.
+
 Another of a piece you wear, in your bags or anywhere else, is compared with the other ring, trinket or hand: a second sword like the one in your main hand may be a big upgrade over the dagger in your off hand. The piece you wear says nothing of itself, and neither does another of a piece that is Unique-Equipped.
 
 If you have chosen a second spec, see Your spec below, a piece that is an upgrade for it gains a line as well, named for that spec: `Protection upgrade  +2%`. That one is measured against the best gear you hold for the second spec, worn, in your bags, or in your bank, not against what you have on. A piece you already hold says where it stands for the second spec: `Restoration: best you hold` for the one in your bags or bank that the others are measured against, and `Restoration downgrade  -3%` for one that is worse than it. A piece you are wearing that is the best you hold says nothing, since for gear shared between specs that would be every slot.
@@ -149,7 +151,7 @@ A difference of less than half a percent of everything the character is worth is
 
 Where two pieces for the two hands gain more together than the best change to either hand does alone, they are offered as one: a one-hander and an off-hand piece that beat your two-hander, which neither does by itself, or two weapons of a set whose bonus takes both. The pieces tried are the best few for each hand among what is in your hands, in your bags, and to be had now. The pair is listed by slot and in the journal; by location and on a route it is listed where one trip gets it, which is when one of the two is already worn or carried.
 
-Rings and trinkets are compared with the weaker of the two worn. A two-hander is compared with both hands together. A one-hander that can go in either hand is compared with the hand it does best in; in the lists it is offered for both hands, except that the main hand's best is not offered for the off hand too.
+Rings and trinkets are compared with the weaker of the two worn. A two-hander is compared with both hands together. A one-hander that can go in either hand is compared with the hand it does best in; in the lists it is offered for both hands, except that the main hand's best is not offered for the off hand too. When you can dual wield, a weapon for the main hand is also tried there with the one-hander you hold there now moved to the off hand, in place of what is in it: a better sword than the one in your main hand often does most good so, rather than in place of the dagger in your off hand.
 
 ### What gear is considered
 
