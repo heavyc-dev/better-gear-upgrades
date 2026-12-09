@@ -798,6 +798,40 @@ class AddonTest(unittest.TestCase):
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
         self.assertEqual(self.w.hoverItem(99055), "Fury upgrade +20%")
 
+    def fury_weapons(self):
+        self.boot(level=60, dualWield=True, **{"class": "WARRIOR", "classID": 1})
+        self.w.spent = self.lua.table_from([0, 5, 0])
+        sword = {"loc": "INVTYPE_WEAPON", "class": 2, "sub": 7}
+        self.item(99060, name="Left Sword", stats={DPS: 40.0}, **sword)
+        self.item(99061, name="Right Sword", stats={DPS: 40.0}, **sword)
+        self.item(99062, name="Great Sword", stats={DPS: 60.0}, loc="INVTYPE_2HWEAPON", **{"class": 2, "sub": 8})
+        self.item(99063, name="Small Sword", stats={DPS: 30.0}, loc="INVTYPE_2HWEAPON", **{"class": 2, "sub": 8})
+        self.item(99064, name="Fair Sword", stats={DPS: 28.0}, **sword)
+
+    def test_a_fury_dual_wielder_judges_a_two_hander_as_the_build_it_makes(self):
+        self.fury_weapons()
+        self.equip(s16=99060, s17=99061)
+        # Two weapons: 7.76 a dps in the main hand and 4.42 in the off, 487.2, and 580 the build is
+        # worth with nothing on, 1067.2. With the two-hander it is the other build: 12.26 a dps, 735.6,
+        # and 375 with nothing on, 1110.6. That is 4.1% more, where by the weights of two weapons the
+        # two-hander would be 21.6 less.
+        self.assertEqual(self.w.hoverItem(99062), "Fury upgrade +4.1%")
+        self.assertEqual(self.ns.GainText(self.ns.Compare(self.w.link(99062))[0]), "+4.1%")
+        # In the bags, the slot says so too.
+        self.w.bags[99062] = 1
+        self.w.fire("BAG_UPDATE_DELAYED")
+        self.assertTrue(self.w.hoverSlot(16).startswith("In your bags: Great Sword|r +4.1%"), self.w.hoverSlot(16))
+
+    def test_a_fury_two_hander_wielder_judges_one_handers_as_the_build_they_make(self):
+        self.fury_weapons()
+        self.equip(s16=99063)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        # The two-hander: 12.26 a dps, 367.8, and 375, 742.8. A one-hander of 28 dps is less by those
+        # weights, but with two weapons it is 7.76 a dps, 217.3, and 580 with nothing on, 797.3: 7.3% more.
+        self.assertEqual(self.w.hoverItem(99064), "Fury upgrade +7.3%\n  In place of Small Sword")
+        # With a sword of 40 dps in the off hand as well, 176.8 more: 974.1, 31% more.
+        self.assertEqual(self.ns.GainText(self.ns.ComparePair(self.w.link(99064), self.w.link(99060))), "+31%")
+
     def test_a_tank_is_worth_what_their_health_says(self):
         # Half a tank's worth is how long they last: 10 stamina is 150 health, a quarter more than
         # 600, so an eighth more worth. Whatever the level and whatever is worn.
