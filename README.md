@@ -43,6 +43,10 @@ Where gear is offered and you have to choose, the gain is written on it, so you 
 
 A piece the game has not loaded yet is written on as soon as it arrives. A piece that is no upgrade, or that you cannot use, shows nothing on the window. Hovering a quest reward shows its full lines, a downgrade included, since you are choosing between the rewards. The addon never picks a reward, rolls or buys for you.
 
+### In your bags
+
+A bag slot that holds an upgrade shows a small green arrow in its corner, the one the game's own bags have for this, so a piece looted and then forgotten is not left there. Only a piece whose tooltip says it is an upgrade is marked, a piece for a later level included: never a downgrade, nor gear that cannot be judged or that you cannot use. The arrows follow what you wear, your level and your spec, and are only on the game's own bags: an addon that draws bags of its own, such as Bagnon or AdiBags, shows none.
+
 ### On character panel slots
 
 Hovering a slot adds the best piece you can get for it at your level, and where it comes from, set out as on an item's tooltip:
@@ -205,6 +209,7 @@ The addon's files, in load order:
 | `Held.lua` | What is kept between sessions, and the gear you hold: worn, in bags, and in the bank as last seen. |
 | `Score.lua` | Scores a piece and compares it with what is worn, or for a second spec with the best you hold. |
 | `Upgrades.lua` | Finds the upgrades for each slot, groups them by location, and plans the route. |
+| `Bags.lua` | The arrow on a bag slot that holds an upgrade. |
 | `Tooltip.lua` | The lines on item and slot tooltips, and the events that make answers stale. |
 | `Panel.lua` | The Upgrades panel. |
 | `Journal.lua` | The Gear Journal. |

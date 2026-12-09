@@ -11,7 +11,7 @@ from pathlib import Path
 from lupa import lua51
 
 ADDON = Path(__file__).resolve().parent.parent
-FILES = ["Data.lua", "Live.lua", "Weights.lua", "Effects.lua", "Held.lua", "Score.lua", "Upgrades.lua", "Tooltip.lua", "Panel.lua", "Journal.lua",
+FILES = ["Data.lua", "Live.lua", "Weights.lua", "Effects.lua", "Held.lua", "Score.lua", "Upgrades.lua", "Bags.lua", "Tooltip.lua", "Panel.lua", "Journal.lua",
          "Offers.lua"]
 
 CLIENT = r"""
@@ -569,6 +569,44 @@ function W.runTimers()
     return slotLines()
 end
 function W.item(id, def) W.items[id] = def; W.loaded[id] = true end
+
+-- The client's bag frames: ContainerFrame1 for the backpack and the rest
+-- empty, and ContainerFrameCombinedBags for all of them together. Each has
+-- a button for each slot it shows, with the upgrade arrow hidden on it.
+local function bagFrame()
+    local frame = newWidget()
+    frame.shown, frame.Items = false, {}
+    frame.UpdateItems = function() end
+    frame.EnumerateValidItems = function(self) return ipairs(self.Items) end
+    return frame
+end
+ContainerFrameContainer = { ContainerFrames = {} }
+for i = 1, 6 do ContainerFrameContainer.ContainerFrames[i] = bagFrame() end
+ContainerFrame1, ContainerFrameCombinedBags = ContainerFrameContainer.ContainerFrames[1], bagFrame()
+-- Open the backpack, in its own frame or with `combined` in the one for all
+-- bags, as the client draws it. Returns the names of the pieces whose slot
+-- shows the arrow.
+function W.openBags(combined)
+    local frame = combined and ContainerFrameCombinedBags or ContainerFrame1
+    frame.Items = {}
+    for slot = 1, C_Container.GetContainerNumSlots(0) do
+        local arrow = newWidget()
+        arrow.shown = false
+        frame.Items[slot] = { UpgradeIcon = arrow, GetBagID = function() return 0 end, GetID = function() return slot end }
+    end
+    frame.shown = true
+    frame:UpdateItems()
+    return W.marked(frame)
+end
+function W.marked(frame)
+    local names = {}
+    for slot, button in ipairs((frame or ContainerFrame1).Items) do
+        if button.UpgradeIcon.shown then
+            names[#names + 1] = W.items[tonumber(C_Container.GetContainerItemLink(0, slot):match("item:(%d+)"))].name
+        end
+    end
+    return table.concat(names, ", ")
+end
 """
 
 # A small QuestieDB, as the addon finds it when it is installed: the entities
@@ -639,6 +677,9 @@ class AddonTest(unittest.TestCase):
             self.w[key] = value
         if questie:
             self.lua.execute(QUESTIE)
+        # An addon such as Bagnon draws the bags in frames of its own, and the client's are not there.
+        if world.get("bagless"):
+            self.lua.execute("ContainerFrameContainer, ContainerFrameCombinedBags, ContainerFrame1 = nil, nil, nil")
         # A client that says which items it holds, by which gear is read in the background.
         if world.get("background"):
             self.lua.execute("C_Item.IsItemDataCachedByID = function(id) return world.loaded[id] or false end")
@@ -1464,6 +1505,67 @@ class AddonTest(unittest.TestCase):
         self.w.loaded[5191] = True
         self.w.fire("ITEM_DATA_LOAD_RESULT", 5191, True)
         self.assertEqual(self.w.merchantWritten(1), "")
+
+    # Bag slots ---------------------------------------------------------
+
+    def test_a_bag_slot_holding_an_upgrade_shows_the_arrow(self):
+        self.boot()
+        self.equip(s16=2140, s5=10399)
+        self.item(99022, name="Sergeant's Vest", stats={AGI: 30}, requires="Requires Sergeant",
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.item(99020, name="Odd Charm", stats={}, loc="INVTYPE_TRINKET", **{"class": 4, "sub": 0})
+        # An upgrade; a downgrade; one with a requirement unmet; mail a hunter cannot wear yet; a
+        # trinket that cannot be judged; and the knife that is worn.
+        for item_id in (5191, 99001, 99022, 1275, 99020, 2140):
+            self.w.bags[item_id] = 1
+        self.assertEqual(self.w.openBags(), "Cruel Barb")
+        # The same when the bags are shown together in one frame.
+        self.assertEqual(self.w.openBags(True), "Cruel Barb")
+
+    def test_a_bag_slot_is_marked_for_a_later_level_as_its_tooltip_says(self):
+        self.boot(level=18)
+        self.equip(s16=2140)
+        self.w.bags[5191] = 1
+        self.assertEqual(self.w.hoverItem(5191), "Beast Mastery upgrade at level 19 +1.1%")
+        self.assertEqual(self.w.openBags(), "Cruel Barb")
+
+    def test_open_bags_are_marked_again_when_gear_changes(self):
+        self.boot()
+        self.equip(s16=2140)
+        self.w.bags[5191] = 1
+        self.assertEqual(self.w.openBags(), "Cruel Barb")
+        # A second barb is put on, and the one in the bags is no upgrade now.
+        # The client does not draw the bags for it: the addon marks them again.
+        self.equip(s16=5191)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertEqual(self.w.marked(), "Cruel Barb")
+        self.w.runTimers()
+        self.assertEqual(self.w.marked(), "")
+
+    def test_bags_drawn_again_reuse_the_answer(self):
+        self.boot()
+        self.equip(s16=2140)
+        self.w.bags[5191] = 1
+        self.lua.execute("""
+            world.bagReads = 0
+            local read = C_TooltipInfo.GetBagItem
+            C_TooltipInfo.GetBagItem = function(...) world.bagReads = world.bagReads + 1 return read(...) end
+        """)
+        for _ in range(3):
+            self.assertEqual(self.w.openBags(), "Cruel Barb")
+        self.assertEqual(self.w.bagReads, 1)
+        # Forgotten with every other answer when one goes stale.
+        self.w.fire("BAG_UPDATE_DELAYED")
+        self.w.runTimers()
+        self.assertEqual(self.w.bagReads, 2)
+
+    def test_bags_drawn_by_another_addon_are_left_alone(self):
+        self.boot(bagless=True)
+        self.equip(s16=2140)
+        self.w.bags[5191] = 1
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.w.runTimers()
+        self.assertEqual(self.w.hoverItem(5191), "Beast Mastery upgrade +1.1%")
 
     # Character panel slots ---------------------------------------------
 

@@ -16,6 +16,7 @@ Effects.lua
 Held.lua
 Score.lua
 Upgrades.lua
+Bags.lua
 Tooltip.lua
 Panel.lua
 Journal.lua
