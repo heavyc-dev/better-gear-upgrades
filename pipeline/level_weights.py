@@ -226,5 +226,27 @@ def main(folder):
     print(f"{len(found)} sets at {sorted({level for levels in found.values() for level, _, _, _ in levels})}")
 
 
+def verdicts(folder):
+    """Write tests/fixtures/verdicts.json: for each build at each level measured, 60 too, the gear
+    it wore, each change of a piece that measure_levels.py tried, and the share of the character
+    the simulator found the change to be. The tests hold what the addon would say of each to it."""
+    out = {}
+    for path in sorted(Path(folder).glob("*.json")):
+        level = path.stem.replace("control-", "")
+        if not level.isdigit():
+            continue
+        for build, found in json.loads(path.read_text(encoding="utf-8")).items():
+            if found.get("swaps"):
+                out.setdefault(level, {})[build] = {"spec": found["spec"], "worth": found["worth"], "worn": found["worn"],
+                                                    "swaps": found["swaps"]}
+    path = REPO / "tests" / "fixtures" / "verdicts.json"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8", newline="\n")
+    print(f"{sum(len(build['swaps']) for builds in out.values() for build in builds.values())} changes of gear at {sorted(out, key=int)}")
+
+
 if __name__ == "__main__":
-    main(sys.argv[1])
+    if sys.argv[1] == "--verdicts":
+        verdicts(sys.argv[2])
+    else:
+        main(sys.argv[1])

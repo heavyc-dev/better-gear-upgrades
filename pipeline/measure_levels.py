@@ -41,7 +41,9 @@ brought to the level, striking as a creature of the level does for one of 60; a 
 healing of a fight of three minutes, mana counted as there. A healer is the simulator's priest, or
 the build measure_worth.py makes of the class, in the gear of the level.
 
-What it finds is kept in <requests>/../levels/<level>.json, a spec a key.
+What it finds is kept in <requests>/../levels/<level>.json, a spec a key: with it each change of
+gear and what it really did, which level_weights.py writes to tests/fixtures/verdicts.json for the
+tests to hold the addon's verdicts to.
 """
 import copy
 import json
@@ -496,7 +498,12 @@ def main(sim, requests, level, only):
 
         with ThreadPoolExecutor(6) as pool:
             reals = list(pool.map(lambda swap: share(plain, value(swap[2])), swaps))
-        lines, misses, shown = [], {"level": [], "now": []}, []
+        lines, misses, shown, kept_swaps = [], {"level": [], "now": []}, [], []
+
+        # What the addon is held to in tests/fixtures/verdicts.json: of the gear, what was measured.
+        def measured_of(stats, weapons):
+            return [{str(stat): round(amount, 2) for stat, amount in stats.items() if stat in weighed and stat in mw.KEY},
+                    {str(slot): round(dps, 2) for slot, dps in weapons.items()}]
         for (slot, piece, changed), real in zip(swaps, reals):
             new_stats, new_weapons = mw.worn(changed, items, {}, {})
             # What was measured alone, as what is set beside it is: not what stamina and armor add
@@ -506,6 +513,7 @@ def main(sim, requests, level, only):
             misses["level"].append(abs(by_level - real))
             misses["now"].append(abs(by_now - real))
             shown.append((by_level, real))
+            kept_swaps.append(measured_of(new_stats, new_weapons) + [round(real, 5)])
             lines.append(f"   {piece['name'][:38]:38} {real:+7.1%} {by_level:+7.1%} {by_now:+7.1%}")
         if "--swaps" in sys.argv:
             print(f"   {'in place of what is worn':38} {'real':>7} {'level':>7} {'now':>7}\n" + "\n".join(lines))
@@ -521,7 +529,8 @@ def main(sim, requests, level, only):
                        "errors": {weighed[stat][0]: round(errors[stat] / gains[unit], 3) for stat in weighed},
                        "wrong": wrong, "named": len(named), "slope": round(slope, 3),
                        "worth": round(whole, 1), "gear": round(gear, 1), "none": round(whole - gear, 1),
-                       "none_now": round(none_now, 1), "miss": round(miss["level"], 5), "miss_now": round(miss["now"], 5)}
+                       "none_now": round(none_now, 1), "miss": round(miss["level"], 5), "miss_now": round(miss["now"], 5),
+                       "spec": [cls, tree, variant], "worn": measured_of(stats, weapons), "swaps": kept_swaps}
         # The stamina in `beside`, and its weight: level_weights.py writes the worth with no gear at
         # the weight Weights.lua has when it is run, see none_at_stamina_now there.
         if mw.STAMINA not in weighed:
