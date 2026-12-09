@@ -522,6 +522,10 @@ def main(sim, requests, level, only):
                        "wrong": wrong, "named": len(named), "slope": round(slope, 3),
                        "worth": round(whole, 1), "gear": round(gear, 1), "none": round(whole - gear, 1),
                        "none_now": round(none_now, 1), "miss": round(miss["level"], 5), "miss_now": round(miss["now"], 5)}
+        # The stamina in `beside`, and its weight: level_weights.py writes the worth with no gear at
+        # the weight Weights.lua has when it is run, see none_at_stamina_now there.
+        if mw.STAMINA not in weighed:
+            found[name].update(stamina=stats.get(mw.STAMINA, 0), stamina_weight=now[mw.KEY[mw.STAMINA]] or 0)
         kept.write_text(json.dumps(found, indent=1), encoding="utf-8")
 
 
