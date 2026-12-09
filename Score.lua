@@ -345,10 +345,8 @@ function ns.SetLadder(item, slot)
     return rungs
 end
 
--- The client's "Requires Level %d" line, as a pattern. Some languages number
--- the argument: "%1$d".
-local LEVEL_LINE = "^" .. ((ITEM_MIN_LEVEL or "Requires Level %d"):gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0")
-    :gsub("%%%d+%%%$d", "%%d"):gsub("%%d", "%%d+")) .. "$"
+-- The client's "Requires Level %d" line, as a pattern.
+local LEVEL_LINE = ns.Pattern(ITEM_MIN_LEVEL or "Requires Level %d")
 
 local function Red(color)
     return color and color.r > 0.9 and color.g < 0.3 and color.b < 0.3

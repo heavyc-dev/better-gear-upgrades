@@ -13,6 +13,7 @@ local function Pattern(format)
     pattern = pattern:gsub("%%s", "(.+)")
     return "^" .. pattern .. "$"
 end
+ns.Pattern = Pattern
 
 local EQUIP = Pattern((ITEM_SPELL_TRIGGER_ONEQUIP or "Equip:") .. " %s")
 -- "Feralheart Raiment (2/8)": the set, and how many of its pieces are worn.
