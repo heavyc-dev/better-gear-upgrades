@@ -10,17 +10,20 @@ at 0 where it adds nothing: one not named is one not measured, which Weights.lua
 A weight that only one level has is not written: one more than twice what both the levels beside it
 have, or nothing between two that have something. That is a measurement gone wrong, a step that
 happened to fit one more cast into the fight or a set of gear already at a cap, and it would be
-shown to everyone within ten levels of it. The run stops and names them. With --force they are
-written all the same.
+shown to everyone within ten levels of it. The last level measured has 60 beside it, and is also
+one that only it has when it is far under both: see lone_at_last. The run stops and names them.
+With --force they are written all the same.
 
 With --between, nothing between two levels that have something is written as the mean of the two,
 and named: for a stat measured again and found to cost damage at one level, which is the
-simulator's rotation at that level and not the stat. One too large still stops the run.
+simulator's rotation at that level and not the stat. So is any the last level alone has, beside 60.
+One too large below it still stops the run.
 
 What a character is worth with no gear is written with the gear's stamina at the weight Weights.lua
 has for it now, not the one it had when the level was measured: see none_at_stamina_now.
 
-Needs `lupa` (pip install lupa), to read the stamina weights from Weights.lua itself.
+Needs `lupa` (pip install lupa), to read the stamina weights and the weights at 60 from Weights.lua
+itself.
 """
 import json
 import sys
@@ -71,6 +74,24 @@ def stamina_now():
     return STAMINA_NOW
 
 
+def at_60():
+    """{set: {stat: weight}}, each set of Weights.lua at 60 as LEVELS goes on to it: in its own unit,
+    a capped stat at what its first points are worth. See AtLevel in Weights.lua."""
+    from lupa import lua51
+
+    lua = lua51.LuaRuntime(unpack_returned_tuples=True)
+    source = (REPO / "Weights.lua").read_text(encoding="utf-8")
+    sets, caps, unit_of = lua.eval("function(src) return assert(loadstring(src, '@Weights.lua')) end")(
+        source + "\nreturn { " + ", ".join(f"{name} = {name}" for name in ORDER) + " }, CAPS, unitOf\n")(
+        "BetterGearUpgrades", lua.table())
+    out = {}
+    for name in ORDER:
+        weights, cap = sets[name], caps[sets[name]]
+        unit = weights[unit_of[weights]]
+        out[name] = {stat: weight / unit * (cap[stat][1][2] if cap and cap[stat] else 1) for stat, weight in weights.items()}
+    return out
+
+
 def none_at_stamina_now(build, level, found):
     """What the build is worth with no gear at the level, its gear's stamina at the weight it has now.
 
@@ -110,18 +131,36 @@ def rows(folder):
     return out
 
 
+def lone_at_last(weight, beside):
+    """Whether a weight at the last level measured is one only it has, far under the level before it
+    and 60: under half the mean of the two, and more than a tenth under the lower. One that only
+    goes on rising to 60 from where the level before it was is not.
+
+    Weights.lua goes straight from the last level to 60, so a weight there is shown to everyone from
+    the level before it to 60. One far under both is the measurement at that level gone wrong, as one
+    too large is, and it is written as the mean of the two: Frost's haste at 50 was 0.04 between 0.36
+    at 40 and 0.58 at 60. Below the last level the levels beside are both measured, and a low weight
+    between them is left as it was.
+    """
+    return weight < sum(beside) / 4 and weight < min(beside) - 0.1
+
+
 def alone(found):
-    """The weights only one level has: see the top of the file."""
-    out = []
+    """The weights only one level has: see the top of the file. Each set's weights at 60 are the
+    last of its levels, beside the last one measured."""
+    top, out = at_60(), []
     for name, levels in found.items():
         for stat in levels[0][2]:
-            series = [weights.get(stat, 0) for _, _, weights in levels]
-            for i in range(1, len(series) - 1):
-                beside = series[i - 1], series[i + 1]
-                if series[i] == 0 and min(beside) >= 0.1 and "--between" in sys.argv:
+            series = [weights.get(stat, 0) for _, _, weights in levels] + [round(top[name].get(stat, 0), 2)]
+            for i in range(1, len(levels)):
+                beside, last = (series[i - 1], series[i + 1]), i == len(levels) - 1
+                lacking = series[i] == 0 and min(beside) >= 0.1
+                large = series[i] > 2 * max(beside) + 0.1
+                if (lacking or last and (large or lone_at_last(series[i], beside))) and "--between" in sys.argv:
                     levels[i][2][stat] = round(sum(beside) / 2, 2)
-                    print(f"{name} {stat} at {levels[i][0]}: nothing between {beside[0]} and {beside[1]}, written as {levels[i][2][stat]}")
-                elif series[i] > 2 * max(beside) + 0.1 or (series[i] == 0 and min(beside) >= 0.1):
+                    print(f"{name} {stat} at {levels[i][0]}: {series[i] or 'nothing'} between {beside[0]} and"
+                          f" {beside[1]}{' at 60' if last else ''}, written as {levels[i][2][stat]}")
+                elif lacking or large or last and lone_at_last(series[i], beside):
                     out.append(f"{name} {stat} at {levels[i][0]}: {series[i]} between {beside[0]} and {beside[1]}")
     return out
 
