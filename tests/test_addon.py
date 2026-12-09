@@ -1859,9 +1859,13 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.view("Best location"),
                          "By slot, [By location], Best location, Route, Weakest")
         rows = self.w.panelRows().split("\n")
+        # Every upgrade to be had there, the lesser chests too, but the total
+        # counts only the best chest and the barb, +3.3% and +121%: one chest
+        # is worn, not four.
         self.assertEqual([row.split(" | ")[0] for row in rows[:-1]],
-                         ["# Area1581 (2)", "Blackened Defias Armor", "Cruel Barb"])
-        self.assertTrue(rows[-1].startswith("# Total: +") and rows[-1].endswith(" in 1 location"))
+                         ["# Area1581 (5)", "Blackened Defias Armor", "Lavishly Jeweled Ring", "Rockslicer",
+                          "Taskmaster Axe", "Cruel Barb"])
+        self.assertEqual(rows[-1], "# Total: +124% in 1 location")
         self.w.view("By slot")
         self.assertTrue(self.w.panelRows().startswith("# Chest\nDeputy Chain Coat"))
 

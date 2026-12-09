@@ -1,8 +1,8 @@
 -- The Upgrades panel: one list of upgrades, docked to the character panel and
 -- opened by a button in its title bar. Tabs down its right edge, as the
 -- journal's and the spellbook's, choose what it shows: every slot's best few,
--- the same by the location they come from, the one best location, a route to
--- every slot, or what is worn, weakest first. A dropdown holds the spec to
+-- the same by the location they come from, all there is at the one best
+-- location, a route to every slot, or what is worn, weakest first. A dropdown holds the spec to
 -- score as and a second to hear about on tooltips, which the lists can be
 -- turned to. Its Browse button opens the journal, which is where gear is
 -- searched. Built from the game's own frame, list, dropdown, button and font
@@ -22,7 +22,8 @@ local VIEWS = {
     { "By slot", "The best three upgrades for every slot.", "Interface\\Icons\\INV_Chest_Chain_05" },
     { "By location", "Upgrades by where they come from, the location worth the most first.",
         "Interface\\Icons\\INV_Misc_Map_01" },
-    { "Best location", "The one location worth the most to you now.", "Interface\\Icons\\INV_Misc_Spyglass_03" },
+    { "Best location", "The one location worth the most to you now, with every upgrade to be had there.",
+        "Interface\\Icons\\INV_Misc_Spyglass_03" },
     { "Route", "Every slot that can be improved now or within three levels, in the order to go.",
         "Interface\\Icons\\Ability_Mount_RidingHorse" },
     { "Weakest", "What you wear, weakest first: each piece as a share of the best three you can get for its"
@@ -225,7 +226,8 @@ end
 -- them, and after the last, with `total`, what they all gain. On a route a
 -- place is named with the level it takes. Where a route has two pieces for a
 -- slot, a reward to turn in now and a better piece to go and get, the total
--- counts the better.
+-- counts the better. So it does at the best location, where a lesser piece for
+-- a slot is listed too but only the best is counted.
 local function ShowByPlace(list, total)
     local elements, last, header, best, seen, places = {}, nil, nil, {}, {}, 0
     for _, upgrade in ipairs(list) do
@@ -242,7 +244,7 @@ local function ShowByPlace(list, total)
             places = places + 1
         end
         header.count = header.count + 1
-        best[upgrade[1]] = math.max(best[upgrade[1]] or 0, upgrade[6])
+        if not upgrade.lesser then best[upgrade[1]] = math.max(best[upgrade[1]] or 0, upgrade[6]) end
         elements[#elements + 1] = upgrade
     end
     if total and #list > 0 then
@@ -279,7 +281,7 @@ local function ShowWeakest(list)
 end
 
 -- The panel lists upgrades as the tabs say: each slot's best few; each
--- location's best piece for each slot; the same for the one best location; a
+-- location's best piece for each slot; every upgrade at the one best location; a
 -- route, in the order to go; or what is worn, weakest first. Best location and
 -- the route end with what they gain in all.
 local function Refresh()
