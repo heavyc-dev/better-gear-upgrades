@@ -825,11 +825,12 @@ end
 --   list, loading = ns.UpgradesByPlace()
 -- list holds the same entries as ns.AllUpgrades. A place lists its best piece
 -- for each slot, in panel order, and is worth the sum of their gains.
-function ns.UpgradesByPlace()
+-- ByPlace gives as well every upgrade the list was chosen from, for
+-- ns.BestPlace.
+local function ByPlace()
     local all, loading = ns.AllUpgrades(math.huge, nil, nil, "one place")
-    all = OneWayToHoldWeapons(all)
     local list, worth, taken, order = {}, {}, {}, {}
-    for _, upgrade in ipairs(all) do
+    for _, upgrade in ipairs(OneWayToHoldWeapons(all)) do
         local slot, place = upgrade[1], upgrade[7]
         taken[place] = taken[place] or {}
         -- Best first within a slot, so the first seen is the place's best.
@@ -846,17 +847,34 @@ function ns.UpgradesByPlace()
         if worth[placeA] ~= worth[placeB] then return worth[placeA] > worth[placeB] end
         return placeA < placeB
     end)
+    return list, loading, all
+end
+
+function ns.UpgradesByPlace()
+    local list, loading = ByPlace()
     return list, loading
 end
 
--- The one place worth the most now, with its best piece for each slot.
+-- The one place worth the most now, as ns.UpgradesByPlace has it first, with
+-- every upgrade to be had there: not only its best piece for each slot but
+-- the lesser ones too, and those for a slot some other place does better.
 --   list, loading = ns.BestPlace()
+-- list holds the same entries as ns.AllUpgrades, in panel order and best
+-- first within a slot. A piece beside the place's best for its slot has
+-- `lesser` set: only one piece is worn in a slot, so what the place is worth
+-- is still what its best pieces gain, as in By location.
 function ns.BestPlace()
-    local list, loading = ns.UpgradesByPlace()
-    local best = {}
+    local list, loading, all = ByPlace()
+    local place, best, counted = list[1] and list[1][7], {}, {}
     for _, upgrade in ipairs(list) do
-        if upgrade[7] ~= list[1][7] then break end
-        best[#best + 1] = upgrade
+        if upgrade[7] ~= place then break end
+        counted[upgrade] = true
+    end
+    for _, upgrade in ipairs(all) do
+        if upgrade[7] == place then
+            upgrade.lesser = not counted[upgrade] or nil
+            best[#best + 1] = upgrade
+        end
     end
     return best, loading
 end
@@ -952,6 +970,9 @@ local SLOT_KEY = {
 local WEAKEST_SLOTS = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }
 local EMPTY_SLOT = EMPTY or "Empty"
 local BEST_UPGRADE = "%s - best upgrade %s"
+-- How a piece measures up to the best gear for its slot: "45% of best". Said
+-- in words, so that it is not read as a gain or a loss.
+local SHARE = "%d%% of best"
 
 local function IsTwoHander(item)
     return item and select(4, C_Item.GetItemInfoInstant(item)) == "INVTYPE_2HWEAPON"
@@ -1020,7 +1041,7 @@ function ns.Weakest()
                 local source = ns.SLOT_NAME[slot] or ""
                 if best then source = BEST_UPGRADE:format(source, best[2]) end
                 local entry = {
-                    slot, worn and C_Item.GetItemInfoInstant(worn), share and ("%d%%"):format(share * 100 + 0.5) or "",
+                    slot, worn and C_Item.GetItemInfoInstant(worn), share and SHARE:format(share * 100 + 0.5) or "",
                     source, worn and C_Item.GetItemInfo(worn) or EMPTY_SLOT, share and share - 1 or 0,
                     nil, nil, nil, worn, share = share, order = order,
                 }

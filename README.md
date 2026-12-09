@@ -65,10 +65,10 @@ The **Upgrades** button in the character panel's title bar opens a list docked b
 
 - **By slot**: the best three upgrades for every slot, best first. The two rings share one group, compared with the weaker ring worn, and so do the two trinkets.
 - **By location**: the same upgrades grouped by where they come from, the location worth the most to you first, each with its best piece for every slot. `The Deadmines (4)` means four slots improve there.
-- **Best location**: only the one location worth the most right now, and what it gains in all.
+- **Best location**: the one location worth the most right now, with every upgrade to be had there: its best piece for each slot, as in By location, and also its lesser ones, and pieces for a slot that another location does better. They are in slot order, best first within a slot. Its total is what By location counts for it, the best piece there for each slot, since only one piece is worn in a slot.
 - **Route**: every slot that can be improved now or within the next three levels, in as few locations as it takes, in the order to go. Gear to be had now comes first, then stops marked with the level they take, such as `Wailing Caverns - Level 21`. A location already on the route keeps a slot when its piece gains at least 80% of the best there is for that slot, so the route does not add a stop for a small difference.
 
-- **Weakest**: what you wear, weakest first. Each piece is shown as a share of the bar for its slot at your level: the average of the best three pieces you can get for that slot now, your own among them. So a wrist is held to the best wrists and a chest to the best chests: `Frayed Bracers  45%`, under it `Wrist - best upgrade +2.1%`. Below 100% the piece is short of the best gear around, and its percent is red; over 100% it beats most of it. Gear made for another spec does not lower the bar, since it never ranks among the best. An empty slot that gear is known for comes first, at 0%. A main hand is held to its own kind, a two-hander to two-handers. A piece with nothing else known for its slot, as with most trinkets, comes last with no percent.
+- **Weakest**: what you wear, weakest first. Each piece is shown as a share of the bar for its slot at your level: the average of the best three pieces you can get for that slot now, your own among them. So a wrist is held to the best wrists and a chest to the best chests: `Frayed Bracers  45% of best`, under it `Wrist - best upgrade +2.1%`. The share is in white, since it is not a gain or a loss as a green or red percent is elsewhere. Below 100% the piece is short of the best gear around; over 100% it beats most of it. Gear made for another spec does not lower the bar, since it never ranks among the best. An empty slot that gear is known for comes first, at 0%. A main hand is held to its own kind, a two-hander to two-handers. A piece with nothing else known for its slot, as with most trinkets, comes last with no percent.
 
 Best location and Route end with a total, such as `Total: +18% in 3 locations`. **In your bags** and the two quest headings described under Quests count as locations.
 
@@ -82,7 +82,7 @@ Hover a row for the item's tooltip. Shift-click links it in chat, and Ctrl-click
 
 The **Browse** button on the panel opens the Gear Journal, a window of its own for looking through gear rather than being told what is best. It turns pages as the spellbook does: sixteen pieces to a page, arrows at the foot, and the mouse wheel turns pages too.
 
-- **Tabs** down the right edge choose which gear to show: **Upgrades**, which it opens on, and which unlike the panel's By slot includes upgrades up to three levels ahead; **All gear**, upgrade or not; and **Later levels**, upgrades you cannot wear or cannot get until a later level.
+- **Tabs** down the right edge choose which gear to show: **Upgrades**, which it opens on, and which unlike the panel's By slot includes upgrades up to three levels ahead, each marked with the level it takes; and **All gear**, upgrade or not.
 - **A dropdown** picks one slot, or all of them.
 - **A search box** looks through item names and sources: `deadmines` lists everything from there.
 

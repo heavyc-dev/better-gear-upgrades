@@ -197,9 +197,10 @@ C_QuestLog = {
 }
 C_Timer = { After = function(_, fn) W.timers[#W.timers + 1] = fn end }
 
-local function color() return { GetRGB = function() return 0, 1, 0 end,
+local function color(r, g, b) return { GetRGB = function() return r, g, b end,
     WrapTextInColorCode = function(_, text) return text end } end
-GREEN_FONT_COLOR, RED_FONT_COLOR, HIGHLIGHT_FONT_COLOR, GRAY_FONT_COLOR = color(), color(), color(), color()
+GREEN_FONT_COLOR, RED_FONT_COLOR = color(0, 1, 0), color(1, 0, 0)
+HIGHLIGHT_FONT_COLOR, GRAY_FONT_COLOR = color(1, 1, 1), color(0.5, 0.5, 0.5)
 ITEM_QUALITY_COLORS = setmetatable({}, { __index = function() return { hex = "" } end })
 
 local function newTooltip()
@@ -388,9 +389,11 @@ function W.view(name)
 end
 
 -- A list as text: "# Slot" for a header, "name | gain | source" for a row.
--- The panel's list, unless another is given.
+-- The panel's list, unless another is given. W.gainColors holds the colour
+-- of each row's gain, by the row's line.
 function W.panelRows(box)
     local rows = {}
+    W.gainColors = {}
     for i, element in ipairs((box or W.scrollBox).calls.SetDataProvider[1]) do
         W.factory(function(_, fill)
             local row = newWidget()
@@ -399,6 +402,7 @@ function W.panelRows(box)
                 rows[i] = "# " .. row.label.text
             else
                 rows[i] = table.concat({ row.name.text, row.gain.text, row.source.text }, " | ")
+                W.gainColors[i] = row.gain.calls.SetTextColor
                 W.lastRow = row
             end
         end, element)
@@ -1588,17 +1592,20 @@ class AddonTest(unittest.TestCase):
         # and the shirt's 2 is 22% of that. No other weapon is known for the main
         # hand, so the barb has nothing to be held to, and comes last with no share.
         self.assertEqual(self.w.panelRows().split("\n"), [
-            "Plain Shirt | 22% | Chest - best upgrade +4.7%",
+            "Plain Shirt | 22% of best | Chest - best upgrade +4.7%",
             "Cruel Barb |  | Main Hand",
         ])
+        # A share is how the piece measures up, not a gain or a loss: it is in
+        # white, where a gain is green and a loss red.
+        self.assertEqual(tuple(self.w.gainColors[1].values()), (1, 1, 1))
         # An empty slot is the weakest of all.
         self.equip(s5=None)
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
-        self.assertEqual(self.w.panelRows().split("\n")[0], "Empty | 0% | Chest - best upgrade +5.8%")
+        self.assertEqual(self.w.panelRows().split("\n")[0], "Empty | 0% of best | Chest - best upgrade +5.8%")
         # The best there is counts among the three: 11 over the mean of 11, 9 and 7.
         self.equip(s5=10399)
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
-        self.assertEqual(self.w.panelRows().split("\n")[0], "Blackened Defias Armor | 122% | Chest")
+        self.assertEqual(self.w.panelRows().split("\n")[0], "Blackened Defias Armor | 122% of best | Chest")
 
     def test_weakest_is_not_thrown_by_gear_made_for_another_spec(self):
         self.boot()
@@ -1613,7 +1620,7 @@ class AddonTest(unittest.TestCase):
         self.equip(s5=10399, s16=5191)
         self.open_panel()
         self.w.view("Weakest")
-        self.assertEqual(self.w.panelRows().split("\n")[0], "Blackened Defias Armor | 122% | Chest")
+        self.assertEqual(self.w.panelRows().split("\n")[0], "Blackened Defias Armor | 122% of best | Chest")
 
     def craftable_vest(self):
         """A leather vest made with Leatherworking, its pattern, and the spell a trainer teaches it by."""
@@ -1771,8 +1778,8 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.journal_page(), ["Butcher's Vest | +9.5% | Chest | Level 20 - Drop: Razorclaw the Butcher, Area209"])
         self.w.choose(self.w.journalSlots, "All slots")
         self.assertEqual([row.split(" | ")[0] for row in self.journal_page()], ["Butcher's Vest", "Cruel Barb"])
-        journal.tabs[3].scripts.OnClick(journal.tabs[3])
-        self.assertEqual(self.journal_page(), ["Butcher's Vest | +9.5% | Chest | Level 20 - Drop: Razorclaw the Butcher, Area209"])
+        # Upgrades and All gear are the only two: Upgrades already marks a piece for a later level.
+        self.assertEqual(len(list(journal.tabs.values())), 2)
         journal.tabs[2].scripts.OnClick(journal.tabs[2])
         self.journal_search("SNEED")
         self.assertEqual(self.journal_page(), ["Taskmaster Axe | -3% | Chest | Drop: Sneed, Area1581"])
@@ -1890,9 +1897,13 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.view("Best location"),
                          "By slot, [By location], Best location, Route, Weakest")
         rows = self.w.panelRows().split("\n")
+        # Every upgrade to be had there, the lesser chests too, but the total
+        # counts only the best chest and the barb, +3.3% and +121%: one chest
+        # is worn, not four.
         self.assertEqual([row.split(" | ")[0] for row in rows[:-1]],
-                         ["# Area1581 (2)", "Blackened Defias Armor", "Cruel Barb"])
-        self.assertTrue(rows[-1].startswith("# Total: +") and rows[-1].endswith(" in 1 location"))
+                         ["# Area1581 (5)", "Blackened Defias Armor", "Lavishly Jeweled Ring", "Rockslicer",
+                          "Taskmaster Axe", "Cruel Barb"])
+        self.assertEqual(rows[-1], "# Total: +124% in 1 location")
         self.w.view("By slot")
         self.assertTrue(self.w.panelRows().startswith("# Chest\nDeputy Chain Coat"))
 
