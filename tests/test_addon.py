@@ -739,7 +739,7 @@ class AddonTest(unittest.TestCase):
         self.w.spent = self.lua.table_from([5, 0, 0])
         self.w.fire("TRAIT_CONFIG_UPDATED")
         # A Discipline priest is worth 945 at 60 with nothing on, and a caster at 19 0.183 of that: 173.
-        self.assertEqual(self.w.hoverItem(99007), "Discipline upgrade +4.8%")
+        self.assertEqual(self.w.hoverItem(99007), "Discipline upgrade +4.9%")
 
     def test_no_line_against_a_worn_trinket_it_cannot_score(self):
         self.boot()
@@ -790,7 +790,7 @@ class AddonTest(unittest.TestCase):
         self.w.spent = self.lua.table_from([0, 5, 0])
         self.w.fire("ACTIVE_TALENT_GROUP_CHANGED")
         # A Holy priest is worth 665 at 60 with nothing on, and a caster at 19 0.183 of that: 122.
-        self.assertEqual(self.w.hoverItem(99007), "Holy upgrade +5.9%")
+        self.assertEqual(self.w.hoverItem(99007), "Holy upgrade +6%")
 
     def test_the_player_can_choose_the_spec_to_score_as(self):
         self.boot(**{"class": "WARRIOR", "classID": 1})

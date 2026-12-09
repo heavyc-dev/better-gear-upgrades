@@ -16,10 +16,17 @@ written all the same.
 With --between, nothing between two levels that have something is written as the mean of the two,
 and named: for a stat measured again and found to cost damage at one level, which is the
 simulator's rotation at that level and not the stat. One too large still stops the run.
+
+What a character is worth with no gear is written with the gear's stamina at the weight Weights.lua
+has for it now, not the one it had when the level was measured: see none_at_stamina_now.
+
+Needs `lupa` (pip install lupa), to read the stamina weights from Weights.lua itself.
 """
 import json
 import sys
 from pathlib import Path
+
+import measure_worth as mw
 
 REPO = Path(__file__).resolve().parent.parent
 BEGIN, END = "-- BEGIN LEVELS: written by pipeline/level_weights.py\n", "-- END LEVELS\n"
@@ -46,6 +53,40 @@ ORDER = ["ARMS", "FURY", "FURY_2H", "PROTECTION", "HOLY_PALADIN", "PROTECTION_PA
 # A weight under this is the measurement's noise, and one below nothing a stat that costs damage:
 # neither is worth anything.
 LEAST = 0.02
+# For the levels measured before measure_levels.py kept them: the stamina on the gear each caster and
+# healer was measured in, and the weight that stamina was scored at.
+MEASURED_STAMINA = json.loads((Path(__file__).resolve().parent / "level_stamina.json").read_text(encoding="utf-8"))
+# The stamina weight each build has in Weights.lua now. A build whose stamina is weighed, a tank's,
+# has none here: its stamina is not in the score taken from what it was worth.
+STAMINA_NOW = {}
+
+
+def stamina_now():
+    if not STAMINA_NOW:
+        ns = mw.load_weights()
+        builds = {build: (cls, tree, variant) for build, (cls, tree, _, variant) in mw.SPEC.items()}
+        builds.update({build: (cls, tree, None) for build, (cls, tree, _) in mw.HEALERS.items()})
+        for build, (cls, tree, variant) in builds.items():
+            STAMINA_NOW[build] = ns.WeightsFor(cls, tree, variant)[mw.KEY[mw.STAMINA]] or 0
+    return STAMINA_NOW
+
+
+def none_at_stamina_now(build, level, found):
+    """What the build is worth with no gear at the level, its gear's stamina at the weight it has now.
+
+    Casters' and healers' stamina is weighed by hand, and was halved in Weights.lua: a damage caster
+    gives up a point of spell damage for ten stamina where it was five, a warlock for four where it
+    was two, and a healer's stamina is 0.15 of a healing point where it was 0.3. What each is worth
+    with no gear moves by the stamina of the gear it was measured on, at 60 and at each level below
+    it, at the new weight: measure_levels.py leaves the worth with no gear as what was measured less
+    the score of the gear, the gear's stamina in that score at the weight of its day. What the gear's
+    score loses with a lower weight, the worth with no gear gains, and the whole stays as measured.
+    At 60, measure_worth.py scores the gear with Weights.lua as it is, and its base follows by itself.
+    """
+    measured = found if "stamina_weight" in found else MEASURED_STAMINA.get(str(level), {}).get(build)
+    if not measured:
+        return found["none"]
+    return found["none"] + (measured["stamina_weight"] - stamina_now()[build]) * measured["stamina"]
 
 
 def rows(folder):
@@ -53,6 +94,7 @@ def rows(folder):
     out = {}
     for path in sorted(Path(folder).glob("[0-9]*.json"), key=lambda path: int(path.stem)):
         for build, found in json.loads(path.read_text(encoding="utf-8")).items():
+            found["none"] = none_at_stamina_now(build, int(path.stem), found)
             assert found.get("does", found.get("dps")) > 1 and found["none"] > 0, f"{build} at {path.stem} does nothing, or is worth nothing"
             weights = {stat: (round(weight, 2) if weight >= LEAST else 0) for stat, weight in found["weights"].items()}
             assert max(weights.values()) < 60, f"{build} at {path.stem} has a weight no stat has"
