@@ -814,9 +814,15 @@ class AddonTest(unittest.TestCase):
     def test_a_druid_can_be_scored_as_a_bear(self):
         # Talents do not tell a bear from a cat: the tree is scored as a cat until the player says.
         self.boot(**{"class": "DRUID", "classID": 11})
+        self.item(99060, name="Heavy Club", stats={DPS: 20.0}, loc="INVTYPE_WEAPON", **{"class": 2, "sub": 4})
+        self.equip(s16=2140)
         self.assertEqual(self.w.choose(self.w.grouping, "Score as > Feral (Bear)"),
                          "[Auto (Feral)], Balance, Feral, Restoration, Feral (Bear)")
         self.assertEqual(self.lua.globals().BetterGearUpgradesPanel.TitleText.text, "Upgrades: Feral (Bear)")
+        # A bear's paws strike as hard as the weapon held: a club of more damage is an upgrade
+        # over the knife, with nothing else on it. 15 more weapon DPS at 2.2 is 33, less the
+        # knife's point of agility, of the 72 a bear is worth at 19 with the knife.
+        self.assertEqual(self.w.hoverItem(99060), "Feral (Bear) upgrade +45%")
 
     def test_a_second_spec_is_scored_against_the_best_held_for_it(self):
         self.boot(**{"class": "WARRIOR", "classID": 1})

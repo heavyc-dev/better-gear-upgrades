@@ -364,11 +364,12 @@ def measure_sensitivity(sim, requests):
 TANK = {STAMINA: ("STA", 60), STRENGTH: ("STR", 60), AGILITY: ("AGI", 60), ATTACK_POWER: ("AP", 120), HIT: ("HIT", 30),
         CRIT: ("CRIT", 56), HASTE: ("HASTE", 50), EXPERTISE: ("EXP", 30), DEFENSE: ("DEF", 40), DODGE: ("DODGE", 48),
         PARRY: ("PARRY", 60), BLOCK: ("BLOCK", 40), BLOCK_VALUE: ("BV", 60), ARMOR: ("ARMOR", 600), PSEUDO + 0: ("MDPS", 8)}
-BEAR = {stat: step for stat, step in TANK.items() if stat not in (PARRY, BLOCK, BLOCK_VALUE, PSEUDO + 0)}
+BEAR = {stat: step for stat, step in TANK.items() if stat not in (PARRY, BLOCK, BLOCK_VALUE)}
 # The simulator's build -> the addon's class and tree, what is weighed, and the variant of the tree.
 TANKS = {"ProtectionWarrior": ("WARRIOR", 3, TANK, None),
          "Protection": ("PALADIN", 2, {**TANK, INTELLECT: ("INT", 100), SPELL_DAMAGE: ("DMG", 60), MP5: ("MP5", 40)}, None),
-         # A bear neither parries nor blocks, and its paws do not strike with the weapon held.
+         # A bear neither parries nor blocks. Its paws strike as hard as the weapon held: the simulator
+         # makes them of the main hand's damage per second, as it does a cat's.
          "FeralBear": ("DRUID", 2, BEAR, "bear")}
 LASTING_SHARE, TANK_ITERATIONS = 0.5, 6000
 
