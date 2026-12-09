@@ -397,10 +397,16 @@ end
 
 -- Where gear is offered. The client lays out the reward buttons in
 -- QuestInfo_Display; W.offer makes them as it would and calls it.
-QuestInfoRewardsFrame = { RewardButtons = {}, IsShown = function() return true end }
+-- W.questClosed closes the window, the rewards frame with it.
+QuestInfoRewardsFrame = { RewardButtons = {}, IsShown = function() return true end,
+    IsVisible = function() return not W.questClosed end }
 QuestInfoFrame = { rewardsFrame = QuestInfoRewardsFrame, questLog = false }
 QuestInfo_Display = function() end
-GetQuestItemLink = function(_, index) return W.rewards[index] and linkOf(W.rewards[index]) end
+-- A reward the client has not named yet (W.unnamed) has no link.
+GetQuestItemLink = function(_, index)
+    local id = W.rewards[index]
+    return id and not (W.unnamed and W.unnamed[id]) and linkOf(id) or nil
+end
 GetQuestLogItemLink = function(_, index) return W.logRewards[index] and linkOf(W.logRewards[index]) end
 W.rewards, W.logRewards, W.rolls = {}, {}, {}
 -- Show the rewards of a quest: itemIDs, in order. Returns what is written on each button.
@@ -1300,9 +1306,42 @@ class AddonTest(unittest.TestCase):
         self.equip(s5=99001)
         self.w.loaded[10399] = False
         self.assertEqual(self.w.offer(self.lua.table_from([10399])), "")
+        self.assertIn(10399, list(self.lua.globals().world.requests.values()))
+        # Nothing is looked at again until the item arrives, however long it takes.
+        self.assertEqual(len(self.w.timers), 0)
         self.w.loaded[10399] = True
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 10399, True)
         self.assertEqual(self.w.written(), "Beast Mastery +4.7%")
-        self.assertEqual(len(self.w.timers), 0)  # and it stops looking
+        self.assertEqual(len(self.w.timers), 0)
+        # An item that arrives again later, or one the window does not offer, changes nothing.
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 10399, True)
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 5191, True)
+        self.assertEqual(len(self.w.timers), 0)
+
+    def test_quest_reward_the_client_cannot_load_is_not_asked_for_again(self):
+        self.boot()
+        self.equip(s5=99001)
+        self.w.loaded[10399] = False
+        self.w.offer(self.lua.table_from([10399]))
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 10399, False)
+        self.assertEqual(len(self.w.timers), 0)
+        self.assertEqual(list(self.lua.globals().world.requests.values()).count(10399), 1)
+
+    def test_quest_reward_not_yet_named_is_looked_at_while_the_window_is_open(self):
+        self.boot()
+        self.equip(s5=99001)
+        self.w.unnamed = self.lua.table_from({10399: True})
+        self.assertEqual(self.w.offer(self.lua.table_from([10399])), "")
+        self.assertEqual(len(self.w.timers), 1)  # one look, not one for each try
+        self.w.unnamed = None
+        self.assertEqual(self.w.written(), "Beast Mastery +4.7%")
+        self.assertEqual(len(self.w.timers), 0)
+        # Closed while still waiting: it stops looking.
+        self.w.unnamed = self.lua.table_from({10399: True})
+        self.w.offer(self.lua.table_from([10399]))
+        self.w.questClosed = True
+        self.w.runTimers()
+        self.assertEqual(len(self.w.timers), 0)
 
     def test_loot_roll_says_when_the_item_is_an_upgrade(self):
         self.boot()
@@ -1320,8 +1359,10 @@ class AddonTest(unittest.TestCase):
         self.w.rollByName = True
         self.w.loaded[10399] = False
         self.assertEqual(self.w.rollInWindow(10399), "")
-        self.assertEqual(len(self.w.timers), 1)
+        self.assertEqual(len(self.w.timers), 0)
         self.w.loaded[10399] = True
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 10399, True)
+        self.assertEqual(len(self.w.timers), 1)  # both ways seen, one look
         self.w.runTimers()
         lua = self.lua.globals()
         self.assertEqual(lua.rawget(lua.GroupLootFrame1, "BetterGearUpgradesGain").text, "Beast Mastery upgrade +4.7%")

@@ -40,7 +40,7 @@ Where gear is offered and you have to choose, the gain is written on it, so you 
 - **Quest rewards**, at the quest giver and in the quest log, show the spec and the gain, `Arms +3%`, in the corner of each reward that is an upgrade.
 - **A group loot roll** shows `Arms upgrade +3%` under the item's name.
 
-A piece that is no upgrade, or that you cannot use, shows nothing on the window. Hovering a quest reward shows its full lines, a downgrade included, since you are choosing between the rewards. The addon never picks a reward or rolls for you.
+A piece the game has not loaded yet is written on as soon as it arrives. A piece that is no upgrade, or that you cannot use, shows nothing on the window. Hovering a quest reward shows its full lines, a downgrade included, since you are choosing between the rewards. The addon never picks a reward or rolls for you.
 
 ### On character panel slots
 

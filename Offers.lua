@@ -4,20 +4,57 @@
 -- rolled for the player.
 local _, ns = ...
 
--- How long to wait for an offered item to load before looking again, and how
--- many times.
-local RETRY_DELAY, RETRIES = 0.3, 5
+-- How long to wait before looking again at a window whose item the client
+-- has not even named yet, so it cannot be told which item to wait for.
+local RETRY_DELAY = 0.3
 -- The label's name on the client's own frames: ours, so nothing of theirs is touched.
 local LABEL = "BetterGearUpgradesGain"
 
 -- On a reward's button, where there is room for little: "Arms +3%".
 local SHORT = "%s %s"
 
+-- [look] = true while a look is due. A window waiting on several items is
+-- looked at once, however many of them arrive together.
+local due = {}
+local function Soon(look, delay)
+    if due[look] then return end
+    due[look] = true
+    C_Timer.After(delay, function()
+        due[look] = nil
+        look()
+    end)
+end
+
+-- [itemID] = { [look] = true }: the open windows to look at again when the
+-- client has loaded an item they offer.
+local waiting = {}
+
+-- An item's data arrived, or never will: Tooltip.lua hears of it.
+function ns.OfferLoaded(itemID, success)
+    local looks = waiting[itemID]
+    if not looks then return end
+    waiting[itemID] = nil
+    -- An item the client could not load is not asked for again.
+    if success == false then return end
+    for look in pairs(looks) do Soon(look, 0) end
+end
+
 -- What an offered item gains, as text, and the spec it gains it for; nil
 -- when it is no upgrade for this character. The last value is true while the
--- client is still loading it.
-local function Gain(link)
-    if not link or not C_Item.GetItemInfo(link) then return nil, nil, true end
+-- client is still loading it; then look() is called once it has, to write
+-- the window again. look() checks for itself that its window is still open.
+local function Gain(link, look)
+    if not link or not C_Item.GetItemInfo(link) then
+        local id = link and C_Item.GetItemInfoInstant(link)
+        if look and id then
+            waiting[id] = waiting[id] or {}
+            waiting[id][look] = true
+            C_Item.RequestLoadItemDataByID(id)
+        elseif look then
+            Soon(look, RETRY_DELAY)
+        end
+        return nil, nil, true
+    end
     if C_TooltipInfo.GetHyperlink and ns.Unusable(C_TooltipInfo.GetHyperlink(link)) then return nil end
     local gain = ns.Compare(link)
     if not gain then return nil end
@@ -46,38 +83,29 @@ local function PlaceOnReward(label, button)
     label:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -4, 3)
 end
 
-local tries = 0
 -- The quest giver's window and the quest log show rewards with the same
 -- buttons. Each is an item that is chosen ("choice") or given ("reward").
 local function MarkRewards()
     local frame = (QuestInfoFrame and QuestInfoFrame.rewardsFrame) or QuestInfoRewardsFrame
     local buttons = frame and frame.RewardButtons
-    if type(buttons) ~= "table" then return end
+    -- Closed since: there is nothing to write on.
+    if type(buttons) ~= "table" or not frame:IsVisible() then return end
     local linkOf = QuestInfoFrame and QuestInfoFrame.questLog and GetQuestLogItemLink or GetQuestItemLink
-    local waiting = false
     for _, button in pairs(buttons) do
         local text
         if button:IsShown() and button.type and (button.objectType == nil or button.objectType == "item") then
-            local gain, spec, loading = Gain(linkOf(button.type, button:GetID()))
+            local gain, spec = Gain(linkOf(button.type, button:GetID()), MarkRewards)
             text = gain and SHORT:format(spec, gain)
-            waiting = waiting or loading
         end
         -- A button is used again for other rewards: say nothing where there
         -- is nothing to say now.
         Write(button, text, PlaceOnReward)
     end
-    if waiting and tries < RETRIES then
-        tries = tries + 1
-        C_Timer.After(RETRY_DELAY, MarkRewards)
-    end
 end
 
 if QuestInfo_Display then
     -- The client lays the rewards out in this call: look once it is done.
-    hooksecurefunc("QuestInfo_Display", function()
-        tries = 0
-        C_Timer.After(0, MarkRewards)
-    end)
+    hooksecurefunc("QuestInfo_Display", function() Soon(MarkRewards, 0) end)
 end
 
 -- Loot rolls -------------------------------------------------------------
@@ -91,17 +119,20 @@ local function PlaceOnRoll(label, frame)
     end
 end
 
-local function MarkRoll(frame, again)
-    local link = frame.rollID and GetLootRollItemLink(frame.rollID)
-    local gain, spec, loading = Gain(link)
-    Write(frame, gain and (ns.UPGRADE_FOR:format(spec) .. " " .. gain), PlaceOnRoll)
-    if loading and not again then
-        local rollID = frame.rollID
-        C_Timer.After(RETRY_DELAY, function()
-            -- The window may have gone on to another roll by now.
-            if frame.rollID == rollID and frame:IsShown() then MarkRoll(frame, true) end
-        end)
+-- [roll window] = what looks at it again, once its item has loaded.
+local lookAgain = setmetatable({}, { __mode = "k" })
+
+local function MarkRoll(frame)
+    local look = lookAgain[frame]
+    if not look then
+        -- The window may have gone on to another roll by now: the one it
+        -- shows is the one written.
+        look = function() if frame:IsShown() then MarkRoll(frame) end end
+        lookAgain[frame] = look
     end
+    local link = frame.rollID and GetLootRollItemLink(frame.rollID)
+    local gain, spec = Gain(link, look)
+    Write(frame, gain and (ns.UPGRADE_FOR:format(spec) .. " " .. gain), PlaceOnRoll)
 end
 
 -- [roll window] = the roll last written on it.
