@@ -1,0 +1,98 @@
+-- The gain, written on the rows of the auction house's browse list for each
+-- piece there that is an upgrade, as it is on a quest reward. Nothing is bid
+-- on or bought for the player.
+--
+-- Forever's client has the auction house of the modern game: AuctionHouseFrame,
+-- its browse list a ScrollBox, in Blizzard_AuctionHouseUI, which loads when
+-- the auction house is first opened.
+local _, ns = ...
+
+-- The lists written on: [scrollBox] = { find = function(elementData) that
+-- returns the row's link and its itemID, place = function(label, row),
+-- look = function() that writes on every row shown again }.
+local lists = {}
+-- [itemID] = true for a piece on sale that a row waits for the client to
+-- link, as one with a random suffix does.
+local unlinked = {}
+
+local function Mark(scrollBox, row, elementData)
+    local list = lists[scrollBox]
+    local link, itemID = list.find(elementData)
+    local gain
+    if link then
+        -- An item still loading writes the list again once it has.
+        gain = ns.OfferGain(link, list.look)
+    elseif itemID then
+        unlinked[itemID] = true
+    end
+    -- A row is used again for other items as the list scrolls or turns a
+    -- page: say nothing where there is nothing to say now.
+    ns.OfferWrite(row, gain, list.place)
+end
+
+-- Write on each row of a list as the list fills it, and on the rows it has now.
+local function Watch(scrollBox, find, place)
+    if not scrollBox or lists[scrollBox] then return end
+    local function look()
+        -- The window may have been closed since.
+        if not scrollBox:IsVisible() then return end
+        scrollBox:ForEachFrame(function(row, elementData) Mark(scrollBox, row, elementData) end)
+    end
+    lists[scrollBox] = { find = find, place = place, look = look }
+    scrollBox:RegisterCallback(ScrollBoxListMixin.Event.OnInitializedFrame, function(_, row, elementData)
+        Mark(scrollBox, row, elementData)
+    end, lists[scrollBox])
+    look()
+end
+
+-- The auction house --------------------------------------------------------
+
+-- At the end of the item's name, clear of the columns to its right: the
+-- level, the quantity and the favourite star.
+local function PlaceOnAuction(label, row)
+    label:SetPoint("RIGHT", row, "RIGHT", -210, 0)
+end
+
+-- A row of the browse list is one kind of item, by its key. Its link is one
+-- of those on sale; until the client has one, an item without a random suffix
+-- is the item itself, and one with a suffix waits, since what it is worth
+-- depends on the suffix.
+local function AuctionItem(list, index)
+    local result = list.getEntry and list.getEntry(index)
+    local key = result and result.itemKey
+    if not key or (key.battlePetSpeciesID or 0) ~= 0 then return nil end
+    local link = C_AuctionHouse.GetItemKeySampleLink(key)
+    if not link and (key.itemSuffix or 0) == 0 then link = "item:" .. key.itemID end
+    return link, key.itemID
+end
+
+local function HookAuctionHouse()
+    local list = AuctionHouseFrame and AuctionHouseFrame.BrowseResultsFrame and AuctionHouseFrame.BrowseResultsFrame.ItemList
+    if not list then return end
+    Watch(list.ScrollBox, function(index) return AuctionItem(list, index) end, PlaceOnAuction)
+end
+
+-- Events -----------------------------------------------------------------
+
+-- [addon] = what to hook once the client has loaded it.
+local HOOKS = { Blizzard_AuctionHouseUI = HookAuctionHouse }
+
+local frame = CreateFrame("Frame")
+-- Registering an event this client does not have throws, so each is tried alone.
+for _, event in ipairs({ "ADDON_LOADED", "ITEM_KEY_ITEM_INFO_RECEIVED" }) do
+    pcall(frame.RegisterEvent, frame, event)
+end
+frame:SetScript("OnEvent", function(_, event, arg)
+    if event == "ADDON_LOADED" then
+        if HOOKS[arg] then HOOKS[arg]() end
+    elseif unlinked[arg] then
+        -- The auction house knows more of a piece on sale: perhaps a link.
+        unlinked[arg] = nil
+        for _, list in pairs(lists) do list.look() end
+    end
+end)
+
+-- Loaded before this addon, as when another addon asked for it.
+for addon, hook in pairs(HOOKS) do
+    if C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded(addon) then hook() end
+end

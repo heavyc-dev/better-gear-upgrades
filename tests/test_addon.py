@@ -12,7 +12,7 @@ from lupa import lua51
 
 ADDON = Path(__file__).resolve().parent.parent
 FILES = ["Data.lua", "Live.lua", "Weights.lua", "Effects.lua", "Held.lua", "Score.lua", "Upgrades.lua", "Bags.lua", "Tooltip.lua", "Panel.lua", "Journal.lua",
-         "Offers.lua"]
+         "Offers.lua", "Market.lua"]
 
 CLIENT = r"""
 local W = { items = {}, equipped = {}, loaded = {}, completed = {}, lines = {}, events = {}, timers = {},
@@ -254,7 +254,7 @@ hooksecurefunc = function(name, method, hook)
 end
 -- A widget that accepts any method call. It keeps its scripts, text and shown
 -- state, and the arguments of the last call to each other method.
-W.widgets = {}
+W.widgets, W.listeners = {}, {}
 local widgetMethods = {
     SetScript = function(self, name, fn) self.scripts[name] = fn end,
     HookScript = function(self, name, fn)
@@ -317,12 +317,14 @@ CreateFrame = function(kind, name, _, template)
         if name then _G[name] = widget end
         return widget
     end
-    local frame = {}
+    -- Each such frame hears only the events it registered.
+    local frame = { registered = {} }
+    W.listeners[#W.listeners + 1] = frame
     function frame:RegisterEvent(event)
         if event == "TRAIT_CONFIG_LIST_UPDATED" then error("unknown event") end
-        W.events[event] = true
+        W.events[event], self.registered[event] = true, true
     end
-    function frame:SetScript(_, fn) W.onEvent = fn end
+    function frame:SetScript(_, fn) self.onEvent = fn end
     return frame
 end
 CreateScrollBoxListLinearView = function()
@@ -537,6 +539,63 @@ function W.buyback()
     return merchantWritten(12)
 end
 
+-- Lists the client draws in a ScrollBox, which loads with its window: rows are
+-- made as they come into view and used again for others as it scrolls.
+ScrollBoxListMixin = { Event = { OnInitializedFrame = "OnInitializedFrame" } }
+function W.newScrollBox()
+    local box = newWidget()
+    box.rows = {}
+    function box:RegisterCallback(event, fn, owner)
+        self.onInit = function(row, data) fn(owner, row, data) end
+    end
+    function box:ForEachFrame(fn)
+        for _, shown in ipairs(self.rows) do fn(shown.row, shown.data) end
+    end
+    -- Show these elements, a row each, the rows there already used first.
+    -- Returns what is written on each row.
+    function box:show(elements)
+        for i = #elements + 1, #self.rows do self.rows[i] = nil end
+        for i, data in ipairs(elements) do
+            local row = self.rows[i] and self.rows[i].row or newWidget()
+            self.rows[i] = { row = row, data = data }
+            if self.onInit then self.onInit(row, data) end
+        end
+        return W.rowsWritten(self)
+    end
+    return box
+end
+function W.rowsWritten(box)
+    W.runTimers()
+    local written = {}
+    for i, shown in ipairs(box.rows) do
+        local label = rawget(shown.row, "BetterGearUpgradesGain")
+        written[i] = label and label.text or ""
+    end
+    return table.concat(written, " | ")
+end
+-- The auction house, once loaded. W.browse is its results, each { itemID =,
+-- suffix = }; W.samples[itemID] the item on sale the client links for it.
+W.browse, W.samples = {}, {}
+C_AuctionHouse = { GetItemKeySampleLink = function(key) return W.samples[key.itemID] end }
+function W.openAuctionHouse()
+    local list = { ScrollBox = W.newScrollBox() }
+    list.getEntry = function(index)
+        local result = W.browse[index]
+        return result and { itemKey = { itemID = result.itemID, itemLevel = 0, itemSuffix = result.suffix or 0,
+            battlePetSpeciesID = 0 } }
+    end
+    AuctionHouseFrame = { BrowseResultsFrame = { ItemList = list } }
+    W.fire("ADDON_LOADED", "Blizzard_AuctionHouseUI")
+    return list.ScrollBox
+end
+-- Browse: these results, one to a row. Returns what is written on each.
+function W.auction(box, results)
+    W.browse = results
+    local indexes = {}
+    for i = 1, #results do indexes[i] = i end
+    return box:show(indexes)
+end
+
 -- What the tests drive.
 function W.hoverItem(id, tip)
     tip = tip or GameTooltip
@@ -559,7 +618,11 @@ function W.hoverSlot(slot)
     PaperDollItemSlotButton_OnEnter(W.button)
     return slotLines()
 end
-function W.fire(event, ...) W.onEvent(nil, event, ...) end
+function W.fire(event, ...)
+    for _, frame in ipairs(W.listeners) do
+        if frame.registered[event] and frame.onEvent then frame.onEvent(frame, event, ...) end
+    end
+end
 function W.runTimers()
     local timers = W.timers
     W.timers = {}
@@ -1566,6 +1629,48 @@ class AddonTest(unittest.TestCase):
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
         self.w.runTimers()
         self.assertEqual(self.w.hoverItem(5191), "Beast Mastery upgrade +1.1%")
+
+    # The auction house -------------------------------------------------
+
+    def browse(self, *results):
+        return self.w.auction(self.box, self.lua.table_from(
+            [self.lua.table_from(r if isinstance(r, dict) else {"itemID": r}) for r in results]))
+
+    def test_auction_rows_say_what_each_upgrade_gains(self):
+        self.boot()
+        self.equip(s5=99001, s16=2140)
+        self.box = self.w.openAuctionHouse()
+        # The armor and the barb are upgrades; the knife is what is worn; mail
+        # cannot be worn by a hunter under 40.
+        self.assertEqual(self.browse(10399, 2140, 5191, 1275),
+                         "+4.7% |  | +1% | ")
+        # The next page uses the same rows: nothing stays written from before.
+        self.assertEqual(self.browse(2140, 10399), " | +4.7%")
+
+    def test_auction_rows_fill_in_once_their_items_load(self):
+        self.boot()
+        self.equip(s5=99001, s16=2140)
+        self.box = self.w.openAuctionHouse()
+        self.w.loaded[10399] = self.w.loaded[5191] = False
+        self.assertEqual(self.browse(10399, 2140, 5191), " |  | ")
+        # Nothing is looked at again until an item arrives, however long it takes.
+        self.assertEqual(len(self.w.timers), 0)
+        self.w.loaded[10399] = self.w.loaded[5191] = True
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 10399, True)
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 5191, True)
+        self.assertEqual(len(self.w.timers), 1)  # many arriving at once are looked at once
+        self.assertEqual(self.w.rowsWritten(self.box), "+4.7% |  | +1%")
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 10399, True)
+        self.assertEqual(len(self.w.timers), 0)  # and it stops looking
+
+    def test_auction_piece_with_a_suffix_waits_for_one_on_sale(self):
+        self.boot()
+        self.equip(s5=99001)
+        self.box = self.w.openAuctionHouse()
+        self.assertEqual(self.browse({"itemID": 10399, "suffix": 1200}), "")
+        self.w.samples[10399] = self.w.link(10399)
+        self.w.fire("ITEM_KEY_ITEM_INFO_RECEIVED", 10399)
+        self.assertEqual(self.w.rowsWritten(self.box), "+4.7%")
 
     # Character panel slots ---------------------------------------------
 

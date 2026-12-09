@@ -21,3 +21,4 @@ Tooltip.lua
 Panel.lua
 Journal.lua
 Offers.lua
+Market.lua
