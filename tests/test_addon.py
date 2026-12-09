@@ -239,7 +239,10 @@ end
 W.widgets = {}
 local widgetMethods = {
     SetScript = function(self, name, fn) self.scripts[name] = fn end,
-    HookScript = function(self, name, fn) self.scripts[name] = fn end,
+    HookScript = function(self, name, fn)
+        local before = self.scripts[name]
+        self.scripts[name] = before and function(...) before(...) fn(...) end or fn
+    end,
     SetText = function(self, text) self.text = text end,
     GetText = function(self) return self.text or "" end,
     GetFrameLevel = function() return 5 end,
@@ -448,6 +451,25 @@ function W.roll(itemID)
     W.rolls[W.rollFrame.rollID] = itemID
     GroupLootFrame_OnShow(W.rollFrame)
     local label = rawget(W.rollFrame, "BetterGearUpgradesGain")
+    return label and label.text or ""
+end
+-- The first of the client's own roll windows. Its OnShow was bound to the
+-- function before any addon loaded, so a hook on the function's name is not
+-- called from it; with W.rollByName it calls the function by name.
+local boundOnShow = GroupLootFrame_OnShow
+GroupLootFrame1 = newWidget()
+GroupLootFrame1.shown = false
+GroupLootFrame1.scripts.OnShow = function(self)
+    if W.rollByName then GroupLootFrame_OnShow(self) else boundOnShow(self) end
+end
+-- Show a loot roll for an item in that window. Returns what is written on it.
+function W.rollInWindow(itemID)
+    local frame = GroupLootFrame1
+    frame:Hide()
+    frame.rollID = (frame.rollID or 100) + 1
+    W.rolls[frame.rollID] = itemID
+    frame:Show()
+    local label = rawget(frame, "BetterGearUpgradesGain")
     return label and label.text or ""
 end
 
@@ -1192,6 +1214,21 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.roll(10399), "Beast Mastery upgrade +4.7%")
         self.assertEqual(self.w.roll(2140), "")  # the window is used again: nothing left from the last roll
         self.assertEqual(self.w.roll(1275), "")  # mail, on a hunter under 40
+
+    def test_a_roll_window_bound_before_the_addon_loaded_is_written_on_once(self):
+        self.boot()
+        self.equip(s5=99001, s16=5191)
+        self.assertEqual(self.w.rollInWindow(10399), "Beast Mastery upgrade +4.7%")
+        self.assertEqual(self.w.rollInWindow(2140), "")
+        # A window that calls the function by name is seen both ways: it is looked at once.
+        self.w.rollByName = True
+        self.w.loaded[10399] = False
+        self.assertEqual(self.w.rollInWindow(10399), "")
+        self.assertEqual(len(self.w.timers), 1)
+        self.w.loaded[10399] = True
+        self.w.runTimers()
+        lua = self.lua.globals()
+        self.assertEqual(lua.rawget(lua.GroupLootFrame1, "BetterGearUpgradesGain").text, "Beast Mastery upgrade +4.7%")
 
     # Character panel slots ---------------------------------------------
 

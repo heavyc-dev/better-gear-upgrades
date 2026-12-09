@@ -104,6 +104,23 @@ local function MarkRoll(frame, again)
     end
 end
 
+-- [roll window] = the roll last written on it.
+local marked = setmetatable({}, { __mode = "k" })
+
+local function RollShown(frame)
+    -- The window can say it is shown both ways below: write on it once.
+    if frame.rollID and marked[frame] == frame.rollID then return end
+    marked[frame] = frame.rollID
+    MarkRoll(frame)
+end
+
+-- The roll windows may have been told what to do when shown before this
+-- addon loaded, and then never call the function by its name: each is
+-- watched itself, and the function as well for windows made later.
+for index = 1, NUM_GROUP_LOOT_FRAMES or 4 do
+    local frame = _G["GroupLootFrame" .. index]
+    if frame and frame.HookScript then frame:HookScript("OnShow", RollShown) end
+end
 if GroupLootFrame_OnShow then
-    hooksecurefunc("GroupLootFrame_OnShow", function(frame) MarkRoll(frame) end)
+    hooksecurefunc("GroupLootFrame_OnShow", RollShown)
 end
