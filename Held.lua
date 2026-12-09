@@ -44,14 +44,34 @@ function ns.SeeBank(event)
     ns.DB().bank = links
 end
 
--- Every piece of gear the player holds, as links: worn, carried, banked.
-function ns.Held()
+-- The gear worn and in the bags, as links.
+local function OnAndCarried()
     local links = {}
     for slot = 1, LAST_GEAR_SLOT do
         local link = slot ~= SHIRT and GetInventoryItemLink("player", slot)
         if link then links[#links + 1] = link end
     end
     for bag = 0, LAST_BAG do Gear(bag, links) end
-    for _, link in ipairs(ns.DB().bank or {}) do links[#links + 1] = link end
+    return links
+end
+
+-- The gear in the bank as it was when last seen, as links, less any piece
+-- that is worn or in the bags now: the bank may have been emptied of it
+-- since, and a piece is not held twice. Empty before the bank is first seen.
+-- `held` is the gear worn and carried, when the caller has it already.
+function ns.Banked(held)
+    local here = {}
+    for _, link in ipairs(held or OnAndCarried()) do here[ns.Piece(link)] = true end
+    local links = {}
+    for _, link in ipairs(ns.DB().bank or {}) do
+        if not here[ns.Piece(link)] then links[#links + 1] = link end
+    end
+    return links
+end
+
+-- Every piece of gear the player holds, as links: worn, carried, banked.
+function ns.Held()
+    local links = OnAndCarried()
+    for _, link in ipairs(ns.Banked(links)) do links[#links + 1] = link end
     return links
 end

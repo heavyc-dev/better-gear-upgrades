@@ -1624,6 +1624,83 @@ class AddonTest(unittest.TestCase):
         self.w.click("Browse")
         self.assertNotIn("Wanderer's Jerkin", " ".join(self.journal_page()))
 
+    def bank_tunic(self):
+        """A world drop that is better than the jerkin carried, and a stop in the bank."""
+        self.item(99060, name="Wanderer's Jerkin", stats={AGI: 8}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.item(99061, name="Stored Tunic", stats={AGI: 10}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.equip(s5=99001, s16=5191)
+        self.w.bags[99060] = 1
+        self.w.bank[1] = 99061
+
+    def see_bank(self):
+        self.w.fire("BANKFRAME_OPENED")
+        self.w.fire("BANKFRAME_CLOSED")
+
+    def test_gear_in_the_bank_is_listed_once_the_bank_is_seen(self):
+        self.boot()
+        self.bank_tunic()
+        self.open_panel()
+        # The bank has not been opened: nothing in it is known.
+        self.assertNotIn("Stored Tunic", self.w.panelRows())
+        self.see_bank()
+        self.assertEqual(self.w.panelRows().split("\n"), ["# Chest", "Blackened Defias Armor | +4.7% | Drop: Edwin VanCleef, Area1581", "Stored Tunic | +4.1% | In your bank", "Wanderer's Jerkin | +3.1% | In your bags"])
+        # The route goes to the bags first, then the bank, then out.
+        self.w.view("Route")
+        self.assertEqual([row.split(" | ")[0] for row in self.w.panelRows().split("\n")], ["# In your bags (1)", "Wanderer's Jerkin", "# In your bank (1)", "Stored Tunic", "# Area1581 (1)", "Blackened Defias Armor", "# Total: +4.7% in 3 locations"])
+        # The slot names the best piece held, and where it is.
+        self.assertEqual(self.w.hoverSlot(5).split("\n")[0], "In your bank: Stored Tunic|r +4.1%")
+        # The journal is for gear to go and get: what is banked is not in it.
+        self.w.click("Browse")
+        self.assertNotIn("Stored Tunic", " ".join(self.journal_page()))
+
+    def test_a_piece_taken_from_the_bank_is_not_counted_there_too(self):
+        self.boot()
+        self.bank_tunic()
+        self.see_bank()
+        # Taken out while the bank was shut, as far as the addon knows: the bank's list still has it.
+        self.w.bags[99061] = 1
+        self.w.fire("BAG_UPDATE_DELAYED")
+        self.open_panel()
+        rows = self.w.panelRows().split("\n")
+        self.assertIn("Stored Tunic | +4.1% | In your bags", rows)
+        self.assertNotIn("In your bank", self.w.panelRows())
+        # Put on, it is no upgrade anywhere.
+        self.w.bags[99061] = 0
+        self.equip(s5=99061)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertNotIn("Stored Tunic", self.w.panelRows())
+
+    def test_a_banked_piece_the_client_has_not_loaded_is_waited_for(self):
+        self.boot()
+        self.bank_tunic()
+        self.see_bank()
+        # A new session: the bank is remembered, but the client has yet to load what is in it.
+        self.w.loaded[99061] = False
+        self.w.fire("BAG_UPDATE_DELAYED")
+        self.open_panel()
+        # The list shows what it has while it waits.
+        self.assertTrue(self.ns.PanelIsLoading())
+        self.assertNotIn("Stored Tunic", self.w.panelRows())
+        self.assertIn(99061, list(self.w.requests.values()))
+        self.w.loaded[99061] = True
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 99061, True)
+        self.w.runTimers()
+        self.assertFalse(self.ns.PanelIsLoading())
+        self.assertIn("Stored Tunic | +4.1% | In your bank", self.w.panelRows().split("\n"))
+
+    def test_a_banked_piece_the_client_never_answers_for_stops_being_waited_on(self):
+        self.boot()
+        self.bank_tunic()
+        self.see_bank()
+        self.w.loaded[99061] = False
+        self.w.fire("BAG_UPDATE_DELAYED")
+        self.open_panel()
+        self.assertTrue(self.ns.PanelIsLoading())
+        self.w.now = 11
+        self.w.runTimers()
+        self.assertFalse(self.ns.PanelIsLoading())
+        self.assertIn("Wanderer's Jerkin | +3.1% | In your bags", self.w.panelRows().split("\n"))
+
     def test_slot_names_the_next_upgrade_and_its_source(self):
         self.boot()
         self.equip(s16=2140, s5=99001)

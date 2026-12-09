@@ -402,6 +402,7 @@ local function Piece(item)
     return (item:match("item:(%d+)") or "") .. ":"
         .. (item:match("item:%d+:[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:(%-?%d*)") or "")
 end
+ns.Piece = Piece
 
 -- How much of a capped stat, hit or expertise, some stats hold.
 local function Amount(stats, cap)

@@ -56,7 +56,7 @@ Next upgrade: Cruel Barb               +14%
   Drop: Edwin VanCleef, The Deadmines
 ```
 
-If a better piece is already in your bags, that comes first, since it only has to be put on:
+If a better piece is already in your bags or your bank, that comes first, since it only has to be put on. The best one you hold is named, with where it is, `In your bags` or `In your bank`:
 
 ```
 In your bags: Lavishly Jeweled Ring     +6%
@@ -75,9 +75,9 @@ The **Upgrades** button in the character panel's title bar opens a list docked b
 
 - **Weakest**: what you wear, weakest first. Each piece is shown as a share of the bar for its slot at your level: the average of the best three pieces you can get for that slot now, your own among them. So a wrist is held to the best wrists and a chest to the best chests: `Frayed Bracers  45% of best`, under it `Wrist - best upgrade +2.1%`. The share is in white, since it is not a gain or a loss as a green or red percent is elsewhere. Below 100% the piece is short of the best gear around; over 100% it beats most of it. Gear made for another spec does not lower the bar, since it never ranks among the best. An empty slot that gear is known for comes first, at 0%. A main hand is held to its own kind, a two-hander to two-handers. A piece with nothing else known for its slot, as with most trinkets, comes last with no percent.
 
-Best location and Route end with a total, such as `Total: +18% in 3 locations`. **In your bags** and the two quest headings described under Quests count as locations.
+Best location and Route end with a total, such as `Total: +18% in 3 locations`. **In your bags**, **In your bank** and the two quest headings described under Quests count as locations.
 
-A better piece you are already carrying is listed with the rest, with **In your bags** as its source, and is where a route starts. This covers any gear in your bags, including pieces the addon has no source for, such as world drops. The bank is not looked in.
+A better piece you are already carrying is listed with the rest, with **In your bags** as its source, and is where a route starts. This covers any gear in your bags, including pieces the addon has no source for, such as world drops. A better piece in your bank is listed the same way, with **In your bank** as its source, and is the route's next stop after your bags. The addon can only see the bank while it is open, so this is the bank as it was when you last opened it, and nothing of it before you first do. A piece you have since taken out and are wearing or carrying is counted where it is now, not twice.
 
 The dropdown beside the Browse button, **Specs**, has **Score as** and **Also show for**, described under Your spec.
 
@@ -155,7 +155,7 @@ A piece is listed only if all of these hold:
 2. **It is near your level.** It first becomes obtainable between five levels below yours and your own level. The route and the journal also look three levels ahead.
 3. **Your class can equip it.**
 4. **A source is open to you**: a quest for your faction and class that you have not done and are high enough level to take, a vendor for your faction, a creature no more than three levels above you, or an object such as a chest, which is always open.
-5. **You do not already have it**, worn or in your bags or bank. A better piece in your bags is advised in its own right, as above; the journal leaves it out.
+5. **You do not already have it**, worn or in your bags or bank. A better piece in your bags or bank is advised in its own right, as above; the journal leaves it out.
 6. **It has no requirement you do not meet** other than level: a reputation, a PvP rank, a weapon skill you have not trained.
 
 ## Limits
@@ -167,7 +167,7 @@ A piece is listed only if all of these hold:
 - **Only effects that are a stat are scored.** A "Use:" effect, a proc, a resistance, or attack power against one kind of creature counts for nothing, on a piece or as a set bonus, so a piece worth only such an effect, as most trinkets are, is never called an upgrade or a downgrade. The effects are known by their English wording: in another language they count for nothing.
 - **A set bonus you have is counted as lost with any piece of the set.** A tooltip does not say how many pieces that bonus takes, so replacing a set piece costs the set's last bonus even when the set has a piece to spare.
 - **A Feral druid is scored as a cat** unless you choose **Feral (Bear)** under Score as.
-- **The second spec's line knows your bank as it was when you last opened it**, and nothing of it before you first do. A set's bonuses are counted on the second spec's gear, which is exact when none of that set is on you, as when it waits in the bank; with some of it on, the bonuses you already have are kept or lost together.
+- **Your bank is known as it was when you last opened it**, and nothing of it before you first do, for the upgrades in it and for the second spec's line. A set's bonuses are counted on the second spec's gear, which is exact when none of that set is on you, as when it waits in the bank; with some of it on, the bonuses you already have are kept or lost together.
 - **Quest rewards may be a choice.** The data does not say whether a reward is given or is one of several to pick from, so "ready to turn in" means the piece is on offer, not that it is yours.
 - **Quest chains are counted, not checked.** The count comes from QuestieDB's prerequisites. A quest for the other faction is never counted, but the quests in a chain are not checked one by one for level, and where any one of several quests opens the next, the shortest way is the one counted even if you took another.
 - **Gear of unreleased content is left out** by the simulator's list of what is in the game, as of the addon's last release. A raid that opens after that is offered from the next release.

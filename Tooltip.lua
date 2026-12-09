@@ -245,8 +245,9 @@ hooksecurefunc("PaperDollItemSlotButton_OnEnter", function(button)
     waitingSlot = loading and button or nil
     if not inBags and not next then return end
     local Row, Detail = Block(GameTooltip)
-    -- A better piece already carried comes first: it only has to be put on.
-    if inBags then Advice(Row, ns.IN_BAGS, inBags) end
+    -- A better piece already held comes first, its place saying where: it only
+    -- has to be put on.
+    if inBags then Advice(Row, inBags[6], inBags) end
     if next then
         Advice(Row, NEXT_UPGRADE, next)
         Detail(next[3])
