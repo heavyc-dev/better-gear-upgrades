@@ -39,6 +39,16 @@ local ctx = main
 -- A piece that changes what the character is worth by less than this share
 -- is not worth changing for: it is neither an upgrade nor a downgrade.
 local NEGLIGIBLE = 0.005
+-- The weights are a measurement, and for some specs at some levels a rough
+-- one: where they were found to lie further from the simulator than a quarter
+-- of a percent of the character, over real changes of gear, nothing is said of
+-- a piece under twice that, and percents are written whole, with no decimal
+-- the measurement does not bear out. See LEVELS in Weights.lua.
+local Weights
+local function Negligible()
+    local weights = Weights()
+    return math.max(NEGLIGIBLE, 2 * (weights and weights.MISS or 0) / 100)
+end
 
 -- The talent tree with the most points, by the talent window's tab order,
 -- and the build: the points in each tree and in each talent, which tell
@@ -147,7 +157,7 @@ local function Resolve(context)
     return context.weights
 end
 
-local function Weights()
+function Weights()
     return Resolve(ctx)
 end
 
@@ -767,7 +777,7 @@ end
 function ns.SwapHands()
     if not Weights() then return nil end
     local gain = SwapGain()
-    if not gain or gain < NEGLIGIBLE * Whole() then return nil end
+    if not gain or gain < Negligible() * Whole() then return nil end
     return gain, Worn(OFFHAND)
 end
 
@@ -869,7 +879,7 @@ function ns.Compare(item, slot, level, either)
         end
     end
     if not best or (best < 0 and (unknown or not either)) then return nil end
-    if best == 0 or math.abs(best) < NEGLIGIBLE * Whole() then return nil end
+    if best == 0 or math.abs(best) < Negligible() * Whole() then return nil end
     -- The enchant on the piece that would come off, when the new piece has
     -- none: its worth is in the gain as a loss, and is worth saying. With
     -- the main hand moved, what comes off is the off hand's, and with a
@@ -1040,14 +1050,15 @@ end
 -- loaded, and for a difference too small to be worth changing for.
 function ns.ComparePair(main, off)
     local gain = PairGain(main, off)
-    if not gain or math.abs(gain) < NEGLIGIBLE * Whole() then return nil end
+    if not gain or math.abs(gain) < Negligible() * Whole() then return nil end
     return gain
 end
 
--- One decimal under ten, none above: 0.4, 3.5, 22.
+-- One decimal under ten, none above: 0.4, 3.5, 22. None at all where the
+-- weights are too rough for one: see Negligible.
 local function Rounded(number)
     if number < 0.05 then return "0.1" end
-    if number >= 9.95 then return tostring(math.floor(number + 0.5)) end
+    if number >= 9.95 or Negligible() > NEGLIGIBLE then return tostring(math.max(1, math.floor(number + 0.5))) end
     return (("%.1f"):format(number):gsub("%.0$", ""))
 end
 

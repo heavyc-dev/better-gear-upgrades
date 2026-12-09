@@ -110,8 +110,21 @@ def none_at_stamina_now(build, level, found):
     return found["none"] + (measured["stamina_weight"] - stamina_now()[build]) * measured["stamina"]
 
 
+# How far the addon's numbers lie from the simulator's over real changes of gear, as measure_levels.py
+# found it, is written with a level's weights, in percent of the character, where twice it is more
+# than the half percent under which the addon says nothing of a piece anyway: the addon then says
+# nothing under twice the miss, and writes its percents whole. See Score.lua.
+MISS_WORTH_WRITING = 0.25
+# The same at 60, from the measurement kept beside the levels'.
+AT_60 = "control-60.json"
+
+
+def missed(found):
+    return round(found.get("miss", 0) * 100, 2)
+
+
 def rows(folder):
-    """{set: [(level, worth with no gear, {stat: weight})]}, lowest level first."""
+    """{set: [(level, worth with no gear, {stat: weight}, miss in percent)]}, lowest level first."""
     out = {}
     for path in sorted(Path(folder).glob("[0-9]*.json"), key=lambda path: int(path.stem)):
         for build, found in json.loads(path.read_text(encoding="utf-8")).items():
@@ -123,12 +136,26 @@ def rows(folder):
             # one measured is the attack power of a swing alone, which no piece carries.
             if "RAP" in weights:
                 weights["AP"] = weights["RAP"]
-            out.setdefault(SETS[build], []).append((int(path.stem), found["none"], weights))
+            out.setdefault(SETS[build], []).append((int(path.stem), found["none"], weights, missed(found)))
     for name, (one, other) in MEANS.items():
         out[name] = [(level, (none + none_2) / 2,
-                      {stat: round((weights[stat] + weights_2.get(stat, 0)) / 2, 2) for stat in weights})
-                     for (level, none, weights), (_, none_2, weights_2) in zip(out[one], out[other])]
+                      {stat: round((weights[stat] + weights_2.get(stat, 0)) / 2, 2) for stat in weights},
+                      round((miss + miss_2) / 2, 2))
+                     for (level, none, weights, miss), (_, none_2, weights_2, miss_2) in zip(out[one], out[other])]
     return out
+
+
+def missed_at_60(folder):
+    """{set: miss in percent} at 60, for the sets where it is worth writing."""
+    path = Path(folder) / AT_60
+    if not path.exists():
+        return {}
+    out = {SETS[build]: missed(found) for build, found in json.loads(path.read_text(encoding="utf-8")).items()
+           if build in SETS}
+    for name, (one, other) in MEANS.items():
+        if one in out and other in out:
+            out[name] = round((out[one] + out[other]) / 2, 2)
+    return {name: miss for name, miss in out.items() if miss >= MISS_WORTH_WRITING}
 
 
 def far_under(weight, beside):
@@ -149,7 +176,7 @@ def alone(found):
     top, out = at_60(), []
     for name, levels in found.items():
         for stat in levels[0][2]:
-            series = [weights.get(stat, 0) for _, _, weights in levels] + [round(top[name].get(stat, 0), 2)]
+            series = [weights.get(stat, 0) for _, _, weights, _ in levels] + [round(top[name].get(stat, 0), 2)]
             for i in range(1, len(levels)):
                 beside, last = (series[i - 1], series[i + 1]), i == len(levels) - 1
                 lacking = series[i] == 0 and min(beside) >= 0.1
@@ -168,17 +195,20 @@ def number(value):
     return f"{value:.2f}".rstrip("0").rstrip(".")
 
 
-def lua(found):
+def lua(found, at_60=None):
     lines = ["local LEVELS = {\n"]
     for name in ORDER:
         if name not in found:
             continue
         lines.append(f"    [{name}] = {{\n")
-        for level, none, weights in found[name]:
+        for level, none, weights, miss in found[name]:
             stats = ", ".join(f"{stat} = {number(weight)}" for stat, weight in weights.items())
-            lines.append(f"        {{ {level}, {round(none)}, {{ {stats} }} }},\n")
+            wide = f", {number(miss)}" if miss >= MISS_WORTH_WRITING else ""
+            lines.append(f"        {{ {level}, {round(none)}, {{ {stats} }}{wide} }},\n")
         lines.append("    },\n")
     lines.append("}\n")
+    lines.append("local MISSED = { " + ", ".join(f"[{name}] = {number((at_60 or {})[name])}" for name in ORDER
+                                                 if name in (at_60 or {})) + " }\n")
     return "".join(lines)
 
 
@@ -192,8 +222,8 @@ def main(folder):
         print("Only one level has these:\n  " + "\n  ".join(odd))
         if "--force" not in sys.argv:
             sys.exit("Nothing written. Measure them again, or write them all the same with --force.")
-    path.write_text(source[:start] + lua(found) + source[end:], encoding="utf-8", newline="")
-    print(f"{len(found)} sets at {sorted({level for levels in found.values() for level, _, _ in levels})}")
+    path.write_text(source[:start] + lua(found, missed_at_60(folder)) + source[end:], encoding="utf-8", newline="")
+    print(f"{len(found)} sets at {sorted({level for levels in found.values() for level, _, _, _ in levels})}")
 
 
 if __name__ == "__main__":
