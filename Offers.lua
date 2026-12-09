@@ -10,9 +10,6 @@ local RETRY_DELAY = 0.3
 -- The label's name on the client's own frames: ours, so nothing of theirs is touched.
 local LABEL = "BetterGearUpgradesGain"
 
--- On a reward's button, where there is room for little: "Arms +3%".
-local SHORT = "%s %s"
-
 -- [look] = true while a look is due. A window waiting on several items is
 -- looked at once, however many of them arrive together.
 local due = {}
@@ -62,7 +59,8 @@ local function Gain(link, look)
 end
 
 -- Write `text` on a frame of the client's, in the green of the tooltip's
--- Upgrade line. place(label, frame) puts the label, the first time.
+-- Upgrade line. Only the gain is written, "+3%": these windows only ever
+-- judge for the spec played, and the green already says it is an upgrade. place(label, frame) puts the label, the first time.
 local function Write(frame, text, place)
     -- Asked for plainly: a frame answers for names of its own through its methods.
     local label = rawget(frame, LABEL)
@@ -94,8 +92,7 @@ local function MarkRewards()
     for _, button in pairs(buttons) do
         local text
         if button:IsShown() and button.type and (button.objectType == nil or button.objectType == "item") then
-            local gain, spec = Gain(linkOf(button.type, button:GetID()), MarkRewards)
-            text = gain and SHORT:format(spec, gain)
+            text = Gain(linkOf(button.type, button:GetID()), MarkRewards)
         end
         -- A button is used again for other rewards: say nothing where there
         -- is nothing to say now.
@@ -131,8 +128,7 @@ local function MarkRoll(frame)
         lookAgain[frame] = look
     end
     local link = frame.rollID and GetLootRollItemLink(frame.rollID)
-    local gain, spec = Gain(link, look)
-    Write(frame, gain and (ns.UPGRADE_FOR:format(spec) .. " " .. gain), PlaceOnRoll)
+    Write(frame, (Gain(link, look)), PlaceOnRoll)
 end
 
 -- [roll window] = the roll last written on it.

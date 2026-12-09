@@ -1282,9 +1282,9 @@ class AddonTest(unittest.TestCase):
         self.equip(s5=99001, s16=2140)  # worn: 2 and 1
         # The armor and the barb are upgrades; the vest cannot be worn; the knife is what is on.
         self.assertEqual(self.w.offer(self.lua.table_from([10399, 5191, 99022, 2140])),
-                         "Beast Mastery +4.7% | Beast Mastery +1% |  | ")
+                         "+4.7% | +1% |  | ")
         # The quest log shows rewards with the same buttons: nothing stays written from before.
-        self.assertEqual(self.w.offer(self.lua.table_from([2140, 10399]), True), " | Beast Mastery +4.7%")
+        self.assertEqual(self.w.offer(self.lua.table_from([2140, 10399]), True), " | +4.7%")
 
     def test_a_quest_reward_hovered_says_what_it_gains_or_loses(self):
         self.boot()
@@ -1311,7 +1311,7 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(len(self.w.timers), 0)
         self.w.loaded[10399] = True
         self.w.fire("ITEM_DATA_LOAD_RESULT", 10399, True)
-        self.assertEqual(self.w.written(), "Beast Mastery +4.7%")
+        self.assertEqual(self.w.written(), "+4.7%")
         self.assertEqual(len(self.w.timers), 0)
         # An item that arrives again later, or one the window does not offer, changes nothing.
         self.w.fire("ITEM_DATA_LOAD_RESULT", 10399, True)
@@ -1334,7 +1334,7 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.offer(self.lua.table_from([10399])), "")
         self.assertEqual(len(self.w.timers), 1)  # one look, not one for each try
         self.w.unnamed = None
-        self.assertEqual(self.w.written(), "Beast Mastery +4.7%")
+        self.assertEqual(self.w.written(), "+4.7%")
         self.assertEqual(len(self.w.timers), 0)
         # Closed while still waiting: it stops looking.
         self.w.unnamed = self.lua.table_from({10399: True})
@@ -1346,14 +1346,14 @@ class AddonTest(unittest.TestCase):
     def test_loot_roll_says_when_the_item_is_an_upgrade(self):
         self.boot()
         self.equip(s5=99001, s16=5191)
-        self.assertEqual(self.w.roll(10399), "Beast Mastery upgrade +4.7%")
+        self.assertEqual(self.w.roll(10399), "+4.7%")
         self.assertEqual(self.w.roll(2140), "")  # the window is used again: nothing left from the last roll
         self.assertEqual(self.w.roll(1275), "")  # mail, on a hunter under 40
 
     def test_a_roll_window_bound_before_the_addon_loaded_is_written_on_once(self):
         self.boot()
         self.equip(s5=99001, s16=5191)
-        self.assertEqual(self.w.rollInWindow(10399), "Beast Mastery upgrade +4.7%")
+        self.assertEqual(self.w.rollInWindow(10399), "+4.7%")
         self.assertEqual(self.w.rollInWindow(2140), "")
         # A window that calls the function by name is seen both ways: it is looked at once.
         self.w.rollByName = True
@@ -1365,7 +1365,7 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(len(self.w.timers), 1)  # both ways seen, one look
         self.w.runTimers()
         lua = self.lua.globals()
-        self.assertEqual(lua.rawget(lua.GroupLootFrame1, "BetterGearUpgradesGain").text, "Beast Mastery upgrade +4.7%")
+        self.assertEqual(lua.rawget(lua.GroupLootFrame1, "BetterGearUpgradesGain").text, "+4.7%")
 
     # Character panel slots ---------------------------------------------
 

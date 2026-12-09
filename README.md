@@ -37,8 +37,8 @@ No line at all means the piece is the one you are wearing, is worth the same or 
 
 Where gear is offered and you have to choose, the gain is written on it, so you do not have to hover each piece:
 
-- **Quest rewards**, at the quest giver and in the quest log, show the spec and the gain, `Arms +3%`, in the corner of each reward that is an upgrade.
-- **A group loot roll** shows `Arms upgrade +3%` under the item's name.
+- **Quest rewards**, at the quest giver and in the quest log, show the gain, `+3%`, in green in the corner of each reward that is an upgrade for the spec you play.
+- **A group loot roll** shows the gain, `+3%`, under the item's name.
 
 A piece the game has not loaded yet is written on as soon as it arrives. A piece that is no upgrade, or that you cannot use, shows nothing on the window. Hovering a quest reward shows its full lines, a downgrade included, since you are choosing between the rewards. The addon never picks a reward or rolls for you.
 
