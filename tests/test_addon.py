@@ -17,7 +17,7 @@ FILES = ["Data.lua", "Live.lua", "Weights.lua", "Effects.lua", "Held.lua", "Scor
 CLIENT = r"""
 local W = { items = {}, equipped = {}, loaded = {}, completed = {}, lines = {}, events = {}, timers = {},
     requests = {}, class = "HUNTER", classID = 3, level = 19, faction = "Alliance", spent = { 0, 0, 0 },
-    dualWield = false, bags = {}, log = {} }
+    dualWield = false, bags = {}, log = {}, doubled = {} }
 world = W
 
 local function idOf(item)
@@ -192,8 +192,12 @@ ITEM_QUALITY_COLORS = setmetatable({}, { __index = function() return { hex = "" 
 local function newTooltip()
     local tip = { lines = {} }
     function tip:AddLine(text) self.lines[#self.lines + 1] = text end
-    -- What is on the left and on the right of a line, as one text.
-    function tip:AddDoubleLine(left, right) self.lines[#self.lines + 1] = left .. " " .. right end
+    -- What is on the left and on the right of a line, as one text. W.doubled
+    -- keeps the texts that had a right-hand column.
+    function tip:AddDoubleLine(left, right)
+        self.lines[#self.lines + 1] = left .. " " .. right
+        W.doubled[left .. " " .. right] = true
+    end
     function tip:Show() end
     function tip:IsOwned(owner) return self.owner == owner end
     function tip:SetOwner(owner) self.owner = owner end
@@ -483,10 +487,17 @@ function W.hoverItem(id, tip)
     if W.blank then table.remove(tip.lines, 1) end
     return table.concat(tip.lines, "\n")
 end
+-- A slot's tooltip, without the blank line before the addon's own, as for an item.
+local function slotLines()
+    local lines = { unpack(GameTooltip.lines) }
+    W.blank = lines[1] == " "
+    if W.blank then table.remove(lines, 1) end
+    return table.concat(lines, "\n")
+end
 function W.hoverSlot(slot)
     W.button = { GetID = function() return slot end }
     PaperDollItemSlotButton_OnEnter(W.button)
-    return table.concat(GameTooltip.lines, "\n")
+    return slotLines()
 end
 function W.fire(event, ...) W.onEvent(nil, event, ...) end
 function W.runTimers()
@@ -495,7 +506,7 @@ function W.runTimers()
     -- Timers run in a later frame, and the game gives each frame a time of its own.
     W.now = W.now + 0.001
     for _, fn in ipairs(timers) do fn() end
-    return table.concat(GameTooltip.lines, "\n")
+    return slotLines()
 end
 function W.item(id, def) W.items[id] = def; W.loaded[id] = true end
 """
@@ -1345,7 +1356,7 @@ class AddonTest(unittest.TestCase):
         self.w.bags[1156] = 1  # the second best chest, 9 agility, is in the bags
         self.w.fire("BAG_UPDATE_DELAYED")
         # It only has to be put on. The Deadmines chest is better still, so that is named as well.
-        self.assertEqual(self.w.hoverSlot(5), "In your bags: Lavishly Jeweled Ring|r +3.7%\nNext upgrade: Blackened Defias Armor|r +4.7%\nDrop: Edwin VanCleef, Area1581")
+        self.assertEqual(self.w.hoverSlot(5), "In your bags: Lavishly Jeweled Ring|r +3.7%\nNext upgrade: Blackened Defias Armor|r +4.7%\n  Drop: Edwin VanCleef, Area1581")
         self.w.bags[10399] = 1  # with the best one carried, there is nothing better to go and get
         self.w.fire("BAG_UPDATE_DELAYED")
         self.assertEqual(self.w.hoverSlot(5), "In your bags: Blackened Defias Armor|r +4.7%")
@@ -1386,9 +1397,12 @@ class AddonTest(unittest.TestCase):
     def test_slot_names_the_next_upgrade_and_its_source(self):
         self.boot()
         self.equip(s16=2140, s5=99001)
-        self.assertEqual(self.w.hoverSlot(16), "Next upgrade: Cruel Barb|r +1%\nDrop: Edwin VanCleef, Area1581")
+        self.assertEqual(self.w.hoverSlot(16), "Next upgrade: Cruel Barb|r +1%\n  Drop: Edwin VanCleef, Area1581")
+        # As the lines on an item: a blank line apart from the game's, and the gain in the column on the right.
+        self.assertTrue(self.w.blank)
+        self.assertTrue(self.w.doubled["Next upgrade: Cruel Barb|r +1%"])
         self.assertEqual(self.w.hoverSlot(5),
-                         "Next upgrade: Blackened Defias Armor|r +4.7%\nDrop: Edwin VanCleef, Area1581")
+                         "Next upgrade: Blackened Defias Armor|r +4.7%\n  Drop: Edwin VanCleef, Area1581")
 
     def test_slot_is_silent_when_nothing_known_is_better(self):
         self.boot()
@@ -1400,7 +1414,7 @@ class AddonTest(unittest.TestCase):
         self.item(1275, name="Deputy Chain Coat", req=19, stats={AGI: 40},
                   loc="INVTYPE_CHEST", **{"class": 4, "sub": 3})
         quest_name = self.ns.quests[219].split("^")[0]
-        self.assertEqual(self.w.hoverSlot(5).split(",")[0], "Next upgrade: Deputy Chain Coat|r +25%\nQuest: Missing In Action")
+        self.assertEqual(self.w.hoverSlot(5).split(",")[0], "Next upgrade: Deputy Chain Coat|r +25%\n  Quest: Missing In Action")
         self.w.completed[219] = True
         self.w.fire("QUEST_TURNED_IN")
         self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
@@ -1905,11 +1919,11 @@ class AddonTest(unittest.TestCase):
         before = [int(quest) for quest in before.split(",")]
         self.assertGreater(len(before), 2)
         total = len(before) + 1
-        start = "Next upgrade: Tunic of Westfall|r +40 (+19%%)\nQuest: %s, Area%s (chain of %d, " % (name, area, total)
-        self.assertEqual(self.w.hoverSlot(5), "Next upgrade: Tunic of Westfall|r +21%\nQuest: The Defias Brotherhood, Area1581 (chain of 7, 7 left)")
+        start = "Next upgrade: Tunic of Westfall|r +40 (+19%%)\n  Quest: %s, Area%s (chain of %d, " % (name, area, total)
+        self.assertEqual(self.w.hoverSlot(5), "Next upgrade: Tunic of Westfall|r +21%\n  Quest: The Defias Brotherhood, Area1581 (chain of 7, 7 left)")
         self.w.completed[before[0]], self.w.completed[before[1]] = True, True
         self.w.fire("QUEST_TURNED_IN")
-        self.assertEqual(self.w.hoverSlot(5), "Next upgrade: Tunic of Westfall|r +21%\nQuest: The Defias Brotherhood, Area1581 (chain of 7, 5 left)")
+        self.assertEqual(self.w.hoverSlot(5), "Next upgrade: Tunic of Westfall|r +21%\n  Quest: The Defias Brotherhood, Area1581 (chain of 7, 5 left)")
         # 219 Missing In Action has nothing before it: no note.
         self.assertEqual(self.ns.quests[219].split("^")[5], "")
 
@@ -2085,7 +2099,7 @@ class AddonTest(unittest.TestCase):
         self.boot(level=58)
         self.item(14139, bind=2, **shoulders)
         self.assertEqual(self.w.hoverSlot(3),
-                         "Next upgrade: Mooncloth Shoulders|r +4.5%\nCrafted: Tailoring (Binds when equipped)")
+                         "Next upgrade: Mooncloth Shoulders|r +4.5%\n  Crafted: Tailoring (Binds when equipped)")
         # One that binds when picked up is for a tailor alone.
         self.boot(level=58)
         self.item(14139, bind=1, **shoulders)
@@ -2093,7 +2107,7 @@ class AddonTest(unittest.TestCase):
         self.w.known[3910] = True
         self.w.fire("SKILL_LINES_CHANGED")
         self.w.runTimers()
-        self.assertEqual(self.w.hoverSlot(3), "Next upgrade: Mooncloth Shoulders|r +4.5%\nCrafted: Tailoring")
+        self.assertEqual(self.w.hoverSlot(3), "Next upgrade: Mooncloth Shoulders|r +4.5%\n  Crafted: Tailoring")
 
     def test_below_60_a_spec_is_weighed_as_its_level_was_measured(self):
         self.boot()
@@ -2175,7 +2189,7 @@ class AddonTest(unittest.TestCase):
         shipped = self.ns["items"]
         # Until its items are read through, the gear is the data's, named as QuestieDB names it.
         self.assertEqual(self.w.hoverSlot(5),
-                         "Next upgrade: Blackened Defias Armor|r +4.7%\nDrop: Edwin der Echte, Area1581")
+                         "Next upgrade: Blackened Defias Armor|r +4.7%\n  Drop: Edwin der Echte, Area1581")
         self.assertGreater(self.read_questie(), 2)  # over several frames, not in one
         self.assertFalse(self.lua.eval("rawequal")(self.ns["items"], shipped))
         # An item is listed for the level each faction can first get it.
@@ -2183,7 +2197,7 @@ class AddonTest(unittest.TestCase):
                          {12: "99100:Q90002,V90010", 14: "99100:Q90002,V90010", 17: "10399:D639", 60: "99102:V90010"})
         # A quest with no zone of its own is where it starts, and its chain is counted.
         self.assertEqual(self.ns.quests[90002], "The Last Vest^14^A^0^14^90000,90001")
-        self.assertEqual(self.settled(5), "Next upgrade: Tailored Vest|r +9.5%\nQuest: The Last Vest, Area14 (chain of 3, 3 left)")
+        self.assertEqual(self.settled(5), "Next upgrade: Tailored Vest|r +9.5%\n  Quest: The Last Vest, Area14 (chain of 3, 3 left)")
 
     def settled(self, slot):
         """A slot's tooltip once every piece for it is looked through, however many frames that takes."""
@@ -2244,7 +2258,7 @@ class AddonTest(unittest.TestCase):
             self.read_questie()
             self.assertTrue(self.lua.eval("rawequal")(self.ns["items"], shipped))
             self.assertEqual(self.w.hoverSlot(5),
-                             "Next upgrade: Blackened Defias Armor|r +4.7%\nDrop: Edwin VanCleef, Area1581")
+                             "Next upgrade: Blackened Defias Armor|r +4.7%\n  Drop: Edwin VanCleef, Area1581")
 
     def test_items_are_not_read_from_the_questiedb_the_data_was_built_from(self):
         built_from = (ADDON / "Data.lua").read_text(encoding="utf-8").split('ns.questieBuild = ')[1].split('"')[3]
@@ -2255,7 +2269,7 @@ class AddonTest(unittest.TestCase):
         self.assertTrue(self.lua.eval("rawequal")(self.ns["items"], shipped))
         # Its names are still the ones shown: they are in the client's language.
         self.assertEqual(self.w.hoverSlot(5),
-                         "Next upgrade: Blackened Defias Armor|r +4.7%\nDrop: Edwin der Echte, Area1581")
+                         "Next upgrade: Blackened Defias Armor|r +4.7%\n  Drop: Edwin der Echte, Area1581")
 
 
 if __name__ == "__main__":

@@ -44,17 +44,17 @@ A piece that is no upgrade, or that you cannot use, shows nothing on the window.
 
 ### On character panel slots
 
-Hovering a slot adds the best piece you can get for it at your level, and where it comes from:
+Hovering a slot adds the best piece you can get for it at your level, and where it comes from, set out as on an item's tooltip:
 
 ```
-Next upgrade: Cruel Barb +14%
-Drop: Edwin VanCleef, The Deadmines
+Next upgrade: Cruel Barb               +14%
+  Drop: Edwin VanCleef, The Deadmines
 ```
 
 If a better piece is already in your bags, that comes first, since it only has to be put on:
 
 ```
-In your bags: Lavishly Jeweled Ring +6%
+In your bags: Lavishly Jeweled Ring     +6%
 ```
 
 The next upgrade is then named only if it beats that one too. If nothing known beats what you wear, the slot's tooltip stays as the game drew it.
