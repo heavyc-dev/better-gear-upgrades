@@ -33,14 +33,15 @@ A recipe speaks for the gear it makes, when you have the profession: a pattern, 
 
 No line at all means the piece is the one you are wearing, is worth the same or so nearly the same that changing is not worth it, is not gear you can use, or cannot be judged.
 
-### On quest rewards and loot rolls
+### On quest rewards, loot rolls and merchants
 
 Where gear is offered and you have to choose, the gain is written on it, so you do not have to hover each piece:
 
-- **Quest rewards**, at the quest giver and in the quest log, show the spec and the gain, `Arms +3%`, in the corner of each reward that is an upgrade.
-- **A group loot roll** shows `Arms upgrade +3%` under the item's name.
+- **Quest rewards**, at the quest giver and in the quest log, show the gain, `+3%`, in green in the corner of each reward that is an upgrade for the spec you play.
+- **A group loot roll** shows the gain, `+3%`, under the item's name.
+- **A merchant** shows the gain, `+3%`, in the corner of the icon of each item for sale that is an upgrade, page by page. What you sold and can buy back shows nothing.
 
-A piece that is no upgrade, or that you cannot use, shows nothing on the window. Hovering a quest reward shows its full lines, a downgrade included, since you are choosing between the rewards. The addon never picks a reward or rolls for you.
+A piece the game has not loaded yet is written on as soon as it arrives. A piece that is no upgrade, or that you cannot use, shows nothing on the window. Hovering a quest reward shows its full lines, a downgrade included, since you are choosing between the rewards. The addon never picks a reward, rolls or buys for you.
 
 ### On character panel slots
 
@@ -207,7 +208,7 @@ The addon's files, in load order:
 | `Tooltip.lua` | The lines on item and slot tooltips, and the events that make answers stale. |
 | `Panel.lua` | The Upgrades panel. |
 | `Journal.lua` | The Gear Journal. |
-| `Offers.lua` | The gain written on quest rewards and loot rolls. |
+| `Offers.lua` | The gain written on quest rewards, loot rolls and what a merchant sells. |
 
 ## License
 

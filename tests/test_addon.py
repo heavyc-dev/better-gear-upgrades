@@ -418,10 +418,16 @@ end
 
 -- Where gear is offered. The client lays out the reward buttons in
 -- QuestInfo_Display; W.offer makes them as it would and calls it.
-QuestInfoRewardsFrame = { RewardButtons = {}, IsShown = function() return true end }
+-- W.questClosed closes the window, the rewards frame with it.
+QuestInfoRewardsFrame = { RewardButtons = {}, IsShown = function() return true end,
+    IsVisible = function() return not W.questClosed end }
 QuestInfoFrame = { rewardsFrame = QuestInfoRewardsFrame, questLog = false }
 QuestInfo_Display = function() end
-GetQuestItemLink = function(_, index) return W.rewards[index] and linkOf(W.rewards[index]) end
+-- A reward the client has not named yet (W.unnamed) has no link.
+GetQuestItemLink = function(_, index)
+    local id = W.rewards[index]
+    return id and not (W.unnamed and W.unnamed[id]) and linkOf(id) or nil
+end
 GetQuestLogItemLink = function(_, index) return W.logRewards[index] and linkOf(W.logRewards[index]) end
 W.rewards, W.logRewards, W.rolls = {}, {}, {}
 -- Show the rewards of a quest: itemIDs, in order. Returns what is written on each button.
@@ -492,6 +498,43 @@ function W.rollInWindow(itemID)
     frame:Show()
     local label = rawget(frame, "BetterGearUpgradesGain")
     return label and label.text or ""
+end
+
+-- A merchant's window: ten items to a page, twelve bought back, on the same
+-- buttons. W.merchant shows a page of what is sold, W.buyback the other tab.
+MERCHANT_ITEMS_PER_PAGE, BUYBACK_ITEMS_PER_PAGE = 10, 12
+MerchantFrame = newWidget()
+MerchantFrame.shown, MerchantFrame.page, MerchantFrame.selectedTab = false, 1, 1
+for i = 1, 12 do _G["MerchantItem" .. i .. "ItemButton"] = newWidget() end
+W.wares = {}
+GetMerchantNumItems = function() return #W.wares end
+GetMerchantItemLink = function(index)
+    local id = W.wares[index]
+    return id and not (W.unnamed and W.unnamed[id]) and linkOf(id) or nil
+end
+MerchantFrame_UpdateMerchantInfo = function() end
+MerchantFrame_UpdateBuybackInfo = function() end
+local function merchantWritten(count)
+    W.runTimers()
+    local written = {}
+    for i = 1, count do
+        local label = rawget(_G["MerchantItem" .. i .. "ItemButton"], "BetterGearUpgradesGain")
+        written[i] = label and label.text or ""
+    end
+    return table.concat(written, " | ")
+end
+W.merchantWritten = merchantWritten
+-- Show a page of what the merchant sells: itemIDs. Returns what is written on its first buttons.
+function W.merchant(wares, page)
+    W.wares, MerchantFrame.page, MerchantFrame.selectedTab = wares, page or 1, 1
+    MerchantFrame.shown = true
+    MerchantFrame_UpdateMerchantInfo()
+    return merchantWritten(math.min(10, #wares - (MerchantFrame.page - 1) * 10))
+end
+function W.buyback()
+    MerchantFrame.selectedTab = 2
+    MerchantFrame_UpdateBuybackInfo()
+    return merchantWritten(12)
 end
 
 -- What the tests drive.
@@ -1308,9 +1351,9 @@ class AddonTest(unittest.TestCase):
         self.equip(s5=99001, s16=2140)  # worn: 2 and 1
         # The armor and the barb are upgrades; the vest cannot be worn; the knife is what is on.
         self.assertEqual(self.w.offer(self.lua.table_from([10399, 5191, 99022, 2140])),
-                         "Beast Mastery +4.7% | Beast Mastery +1% |  | ")
+                         "+4.7% | +1% |  | ")
         # The quest log shows rewards with the same buttons: nothing stays written from before.
-        self.assertEqual(self.w.offer(self.lua.table_from([2140, 10399]), True), " | Beast Mastery +4.7%")
+        self.assertEqual(self.w.offer(self.lua.table_from([2140, 10399]), True), " | +4.7%")
 
     def test_a_quest_reward_hovered_says_what_it_gains_or_loses(self):
         self.boot()
@@ -1332,31 +1375,95 @@ class AddonTest(unittest.TestCase):
         self.equip(s5=99001)
         self.w.loaded[10399] = False
         self.assertEqual(self.w.offer(self.lua.table_from([10399])), "")
+        self.assertIn(10399, list(self.lua.globals().world.requests.values()))
+        # Nothing is looked at again until the item arrives, however long it takes.
+        self.assertEqual(len(self.w.timers), 0)
         self.w.loaded[10399] = True
-        self.assertEqual(self.w.written(), "Beast Mastery +4.7%")
-        self.assertEqual(len(self.w.timers), 0)  # and it stops looking
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 10399, True)
+        self.assertEqual(self.w.written(), "+4.7%")
+        self.assertEqual(len(self.w.timers), 0)
+        # An item that arrives again later, or one the window does not offer, changes nothing.
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 10399, True)
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 5191, True)
+        self.assertEqual(len(self.w.timers), 0)
+
+    def test_quest_reward_the_client_cannot_load_is_not_asked_for_again(self):
+        self.boot()
+        self.equip(s5=99001)
+        self.w.loaded[10399] = False
+        self.w.offer(self.lua.table_from([10399]))
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 10399, False)
+        self.assertEqual(len(self.w.timers), 0)
+        self.assertEqual(list(self.lua.globals().world.requests.values()).count(10399), 1)
+
+    def test_quest_reward_not_yet_named_is_looked_at_while_the_window_is_open(self):
+        self.boot()
+        self.equip(s5=99001)
+        self.w.unnamed = self.lua.table_from({10399: True})
+        self.assertEqual(self.w.offer(self.lua.table_from([10399])), "")
+        self.assertEqual(len(self.w.timers), 1)  # one look, not one for each try
+        self.w.unnamed = None
+        self.assertEqual(self.w.written(), "+4.7%")
+        self.assertEqual(len(self.w.timers), 0)
+        # Closed while still waiting: it stops looking.
+        self.w.unnamed = self.lua.table_from({10399: True})
+        self.w.offer(self.lua.table_from([10399]))
+        self.w.questClosed = True
+        self.w.runTimers()
+        self.assertEqual(len(self.w.timers), 0)
 
     def test_loot_roll_says_when_the_item_is_an_upgrade(self):
         self.boot()
         self.equip(s5=99001, s16=5191)
-        self.assertEqual(self.w.roll(10399), "Beast Mastery upgrade +4.7%")
+        self.assertEqual(self.w.roll(10399), "+4.7%")
         self.assertEqual(self.w.roll(2140), "")  # the window is used again: nothing left from the last roll
         self.assertEqual(self.w.roll(1275), "")  # mail, on a hunter under 40
 
     def test_a_roll_window_bound_before_the_addon_loaded_is_written_on_once(self):
         self.boot()
         self.equip(s5=99001, s16=5191)
-        self.assertEqual(self.w.rollInWindow(10399), "Beast Mastery upgrade +4.7%")
+        self.assertEqual(self.w.rollInWindow(10399), "+4.7%")
         self.assertEqual(self.w.rollInWindow(2140), "")
         # A window that calls the function by name is seen both ways: it is looked at once.
         self.w.rollByName = True
         self.w.loaded[10399] = False
         self.assertEqual(self.w.rollInWindow(10399), "")
-        self.assertEqual(len(self.w.timers), 1)
+        self.assertEqual(len(self.w.timers), 0)
         self.w.loaded[10399] = True
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 10399, True)
+        self.assertEqual(len(self.w.timers), 1)  # both ways seen, one look
         self.w.runTimers()
         lua = self.lua.globals()
-        self.assertEqual(lua.rawget(lua.GroupLootFrame1, "BetterGearUpgradesGain").text, "Beast Mastery upgrade +4.7%")
+        self.assertEqual(lua.rawget(lua.GroupLootFrame1, "BetterGearUpgradesGain").text, "+4.7%")
+
+    def test_merchant_items_say_what_each_gains(self):
+        self.boot()
+        self.equip(s5=99001, s16=2140)
+        # The armor is an upgrade; the knife is what is on; the coat is mail, on a hunter under 40.
+        self.assertEqual(self.w.merchant(self.lua.table_from([10399, 2140, 1275])), "+4.7% |  | ")
+        # The buttons are used again on the next page: nothing stays written from before.
+        wares = [2140] * 10 + [5191]
+        self.assertEqual(self.w.merchant(self.lua.table_from(wares), 2), "+1%")
+        self.assertEqual(self.w.merchantWritten(3), "+1% |  | ")
+        # Nor on the buyback tab, which is left alone.
+        self.assertEqual(self.w.buyback(), " | ".join([""] * 12))
+
+    def test_merchant_item_fills_in_once_it_loads(self):
+        self.boot()
+        self.equip(s5=99001, s16=2140)
+        self.w.loaded[10399] = False
+        self.assertEqual(self.w.merchant(self.lua.table_from([2140, 10399])), " | ")
+        self.assertEqual(len(self.w.timers), 0)
+        self.w.loaded[10399] = True
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 10399, True)
+        self.assertEqual(self.w.merchantWritten(2), " | +4.7%")
+        # A window closed by the time the item arrives is not written on.
+        self.w.loaded[5191] = False
+        self.w.merchant(self.lua.table_from([5191]))
+        self.lua.globals().MerchantFrame.shown = False
+        self.w.loaded[5191] = True
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 5191, True)
+        self.assertEqual(self.w.merchantWritten(1), "")
 
     # Character panel slots ---------------------------------------------
 

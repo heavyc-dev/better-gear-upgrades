@@ -311,10 +311,12 @@ local frame = CreateFrame("Frame")
 for event in pairs(EVENTS) do
     pcall(frame.RegisterEvent, frame, event)
 end
-frame:SetScript("OnEvent", function(_, event, itemID)
+frame:SetScript("OnEvent", function(_, event, itemID, success)
     local kind = EVENTS[event]
     if kind == LOADED then
         ns.ItemAnswered(itemID)
+        -- A window that offers it may be waiting to write on it: see Offers.lua.
+        ns.OfferLoaded(itemID, success)
         -- A worn piece was not loaded when answers were last given: they
         -- left it out, and are worth giving again.
         if ns.WornPending() then ns.ResetUpgrades() end
