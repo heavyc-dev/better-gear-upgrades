@@ -1408,6 +1408,53 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.hoverItem(99213), "Beast Mastery downgrade -3.7%")
         self.assertEqual(self.w.hoverItem(99212), "Beast Mastery upgrade +3.1%")
 
+    GARB = ("Hunter's Garb", 8, (3, "+20 Attack Power."), (6, "+40 Attack Power."))
+
+    def garb_pieces(self):
+        leather = {"class": 4, "sub": 2}
+        for item_id, name, loc in ((99250, "Garb Cap", "INVTYPE_HEAD"), (99251, "Garb Vest", "INVTYPE_CHEST"),
+                                   (99252, "Garb Leggings", "INVTYPE_LEGS"), (99253, "Garb Boots", "INVTYPE_FEET")):
+            self.item(item_id, name=name, stats={AGI: 5}, set=self.GARB, loc=loc, **leather)
+        self.item(99254, name="Fine Leggings", stats={AGI: 8}, loc="INVTYPE_LEGS", **leather)
+        self.w.bags[99254] = 1  # a piece held says what it loses, too
+
+    def test_a_set_bonus_kept_by_the_pieces_left_is_not_lost(self):
+        self.boot()
+        self.garb_pieces()
+        # With two on, the leggings' tooltip shows the bonus of three gray, and so how many it takes.
+        self.equip(s1=99250, s5=99251)
+        self.w.hoverItem(99252)
+        self.equip(s7=99252, s8=99253)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        # Four on: three are left without the leggings, and the bonus of three with them.
+        self.assertTrue(self.w.hoverItem(99254).startswith("Beast Mastery upgrade +"))
+        # Three on: without the leggings two are left, and the bonus goes.
+        self.equip(s8=None)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertTrue(self.w.hoverItem(99254).startswith("Beast Mastery downgrade -"))
+
+    def test_a_set_bonus_not_known_to_be_kept_is_lost(self):
+        self.boot()
+        self.garb_pieces()
+        # Never seen with fewer on, the bonus of three shows no number: it goes with any piece.
+        self.equip(s1=99250, s5=99251, s7=99252, s8=99253)
+        self.assertTrue(self.w.hoverItem(99254).startswith("Beast Mastery downgrade -"))
+
+    def test_a_two_hander_loses_each_bonus_its_two_pieces_take(self):
+        self.boot(dualWield=True)
+        fangs = ("Twin Fangs", 3, (2, "+20 Attack Power."), (3, "+40 Attack Power."))
+        self.item(99260, name="Fang Cap", stats={AGI: 5}, set=fangs, loc="INVTYPE_HEAD", **{"class": 4, "sub": 2})
+        self.item(99261, name="Right Fang", stats={AGI: 5}, set=fangs, loc="INVTYPE_WEAPON", **{"class": 2, "sub": 7})
+        self.item(99262, name="Left Fang", stats={AGI: 5}, set=fangs, loc="INVTYPE_WEAPON", **{"class": 2, "sub": 7})
+        self.item(99263, name="Great Axe", stats={AGI: 28}, loc="INVTYPE_2HWEAPON", **{"class": 2, "sub": 1})
+        self.w.bags[99263] = 1
+        self.equip(s1=99260)
+        self.w.hoverItem(99261)
+        self.equip(s16=99261, s17=99262)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        # 18 more agility than the fangs, but one piece is left: both bonuses go, 21.6 of attack power.
+        self.assertTrue(self.w.hoverItem(99263).startswith("Beast Mastery downgrade -"))
+
     def test_the_lists_can_be_turned_to_the_second_spec(self):
         self.boot(**{"class": "WARRIOR", "classID": 1})
         vest = {"loc": "INVTYPE_CHEST", "class": 4, "sub": 2}

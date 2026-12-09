@@ -146,6 +146,31 @@ local function Add(stats, effect, listed, rules)
     end
 end
 
+-- How many pieces each bonus of a set takes, as far as tooltips have shown
+-- it: [set name] = { [the bonus, as a tooltip words it] = pieces }. A bonus
+-- the player has is shown with no number, so the numbers are learned from
+-- the bonuses a tooltip shows gray: on a piece seen before enough of its set
+-- was worn, or on one worn with too few for them. They never change, and are
+-- kept between sessions, since with the whole set on no tooltip shows them.
+local function Thresholds()
+    local db = ns.DB()
+    db.setBonuses = db.setBonuses or {}
+    return db.setBonuses
+end
+
+local function Learn(name, bonus, pieces)
+    local thresholds = Thresholds()
+    thresholds[name] = thresholds[name] or {}
+    thresholds[name][bonus] = pieces
+end
+
+-- How many pieces of the set `name` its bonus `bonus` takes. Nil while no
+-- tooltip has shown it.
+function ns.SetBonusPieces(name, bonus)
+    local known = Thresholds()[name]
+    return known and known[bonus]
+end
+
 -- What an item's tooltip adds to the stats the client lists for it.
 --   stats, set, plain = ns.Effects(tooltipData, listed)
 -- stats is { [GetItemStats key] = amount } for its "Equip:" effects. plain is
@@ -153,8 +178,10 @@ end
 -- enchant's line reads as one of those too, so they are kept apart. set is
 -- nil for a piece of no set, and otherwise { name = the set's, active = the
 -- stats of the bonuses the player has, last = those of the last of them,
--- next = those of the bonuses one more piece would bring, later = { [pieces]
--- = those of the bonuses that take that many, more than one more } }.
+-- bonuses = { { text = a bonus the player has, as the tooltip words it,
+-- stats = its stats }, ... } in the order the tooltip lists them, next =
+-- those of the bonuses one more piece would bring, later = { [pieces] =
+-- those of the bonuses that take that many, more than one more } }.
 function ns.Effects(tooltipData, listed)
     local stats, set, plain = {}, nil, {}
     for _, line in ipairs(tooltipData and tooltipData.lines or {}) do
@@ -166,11 +193,12 @@ function ns.Effects(tooltipData, listed)
         elseif not set and text:find("^%+") then
             Add(plain, text, listed, PLAIN)
         elseif name and not set then
-            set = { name = name, worn = tonumber(worn), active = {}, next = {}, later = {} }
+            set = { name = name, worn = tonumber(worn), active = {}, bonuses = {}, next = {}, later = {} }
         elseif set then
             local pieces, bonus = text:match(SET_GRAY)
             if pieces then
                 pieces = tonumber(pieces)
+                Learn(set.name, bonus, pieces)
                 if pieces == set.worn + 1 then
                     Add(set.next, bonus)
                 elseif pieces > set.worn + 1 then
@@ -183,6 +211,7 @@ function ns.Effects(tooltipData, listed)
                     set.last = {}
                     Add(set.last, bonus)
                     Add(set.active, bonus)
+                    set.bonuses[#set.bonuses + 1] = { text = bonus, stats = set.last }
                 end
             end
         end

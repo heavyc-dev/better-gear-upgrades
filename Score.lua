@@ -282,7 +282,8 @@ local function Fitted(set, pieces)
         if count > set.worn + 1 then return set.later[count] end
         return count == set.worn and set.last or nil
     end
-    local fitted = { name = set.name, worn = pieces, active = {}, next = At(pieces + 1) or {}, later = {} }
+    local fitted = { name = set.name, worn = pieces, active = {}, bonuses = {}, next = At(pieces + 1) or {},
+        later = {} }
     local function Have(bonus)
         for stat, value in pairs(bonus or {}) do fitted.active[stat] = (fitted.active[stat] or 0) + value end
         if bonus and next(bonus) then fitted.last = bonus end
@@ -290,7 +291,13 @@ local function Fitted(set, pieces)
     if pieces > set.worn then
         Have(set.active)
         fitted.last = set.last
-        for count = set.worn + 1, pieces do Have(At(count)) end
+        for _, bonus in ipairs(set.bonuses or {}) do fitted.bonuses[#fitted.bonuses + 1] = bonus end
+        for count = set.worn + 1, pieces do
+            Have(At(count))
+            if At(count) and next(At(count)) then
+                fitted.bonuses[#fitted.bonuses + 1] = { stats = At(count), pieces = count }
+            end
+        end
     end
     local most = set.worn + 1
     for count in pairs(set.later) do most = math.max(most, count) end
@@ -318,23 +325,66 @@ local function SetOf(item)
     return TheSet(item and Read(item))
 end
 
--- What set bonuses are gained and lost when `item` goes on in place of the
--- worn pieces given: the bonuses one more piece of its set brings, less the
--- last bonus of a set a piece is taken from. A tooltip does not say how many
--- pieces a bonus the player has takes, so it is counted as lost even where
--- the set has a piece to spare.
-local function SetChange(item, ...)
-    local mine, change, same, taken = SetOf(item), 0, false, {}
-    for i = 1, select("#", ...) do
-        local theirs = SetOf((select(i, ...)))
-        if theirs and mine and theirs.name == mine.name then
-            same = true
-        elseif theirs and theirs.last and not taken[theirs.name] then
-            taken[theirs.name] = true
-            change = change - Worth(theirs.last)
+-- The bonuses of a set the player has that `removed` of its pieces taken off
+-- would lose: each that takes more pieces than are left. How many pieces a
+-- bonus takes is known once a tooltip has shown it gray, see Effects.lua.
+-- One not yet known is lost when it is the set's last, or when a bonus
+-- listed before it is lost, as the tooltip lists them from fewest pieces up;
+-- otherwise it is kept, as one left by the last bonus always was.
+local function Lost(set, removed)
+    local left, lost = set.worn - removed, {}
+    local bonuses = set.bonuses or {}
+    for i, bonus in ipairs(bonuses) do
+        local pieces = bonus.pieces or ns.SetBonusPieces(set.name, bonus.text)
+        local gone
+        if pieces then
+            gone = pieces > left
+        else
+            gone = i == #bonuses or lost[1] ~= nil
+        end
+        if gone then lost[#lost + 1] = bonus.stats end
+    end
+    return lost
+end
+
+-- The set bonuses gained and lost when `items` go on in place of the worn
+-- `links`, counted for each set over all its pieces that come and go.
+--   gained, lost = SetBonuses(items, links)
+-- Each is a list of the bonuses' stats. More of a set brings the bonus that
+-- takes one more piece, and with two more the one that takes two; fewer of
+-- it loses the bonuses that take more than are left, see Lost.
+local function SetBonuses(items, links)
+    local sets = {}
+    local function Count(item, step)
+        local entry = item and Read(item)
+        local set = entry and entry.set and TheSet(entry)
+        if not set then return end
+        local counted = sets[set.name] or { pieces = 0 }
+        sets[set.name] = counted
+        counted.pieces = counted.pieces + step
+        if step > 0 then counted.new = set else counted.old = set end
+    end
+    for _, item in ipairs(items) do Count(item, 1) end
+    for i = 1, links.n or #links do Count(links[i], -1) end
+    local gained, lost = {}, {}
+    for _, counted in pairs(sets) do
+        if counted.pieces > 0 then
+            gained[#gained + 1] = counted.new.next
+            if counted.pieces > 1 then gained[#gained + 1] = counted.new.later[counted.new.worn + 2] end
+        elseif counted.pieces < 0 then
+            for _, bonus in ipairs(Lost(counted.old, -counted.pieces)) do lost[#lost + 1] = bonus end
         end
     end
-    if mine and not same then change = change + Worth(mine.next) end
+    return gained, lost
+end
+
+-- What set bonuses are gained and lost when `item` goes on in place of the
+-- worn pieces given, see SetBonuses.
+local function SetChange(item, ...)
+    local gained, lost = SetBonuses({ item }, { n = select("#", ...), ... })
+    local change = 0
+    for _, bonus in ipairs(gained) do change = change + Worth(bonus) end
+    for _, bonus in ipairs(lost) do change = change - Worth(bonus) end
     return change
 end
 
@@ -466,23 +516,13 @@ end
 local function CapChange(item, ...)
     local caps = Weights().CAPS
     if not caps[1] then return 0 end
-    local mine, added, removed, same, taken = Read(item), {}, {}, false, {}
-    added[1] = mine.stats
-    for i = 1, select("#", ...) do
-        local link = select(i, ...)
-        local theirs = link and Read(link)
-        if theirs then
-            removed[#removed + 1] = theirs.stats
-            local set, mineSet = TheSet(theirs), TheSet(mine)
-            if set and mineSet and set.name == mineSet.name then
-                same = true
-            elseif set and set.last and not taken[set.name] then
-                taken[set.name] = true
-                removed[#removed + 1] = set.last
-            end
-        end
+    local links = { n = select("#", ...), ... }
+    local added, removed = SetBonuses({ item }, links)
+    table.insert(added, 1, Read(item).stats)
+    for i = 1, links.n do
+        local theirs = links[i] and Read(links[i])
+        if theirs then removed[#removed + 1] = theirs.stats end
     end
-    if mine.set and not same then added[#added + 1] = TheSet(mine).next end
     WornScore()
     local change = 0
     for i, cap in ipairs(caps) do
@@ -499,44 +539,15 @@ end
 -- one piece: two of one set bring the bonus that takes one more piece and the
 -- one that takes two.
 local function PairChange(items, ...)
-    local added, removed, sets = {}, {}, {}
-    local function Of(set)
-        sets[set.name] = sets[set.name] or { pieces = 0 }
-        return sets[set.name]
-    end
-    for _, item in ipairs(items) do
-        local entry = Read(item)
-        added[#added + 1] = entry.stats
-        if entry.set then
-            local set = Of(entry.set)
-            set.new, set.pieces = TheSet(entry), set.pieces + 1
-        end
-    end
-    for i = 1, select("#", ...) do
-        local link = select(i, ...)
-        local entry = link and Read(link)
-        if entry then
-            removed[#removed + 1] = entry.stats
-            if entry.set then
-                local set = Of(entry.set)
-                set.old, set.pieces = TheSet(entry), set.pieces - 1
-            end
-        end
-    end
+    local links = { n = select("#", ...), ... }
+    local added, removed = SetBonuses(items, links)
     local change = 0
-    for _, set in pairs(sets) do
-        local bonuses, sign = {}, 1
-        if set.pieces > 0 then
-            bonuses[1] = set.new.next
-            if set.pieces > 1 then bonuses[2] = set.new.later[set.new.worn + 2] end
-        elseif set.pieces < 0 then
-            bonuses[1], sign = set.old.last, -1
-        end
-        for _, bonus in pairs(bonuses) do
-            change = change + sign * Worth(bonus)
-            local side = sign > 0 and added or removed
-            side[#side + 1] = bonus
-        end
+    for _, bonus in ipairs(added) do change = change + Worth(bonus) end
+    for _, bonus in ipairs(removed) do change = change - Worth(bonus) end
+    for _, item in ipairs(items) do added[#added + 1] = Read(item).stats end
+    for i = 1, links.n do
+        local entry = links[i] and Read(links[i])
+        if entry then removed[#removed + 1] = entry.stats end
     end
     WornScore()
     for i, cap in ipairs(Weights().CAPS) do
