@@ -33,7 +33,7 @@ A recipe speaks for the gear it makes, when you have the profession: a pattern, 
 
 No line at all means the piece is the one you are wearing, is worth the same or so nearly the same that changing is not worth it, is not gear you can use, or cannot be judged.
 
-### On quest rewards, loot rolls, merchants and the auction house
+### On quest rewards, loot rolls, merchants, the auction house and recipes
 
 Where gear is offered and you have to choose, the gain is written on it, so you do not have to hover each piece:
 
@@ -41,8 +41,9 @@ Where gear is offered and you have to choose, the gain is written on it, so you 
 - **A group loot roll** shows the gain, `+3%`, under the item's name.
 - **A merchant** shows the gain, `+3%`, in the corner of the icon of each item for sale that is an upgrade, page by page. What you sold and can buy back shows nothing.
 - **The auction house** shows the gain, `+3%`, at the end of the name of each item in the browse list that is an upgrade, as you scroll and turn pages. A piece with a random suffix, such as `of the Bear`, is written on once the auction house links one on sale, since what it is worth depends on the suffix.
+- **A profession's window** shows the gain, `+3%`, at the right of each recipe whose piece would be an upgrade, the piece as the addon's data has it for the recipe or as the game says the recipe makes.
 
-A piece the game has not loaded yet is written on as soon as it arrives. A piece that is no upgrade, or that you cannot use, shows nothing on the window. Hovering a quest reward shows its full lines, a downgrade included, since you are choosing between the rewards. The addon never picks a reward, rolls, bids or buys for you.
+A piece the game has not loaded yet is written on as soon as it arrives. A piece that is no upgrade, or that you cannot use, shows nothing on the window. Hovering a quest reward shows its full lines, a downgrade included, since you are choosing between the rewards. The addon never picks a reward, rolls, bids, buys or crafts for you.
 
 ### In your bags
 
@@ -215,7 +216,7 @@ The addon's files, in load order:
 | `Panel.lua` | The Upgrades panel. |
 | `Journal.lua` | The Gear Journal. |
 | `Offers.lua` | The gain written on quest rewards, loot rolls and what a merchant sells. |
-| `Market.lua` | The gain written on the auction house's browse list. |
+| `Market.lua` | The gain written on the auction house's browse list and a profession's recipes. |
 
 ## License
 

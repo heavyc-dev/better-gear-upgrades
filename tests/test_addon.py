@@ -595,6 +595,28 @@ function W.auction(box, results)
     for i = 1, #results do indexes[i] = i end
     return box:show(indexes)
 end
+-- A profession's window, once loaded. Its rows are nodes of a tree: a header,
+-- or a recipe by its spell. W.products[recipeID] is the item the client says
+-- a recipe makes.
+W.products = {}
+C_TradeSkillUI = { GetRecipeOutputItemData = function(recipeID)
+    local id = W.products[recipeID]
+    return { icon = 1, itemID = id, hyperlink = id and W.loaded[id] and linkOf(id) or nil }
+end }
+function W.openProfession()
+    ProfessionsFrame = { CraftingPage = { RecipeList = { ScrollBox = W.newScrollBox() } } }
+    W.fire("ADDON_LOADED", "Blizzard_Professions")
+    return ProfessionsFrame.CraftingPage.RecipeList.ScrollBox
+end
+-- Show these rows: a number is a recipe, a text a header. Returns what is written on each.
+function W.recipes(box, rows)
+    local nodes = {}
+    for i, row in ipairs(rows) do
+        local data = type(row) == "number" and { recipeInfo = { recipeID = row } } or { categoryInfo = { name = row } }
+        nodes[i] = { GetData = function() return data end }
+    end
+    return box:show(nodes)
+end
 
 -- What the tests drive.
 function W.hoverItem(id, tip)
@@ -2075,6 +2097,45 @@ class AddonTest(unittest.TestCase):
         self.w.trainerItems[2] = 99212
         tip.SetTrainerService(tip, 2)
         self.assertEqual("\n".join(list(tip.lines.values())[1:]), made)
+
+    def recipes(self, *rows):
+        return self.w.recipes(self.box, self.lua.table_from(list(rows))).split(" | ")
+
+    def test_a_professions_recipes_say_what_the_gear_they_make_gains(self):
+        self.boot()
+        self.craftable_vest()
+        self.equip(s5=99001, s16=2140)
+        self.w.known[2108] = True
+        vest = self.w.hoverItem(99210).split("\n")[0].split(" ")[-1]
+        self.assertTrue(vest.startswith("+"))
+        # A spell the data does not know: the piece the client says it makes.
+        self.w.products[6666], self.w.products[7777] = 10399, 2140
+        self.box = self.lua.globals().world.openProfession()
+        # The vest by the data, the armor by the client; the knife is what is worn.
+        self.assertEqual(self.recipes("Armor", 5555, 6666, 7777), ["", vest, "+4.7%", ""])
+        # Scrolled, the rows are used for others: nothing stays written from before.
+        self.assertEqual(self.recipes(7777, "Weapons", 6666), ["", "", "+4.7%"])
+
+    def test_a_folded_header_of_recipes_says_nothing(self):
+        self.boot()
+        self.equip(s5=99001)
+        self.w.products[6666] = 10399
+        self.box = self.w.openProfession()
+        self.assertEqual(self.recipes("Armor", 6666), ["", "+4.7%"])
+        # The header folded: its recipes go, and the rows left say nothing.
+        self.assertEqual(self.recipes("Armor", "Weapons"), ["", ""])
+
+    def test_a_recipe_row_fills_in_once_what_it_makes_loads(self):
+        self.boot()
+        self.equip(s5=99001)
+        self.w.products[6666] = 10399
+        self.w.loaded[10399] = False
+        self.box = self.w.openProfession()
+        self.assertEqual(self.recipes(6666), [""])
+        self.assertEqual(len(self.w.timers), 0)
+        self.w.loaded[10399] = True
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 10399, True)
+        self.assertEqual(self.w.rowsWritten(self.box), "+4.7%")
 
     def test_a_pieces_menu_shows_its_slots_upgrades_alone(self):
         self.boot()

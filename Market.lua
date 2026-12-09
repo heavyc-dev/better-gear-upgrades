@@ -1,6 +1,7 @@
--- The gain, written on the rows of the auction house's browse list for each
--- piece there that is an upgrade, as it is on a quest reward. Nothing is bid
--- on or bought for the player.
+-- The gain, written as it is on a quest reward: on the rows of the auction
+-- house's browse list for each piece there that is an upgrade, and on the
+-- rows of a profession's window for each recipe that makes one. Nothing is
+-- bid on, bought or made for the player.
 --
 -- Forever's client has the auction house of the modern game: AuctionHouseFrame,
 -- its browse list a ScrollBox, in Blizzard_AuctionHouseUI, which loads when
@@ -72,10 +73,43 @@ local function HookAuctionHouse()
     Watch(list.ScrollBox, function(index) return AuctionItem(list, index) end, PlaceOnAuction)
 end
 
+-- A profession's window --------------------------------------------------
+
+-- Forever's client shows every profession, enchanting too, in the
+-- Professions window of the modern game, in Blizzard_Professions: its recipes
+-- are a tree in a ScrollBox, a header over the recipes of each kind. There is
+-- no window of its own for enchanting.
+
+-- At the right end of the recipe's row, clear of the star of a favourite.
+local function PlaceOnRecipe(label, row)
+    label:SetPoint("RIGHT", row, "RIGHT", -36, 0)
+end
+
+-- The piece a row's recipe makes: as the data has it for the spell, or else
+-- as the client links what the recipe makes. A header, its recipes shown
+-- under it or folded away, has none.
+local function Product(node)
+    local data = node and node.GetData and node:GetData()
+    local recipe = data and data.recipeInfo
+    if not recipe then return nil end
+    local made = ns.Makes(recipe.recipeID, "spell")
+    if made then return select(2, C_Item.GetItemInfo(made)) or ("item:" .. made) end
+    local output = C_TradeSkillUI and C_TradeSkillUI.GetRecipeOutputItemData
+        and C_TradeSkillUI.GetRecipeOutputItemData(recipe.recipeID)
+    if not output then return nil end
+    return output.hyperlink or (output.itemID and ("item:" .. output.itemID))
+end
+
+local function HookProfessions()
+    local list = ProfessionsFrame and ProfessionsFrame.CraftingPage and ProfessionsFrame.CraftingPage.RecipeList
+    if not list then return end
+    Watch(list.ScrollBox, Product, PlaceOnRecipe)
+end
+
 -- Events -----------------------------------------------------------------
 
 -- [addon] = what to hook once the client has loaded it.
-local HOOKS = { Blizzard_AuctionHouseUI = HookAuctionHouse }
+local HOOKS = { Blizzard_AuctionHouseUI = HookAuctionHouse, Blizzard_Professions = HookProfessions }
 
 local frame = CreateFrame("Frame")
 -- Registering an event this client does not have throws, so each is tried alone.
