@@ -189,7 +189,7 @@ local FERAL = { AP = 1, STR = 2.2, AGI = 2.39, HIT = 1.2, CRIT = 1.95, HASTE = 0
     STA = 0.6, ARMOR = 0.02 }
 -- Bear: the same tree as a tank. Talents do not tell a bear from a cat, so the player says: see ns.Specs.
 local FERAL_BEAR = { STA = 1, STR = 0.37, AGI = 0.47, AP = 0.18, HIT = 0.4, CRIT = 0.31, HASTE = 0.15, EXP = 0.82,
-    DEF = 0.76, DODGE = 0.33, ARMOR = 0.11 }
+    DEF = 0.76, DODGE = 0.33, ARMOR = 0.11, MDPS = 2.56 }
 local RESTORATION_DRUID = { HEAL = 1, SCRIT = 0.85, HASTE = 2.03, INT = 1.09, SPI = 0.68, MP5 = 1.88, STA = 0.15 }
 
 -- The stat each set's scores are counted in: a point is worth one point of
@@ -230,7 +230,7 @@ local BASE = {
     [ELEMENTAL] = 360, [ENHANCEMENT] = 1615, [RESTORATION_SHAMAN] = 1055,
     [ARCANE_MAGE] = 420, [FIRE_MAGE] = 340, [FROSTFIRE_MAGE] = 250, [FROST_MAGE] = 310,
     [AFFLICTION] = 210, [AFFLICTION_WRACK] = 195, [DEMONOLOGY] = 280, [DEMONOLOGY_FIRE] = 285, [DEMONOLOGY_SHADOW] = 270, [DESTRUCTION] = 255,
-    [BALANCE] = 200, [FERAL] = 1175, [FERAL_BEAR] = 390, [RESTORATION_DRUID] = 1900,
+    [BALANCE] = 200, [FERAL] = 1175, [FERAL_BEAR] = 255, [RESTORATION_DRUID] = 1900,
 }
 
 -- How BASE grows with level, as { level, the share of BASE a character of
@@ -518,10 +518,10 @@ local LEVELS = {
         { 50, 816, { AP = 1, STR = 2.21, AGI = 1.76, HIT = 1.13, CRIT = 0.98, HASTE = 1.84, EXP = 1.2, MDPS = 8.35, ODPS = 0 } },
     },
     [FERAL_BEAR] = {
-        { 20, 105, { STA = 1, STR = 0.31, AGI = 0.28, AP = 0.16, HIT = 0.13, CRIT = 0.06, HASTE = 0.09, EXP = 0.25, DEF = 0.24, DODGE = 0.12, ARMOR = 0.11 } },
-        { 30, 161, { STA = 1, STR = 0.35, AGI = 0.34, AP = 0.17, HIT = 0.21, CRIT = 0.09, HASTE = 0.15, EXP = 0.39, DEF = 0.53, DODGE = 0.18, ARMOR = 0.12 } },
-        { 40, 180, { STA = 1, STR = 0.28, AGI = 0.32, AP = 0.14, HIT = 0.22, CRIT = 0.11, HASTE = 0.16, EXP = 0.41, DEF = 0.54, DODGE = 0.19, ARMOR = 0.12 } },
-        { 50, 238, { STA = 1, STR = 0.27, AGI = 0.34, AP = 0.13, HIT = 0.29, CRIT = 0.15, HASTE = 0.21, EXP = 0.53, DEF = 0.63, DODGE = 0.24, ARMOR = 0.13 } },
+        { 20, 64, { STA = 1, STR = 0.31, AGI = 0.28, AP = 0.16, HIT = 0.13, CRIT = 0.06, HASTE = 0.09, EXP = 0.25, DEF = 0.24, DODGE = 0.12, ARMOR = 0.11, MDPS = 2.2 } },
+        { 30, 99, { STA = 1, STR = 0.35, AGI = 0.34, AP = 0.17, HIT = 0.21, CRIT = 0.09, HASTE = 0.15, EXP = 0.39, DEF = 0.53, DODGE = 0.18, ARMOR = 0.12, MDPS = 2.42 } },
+        { 40, 112, { STA = 1, STR = 0.28, AGI = 0.32, AP = 0.14, HIT = 0.22, CRIT = 0.11, HASTE = 0.16, EXP = 0.41, DEF = 0.54, DODGE = 0.19, ARMOR = 0.12, MDPS = 1.94 } },
+        { 50, 161, { STA = 1, STR = 0.27, AGI = 0.34, AP = 0.13, HIT = 0.29, CRIT = 0.15, HASTE = 0.21, EXP = 0.53, DEF = 0.63, DODGE = 0.24, ARMOR = 0.13, MDPS = 1.85 } },
     },
     [RESTORATION_DRUID] = {
         { 20, 317, { HEAL = 1, SCRIT = 0.15, HASTE = 0.39, INT = 0.69, SPI = 0, MP5 = 1.31 } },
