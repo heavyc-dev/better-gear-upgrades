@@ -30,7 +30,9 @@ if Version(GetMetadata(addon, "Version")) < Version(ns.questieVersion) then retu
 
 local MAX_LEVEL = 60
 -- An item dropped by more creatures (or found in more objects) than this is a
--- world drop: there is no one place to send the player, so it is left out.
+-- world drop: there is no one place to send the player, so it is left out,
+-- unless they are all in one place: then the place is the source, "Z" with
+-- its area's number times a hundred and the level of the least of them.
 local MAX_DROPPERS = 3
 local MAX_SOURCES = 3
 -- A creature this many levels above the player is not a realistic kill.
@@ -231,6 +233,20 @@ local function AddItem(id)
         for _, npcID in ipairs(droppers) do
             local npc = NpcInfo(npcID)
             if npc then Add("D", npcID, math.max(required, npc[4] - DROP_LEVEL_SLACK), "AH") end
+        end
+    else
+        local area, least
+        for _, npcID in ipairs(droppers) do
+            local npc = NpcInfo(npcID)
+            if not npc or npc[2] <= 0 or (area and npc[2] ~= area) then
+                area = nil
+                break
+            end
+            area, least = npc[2], math.min(least or npc[4], npc[4])
+        end
+        if area then
+            least = math.max(0, math.min(99, least))
+            Add("Z", area * 100 + least, math.max(required, least - DROP_LEVEL_SLACK), "AH")
         end
     end
     local objects = Item.Get(id, "objectDrops") or {}

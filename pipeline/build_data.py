@@ -35,7 +35,10 @@ SIM_DB = "https://raw.githubusercontent.com/wowsims/forever/master/assets/databa
 
 MAX_LEVEL = 60
 # An item dropped by more creatures (or found in more objects) than this is a
-# world drop: there is no one place to send the player, so it is left out.
+# world drop: there is no one place to send the player, so it is left out,
+# unless they are all in one place, a dungeon's bosses or its other creatures:
+# then the place is where to go, and the source is the place, "Z" with its
+# area's number times a hundred and the level of the least of the creatures.
 MAX_DROPPERS = 3
 MAX_SOURCES = 3
 # A creature this many levels above the player is not a realistic kill.
@@ -341,7 +344,7 @@ def build(db, sim_db=None):
 
     buckets = {}
     used = {"Q": set(), "N": set(), "O": set()}
-    counts = {"Q": 0, "V": 0, "D": 0, "O": 0}
+    counts = {"Q": 0, "V": 0, "D": 0, "O": 0, "Z": 0}
 
     for item_id in db.ids("Item"):
         row = db.row("Item", item_id)
@@ -376,6 +379,12 @@ def build(db, sim_db=None):
                 n = npc(npc_id)
                 if n:
                     sources.append(("D", npc_id, opens(max(req, n["level"] - DROP_LEVEL_SLACK)), "AH"))
+        else:
+            known = [npc(npc_id) for npc_id in droppers]
+            areas = {n["zone"] for n in known if n}
+            if all(known) and len(areas) == 1 and min(areas) > 0:
+                least = max(0, min(99, min(n["level"] for n in known)))
+                sources.append(("Z", min(areas) * 100 + least, opens(max(req, least - DROP_LEVEL_SLACK)), "AH"))
 
         objects = db.table("Item", item_id, ITEM_OBJECTS, row) or ()
         if len(objects) <= MAX_DROPPERS:
@@ -388,7 +397,8 @@ def build(db, sim_db=None):
             continue
         for code, source_id, _, _ in sources:
             counts[code] += 1
-            used["Q" if code == "Q" else "O" if code == "O" else "N"].add(source_id)
+            if code != "Z":
+                used["Q" if code == "Q" else "O" if code == "O" else "N"].add(source_id)
         # The level each faction can first get it. Where they differ the item
         # goes in both buckets, so that neither side finds it listed for a
         # level long before a source of its own opens.

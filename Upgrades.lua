@@ -341,6 +341,14 @@ local function SourceText(sources, level, itemID)
             sourceText, sourcePlace, sourceNear = QuestSource(id, level)
         elseif code == "C" then
             sourceText, sourcePlace = CraftSource(id, itemID)
+        elseif code == "Z" then
+            -- More creatures than can be named, all of one place: the place,
+            -- when the least of them is within reach. See pipeline/build_data.py.
+            sourceArea = math.floor(id / 100)
+            local zone = C_Map.GetAreaInfo(sourceArea)
+            if zone and id % 100 - DROP_LEVEL_SLACK <= level then
+                sourceText, sourcePlace = LABEL.D .. ": " .. zone, zone
+            end
         elseif code == "O" then
             local name, area = strsplit("^", ns.objects[id])
             sourceText, sourcePlace = Place(LABEL.O, name, area)

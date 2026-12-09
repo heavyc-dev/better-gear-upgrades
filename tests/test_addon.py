@@ -2381,6 +2381,26 @@ class AddonTest(unittest.TestCase):
         self.w.runTimers()
         self.assertGreater(self.w.compares, 0)
 
+    def test_a_piece_many_creatures_of_one_place_drop_is_to_be_had_at_the_place(self):
+        self.boot()
+        self.item(99300, name="Miner's Vest", stats={AGI: 20}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        # In area 1581, the least of the creatures that drop it of level 17.
+        self.ns["items"][15] = (self.ns["items"][15] or "") + ";99300:Z158117"
+        self.ns.ResetCandidates()
+        self.equip(s5=99001)
+        self.assertEqual(self.w.hoverSlot(5), "Next upgrade: Miner's Vest|r +9.5%\n  Drop: Area1581")
+        # It is a stop on the way like any other place.
+        self.open_panel()
+        self.w.view("By location")
+        self.assertIn("# Area1581", self.w.panelRows())
+        # Out of reach while the least of them is more than three levels above the player.
+        self.boot(level=13)
+        self.item(99300, name="Miner's Vest", stats={AGI: 20}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.ns["items"][13] = (self.ns["items"][13] or "") + ";99300:Z158117"
+        self.ns.ResetCandidates()
+        self.equip(s5=99001)
+        self.assertNotIn("Miner's Vest", self.w.hoverSlot(5))
+
     def test_weakest_holds_each_piece_to_the_best_to_be_had_for_its_slot(self):
         self.boot()
         self.more_chests()
@@ -2928,7 +2948,13 @@ class AddonTest(unittest.TestCase):
                 for _, sources in bucket:gmatch("(%d+):([^;]+)") do
                     items = items + 1
                     for code, id in sources:gmatch("(%a)(%d+)") do
-                        if not kinds[code][tonumber(id)] then missing = missing + 1 end
+                        if code == "Z" then
+                            -- A place: an area, and the level of the least of its creatures.
+                            id = tonumber(id)
+                            if id < 100 or id % 100 > 63 then missing = missing + 1 end
+                        elseif not kinds[code][tonumber(id)] then
+                            missing = missing + 1
+                        end
                     end
                 end
             end
