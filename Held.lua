@@ -36,6 +36,7 @@ local SHIRT, LAST_GEAR_SLOT = 4, 18
 --   spec   = the spec to score as, a key of ns.Specs; nil for the talents' own
 --   second = a second spec to say upgrades for; nil for none
 --   bank   = { link, ... }, the gear in the bank when it was last open
+--   lead   = the talent tree last scored as, kept to until another leads it clearly
 -- Asked for each time: the client fills the saved table in after this file
 -- has run.
 function ns.DB()

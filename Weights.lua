@@ -751,6 +751,12 @@ function ns.Specs(class)
     return specs
 end
 
+-- The tree a class is assumed to be until its talents say: its number.
+function ns.UsualTree(class)
+    local sets = CLASS_WEIGHTS[class]
+    return sets and sets.default
+end
+
 -- The name of one of those, or of the tree assumed when `key` is nil.
 function ns.SpecName(class, key)
     local sets = CLASS_WEIGHTS[class]

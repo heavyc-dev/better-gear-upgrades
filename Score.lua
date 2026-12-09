@@ -45,6 +45,13 @@ local NEGLIGIBLE = 0.005
 -- apart the builds of a tree that have weights of their own. The tree is
 -- nil until a point is spent. Forever keeps a class's three trees as the
 -- trait groups of one trait tree.
+--
+-- The tree a character was last scored as stays the one until another has
+-- LEAD_MARGIN more points: a point or two spent across, or two trees level
+-- with each other, do not turn every number on the screen into another
+-- spec's. It is remembered between sessions. With none remembered and two
+-- trees level, the class's usual tree is the one, if it is one of them.
+local LEAD_MARGIN = 3
 local function LeadTree()
     local configID = C_ClassTalents.GetActiveConfigID()
     local config = configID and C_Traits.GetConfigInfo(configID)
@@ -60,10 +67,27 @@ local function LeadTree()
     for _, group in ipairs(C_Traits.GetGroupCurrencyInfo(configID, ids) or {}) do
         local currency = group.currencyInfos and group.currencyInfos[1]
         local spent, index = currency and currency.spent or 0, tab[group.traitNodeGroupID]
-        if index then points[index] = spent end
-        if index and (spent > most or (spent == most and spent > 0 and index < lead)) then
-            lead, most = index, spent
+        if index then
+            points[index] = spent
+            most = math.max(most, spent)
         end
+    end
+    if most > 0 then
+        local saved = ns.DB()
+        local kept, usual = saved.lead, ns.UsualTree(class)
+        if kept and (points[kept] or 0) > 0 and most - points[kept] < LEAD_MARGIN then
+            lead = kept
+        elseif points[usual] == most then
+            lead = usual
+        else
+            for index = 1, #ids do
+                if points[index] == most then
+                    lead = index
+                    break
+                end
+            end
+        end
+        saved.lead = lead
     end
     -- The points in each talent, by the number the client knows its
     -- definition by. A client that does not answer for these has none.

@@ -1175,6 +1175,29 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.choose(self.w.grouping, "Score as > Auto (Fury)"), "Auto (Fury), Arms, Fury, [Protection]")
         self.assertEqual(self.lua.globals().BetterGearUpgradesPanel.TitleText.text, "Upgrades: Fury")
 
+    def test_the_spec_does_not_turn_on_a_point_or_two(self):
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+
+        def spec(*spent):
+            self.w.spent = self.lua.table_from(list(spent))
+            self.w.fire("TRAIT_CONFIG_UPDATED")
+            return self.ns.ScoredAs()
+
+        self.assertEqual(spec(5, 0, 0), "Arms")
+        # Level with Arms, and then a point or two past it: still the Arms the numbers were for.
+        self.assertEqual(spec(5, 5, 0), "Arms")
+        self.assertEqual(spec(5, 7, 0), "Arms")
+        # Three past it is another spec.
+        self.assertEqual(spec(5, 8, 0), "Fury")
+        self.assertEqual(spec(7, 8, 0), "Fury")
+        self.assertEqual(spec(8, 8, 0), "Fury")
+        self.assertEqual(self.lua.globals().BetterGearUpgradesDB.lead, 2)
+        # Talents unlearned: the tree no point is in is not kept to.
+        self.assertEqual(spec(1, 0, 0), "Arms")
+        # With nothing to keep to, two trees level are the class's usual one: a paladin's is Retribution.
+        self.boot(**{"class": "PALADIN", "classID": 2})
+        self.assertEqual(spec(5, 0, 5), "Retribution")
+
     def test_fury_is_weighed_by_what_is_in_the_main_hand(self):
         self.boot(level=60, **{"class": "WARRIOR", "classID": 1})
         self.w.spent = self.lua.table_from([0, 5, 0])
