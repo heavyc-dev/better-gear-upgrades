@@ -271,15 +271,23 @@ local function RefreshSettled()
     ns.RefreshPanel()
 end
 
+local function WeighAnew()
+    ns.ResetWeights()
+    ns.ResetUpgrades()
+    ns.RefreshPanel()
+end
+
 -- What each event means. LOADED: an item's data arrived. TALENTS: the weights
--- may have changed, as they do with a level. BURST: the event comes many at a time, when looting,
--- fighting or questing, so the open lists wait for it to settle. The rest
--- are single events and the open lists are drawn again at once.
-local LOADED, TALENTS, BURST, ONCE = 1, 2, 3, 4
+-- may have changed. LEVEL: a level is gained, and the weights change with it,
+-- but the client can still give the old level while it says so: the gear is
+-- weighed again a frame later, at the new one. BURST: the event comes many at
+-- a time, when looting, fighting or questing, so the open lists wait for it
+-- to settle. The rest are single events and the open lists are drawn again at once.
+local LOADED, TALENTS, BURST, ONCE, LEVEL = 1, 2, 3, 4, 5
 local EVENTS = {
     ITEM_DATA_LOAD_RESULT = LOADED,
     TRAIT_CONFIG_UPDATED = TALENTS, TRAIT_CONFIG_LIST_UPDATED = TALENTS, ACTIVE_TALENT_GROUP_CHANGED = TALENTS,
-    PLAYER_EQUIPMENT_CHANGED = ONCE, PLAYER_LEVEL_UP = TALENTS,
+    PLAYER_EQUIPMENT_CHANGED = ONCE, PLAYER_LEVEL_UP = LEVEL,
     QUEST_TURNED_IN = ONCE, QUEST_ACCEPTED = ONCE, QUEST_REMOVED = ONCE,
     BAG_UPDATE_DELAYED = BURST, QUEST_LOG_UPDATE = BURST,
     -- The bank is seen only while it is open: see Held.lua.
@@ -288,6 +296,9 @@ local EVENTS = {
     -- reputation earned, dual wield learned.
     SKILL_LINES_CHANGED = BURST, UPDATE_FACTION = BURST, SPELLS_CHANGED = BURST,
 }
+-- Events that come with nearly every kill while questing, and change only
+-- where gear is to be had and what a standing with a faction allows.
+local STANDING = { QUEST_LOG_UPDATE = true, UPDATE_FACTION = true }
 
 local frame = CreateFrame("Frame")
 -- Registering an event this client does not have throws, so each is tried alone.
@@ -307,10 +318,14 @@ frame:SetScript("OnEvent", function(_, event, itemID)
         end
         return
     end
+    if kind == LEVEL then
+        C_Timer.After(0, WeighAnew)
+        return
+    end
     if kind == TALENTS then ns.ResetWeights() end
     ns.SeeBank(event)
     -- Forgetting is cheap: the answers are worked out again only when asked for.
-    ns.ResetUpgrades()
+    if STANDING[event] then ns.ResetStanding() else ns.ResetUpgrades() end
     if kind ~= BURST then
         ns.RefreshPanel()
     elseif not settleQueued then

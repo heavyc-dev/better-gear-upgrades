@@ -94,7 +94,8 @@ local function tooltipData(id)
     if (it.req or 1) > W.level then
         lines[#lines + 1] = { leftText = "Requires Level " .. it.req, leftColor = RED }
     end
-    if it.requires then lines[#lines + 1] = { leftText = it.requires, leftColor = RED } end
+    -- A requirement the player meets, as a standing earned, is printed in white.
+    if it.requires then lines[#lines + 1] = { leftText = it.requires, leftColor = it.met and WHITE or RED } end
     if it.untrained then
         lines[#lines + 1] = { leftText = "Two-Hand", leftColor = WHITE, rightText = it.untrained, rightColor = RED }
     end
@@ -138,7 +139,11 @@ C_Container = {
     GetContainerItemLink = function(bag, slot) return linkOf(bag == -1 and W.bank[slot] or inBackpack()[slot]) end,
 }
 C_TooltipInfo = {
-    GetItemByID = tooltipData,
+    -- W.tooltipReads counts the items' tooltips read: each takes the client time.
+    GetItemByID = function(id)
+        W.tooltipReads = (W.tooltipReads or 0) + 1
+        return tooltipData(id)
+    end,
     GetHyperlink = function(link) return tooltipData(idOf(link)) end,
     GetBagItem = function(_, slot) return tooltipData(inBackpack()[slot]) end,
     -- W.trainer[index] is a trainer's service as its tooltip data has it: { type =, id = }.
@@ -234,7 +239,10 @@ end
 W.widgets = {}
 local widgetMethods = {
     SetScript = function(self, name, fn) self.scripts[name] = fn end,
-    HookScript = function(self, name, fn) self.scripts[name] = fn end,
+    HookScript = function(self, name, fn)
+        local before = self.scripts[name]
+        self.scripts[name] = before and function(...) before(...) fn(...) end or fn
+    end,
     SetText = function(self, text) self.text = text end,
     GetText = function(self) return self.text or "" end,
     GetFrameLevel = function() return 5 end,
@@ -443,6 +451,25 @@ function W.roll(itemID)
     W.rolls[W.rollFrame.rollID] = itemID
     GroupLootFrame_OnShow(W.rollFrame)
     local label = rawget(W.rollFrame, "BetterGearUpgradesGain")
+    return label and label.text or ""
+end
+-- The first of the client's own roll windows. Its OnShow was bound to the
+-- function before any addon loaded, so a hook on the function's name is not
+-- called from it; with W.rollByName it calls the function by name.
+local boundOnShow = GroupLootFrame_OnShow
+GroupLootFrame1 = newWidget()
+GroupLootFrame1.shown = false
+GroupLootFrame1.scripts.OnShow = function(self)
+    if W.rollByName then GroupLootFrame_OnShow(self) else boundOnShow(self) end
+end
+-- Show a loot roll for an item in that window. Returns what is written on it.
+function W.rollInWindow(itemID)
+    local frame = GroupLootFrame1
+    frame:Hide()
+    frame.rollID = (frame.rollID or 100) + 1
+    W.rolls[frame.rollID] = itemID
+    frame:Show()
+    local label = rawget(frame, "BetterGearUpgradesGain")
     return label and label.text or ""
 end
 
@@ -1223,6 +1250,21 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.roll(2140), "")  # the window is used again: nothing left from the last roll
         self.assertEqual(self.w.roll(1275), "")  # mail, on a hunter under 40
 
+    def test_a_roll_window_bound_before_the_addon_loaded_is_written_on_once(self):
+        self.boot()
+        self.equip(s5=99001, s16=5191)
+        self.assertEqual(self.w.rollInWindow(10399), "Beast Mastery upgrade +4.7%")
+        self.assertEqual(self.w.rollInWindow(2140), "")
+        # A window that calls the function by name is seen both ways: it is looked at once.
+        self.w.rollByName = True
+        self.w.loaded[10399] = False
+        self.assertEqual(self.w.rollInWindow(10399), "")
+        self.assertEqual(len(self.w.timers), 1)
+        self.w.loaded[10399] = True
+        self.w.runTimers()
+        lua = self.lua.globals()
+        self.assertEqual(lua.rawget(lua.GroupLootFrame1, "BetterGearUpgradesGain").text, "Beast Mastery upgrade +4.7%")
+
     # Character panel slots ---------------------------------------------
 
     def test_learning_dual_wield_opens_the_off_hand_to_weapons(self):
@@ -1562,6 +1604,28 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(panel.TitleText.text, "Upgrades: Beast Mastery")
         self.assertEqual(self.w.panelRows().split("\n")[0], "# Chest")
 
+    def test_a_slots_upgrades_open_the_gear_tab_of_the_character_panel(self):
+        self.boot()
+        self.equip(s5=99001, s16=2140)
+        self.lua.execute("""
+            ToggleCharacter = function(tab) world.toggled = tab; _G[tab]:Show() end
+            InCombatLockdown = function() return world.fighting end""")
+        panel = self.lua.globals().BetterGearUpgradesPanel
+        paperDoll = self.lua.globals().PaperDollFrame
+        # The character panel is open on Reputation: its gear tab, which the list hangs from, is hidden.
+        paperDoll.shown = False
+        self.w.fighting = True
+        self.ns.ShowSlotUpgrades(5)
+        self.assertIsNone(self.w.toggled)  # not in a fight
+        self.w.fighting = False
+        self.ns.ShowSlotUpgrades(5)
+        self.assertEqual(self.w.toggled, "PaperDollFrame")
+        self.assertTrue(paperDoll.shown and panel.shown)
+        # On the gear tab already: nothing is opened or closed.
+        self.w.toggled = None
+        self.ns.ShowSlotUpgrades(5)
+        self.assertIsNone(self.w.toggled)
+
     def journal_search(self, text):
         self.w.journalSearch.text = text
         self.w.journalSearch.scripts.OnTextChanged(self.w.journalSearch)
@@ -1790,15 +1854,32 @@ class AddonTest(unittest.TestCase):
 
     def test_lists_are_made_again_when_a_requirement_may_have_been_met(self):
         self.boot()
-        self.item(872, name="Rockslicer", req=15, stats={AGI: 30}, requires="Requires Honored",
+        self.item(872, name="Rockslicer", req=15, stats={AGI: 30}, requires="Requires Stormwind - Honored",
                   loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
         self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
-        self.w["items"][872]["requires"] = None
+        self.w["items"][872]["met"] = True
         self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))  # not asked again
         self.w.fire("UPDATE_FACTION")
         self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Rockslicer"))
+        # A standing can be lost as well.
+        self.w["items"][872]["met"] = False
+        self.w.fire("UPDATE_FACTION")
+        self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
         for event in ("SKILL_LINES_CHANGED", "UPDATE_FACTION", "SPELLS_CHANGED"):
             self.assertTrue(self.w.events[event])
+
+    def test_questing_does_not_read_the_gears_tooltips_again(self):
+        self.boot()
+        self.equip(s16=2140, s5=99001)
+        self.open_panel()
+        reads = self.w.tooltipReads
+        self.assertGreater(reads, 0)
+        # Each kill while questing changes the quest log and a reputation.
+        self.w.fire("QUEST_LOG_UPDATE")
+        self.w.fire("UPDATE_FACTION")
+        self.w.runTimers()
+        self.assertTrue(self.w.panelRows().startswith("# Chest\nBlackened Defias Armor"))
+        self.assertEqual(self.w.tooltipReads, reads)
 
     def test_off_hand_is_offered_one_handers_but_not_the_main_hands_best(self):
         self.boot(**{"class": "ROGUE", "classID": 4})
@@ -1848,6 +1929,23 @@ class AddonTest(unittest.TestCase):
         self.w.now = 11
         self.w.runTimers()
         self.assertTrue(self.w.shows("No known upgrades"))
+        self.assertFalse(self.w.shows("Loading..."))
+
+    def test_an_item_asked_for_later_that_never_comes_stops_being_waited_on(self):
+        self.boot()
+        self.equip(s16=2140, s5=99001)
+        self.w.loaded[5191] = False
+        self.open_panel()
+        # Five seconds on, the lists are made again and another item is asked for, while the
+        # first is still waited on.
+        self.w.now = 5
+        self.w.loaded[10399] = False
+        self.w.fire("QUEST_ACCEPTED")
+        self.w.now = 11
+        self.w.runTimers()
+        self.assertTrue(self.w.shows("Loading..."))  # the second has had six seconds
+        self.w.now = 16
+        self.w.runTimers()
         self.assertFalse(self.w.shows("Loading..."))
 
     def test_panel_says_so_when_there_is_nothing(self):
@@ -1963,9 +2061,12 @@ class AddonTest(unittest.TestCase):
     def test_a_level_gained_is_weighed_anew(self):
         # 99001 Plain Shirt: 2 agility, over nothing worn.
         self.boot(level=30)
+        self.open_panel()
         before = self.w.hoverItem(99001)
-        self.w.level = 40
+        # The client says the level is gained while it still gives the old one, and the open
+        # panel is drawn again: the gear is weighed when it gives the new one.
         self.w.fire("PLAYER_LEVEL_UP", 40)
+        self.w.level = 40
         self.w.runTimers()
         after = self.w.hoverItem(99001)
         self.assertNotEqual(after, before)

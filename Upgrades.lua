@@ -86,6 +86,17 @@ local MAX_LOADING = 40
 -- [itemID] = when it was asked for, for an item not answered for yet.
 local loading = {}
 
+-- An item the client never answers for must not keep a list waiting: while
+-- any is waited for, look once more when the time of those asked for runs out.
+local function TimeLoads()
+    if timeoutQueued then return end
+    timeoutQueued = true
+    C_Timer.After(LOAD_TIMEOUT, function()
+        timeoutQueued = nil
+        ns.RefreshPanel(true)
+    end)
+end
+
 -- How many more items the client can be asked for now.
 local function RoomToLoad(now)
     local room = MAX_LOADING
@@ -360,12 +371,27 @@ local function ForgetResults()
     carried = nil
 end
 
+-- The client's "Requires %s - %s" line, a faction and the standing with it,
+-- as a pattern. Some languages number the arguments: "%1$s".
+local STANDING_LINE = "^" .. ((ITEM_REQ_REPUTATION or "Requires %s - %s"):gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0")
+    :gsub("%%%d+%%%$s", "%%s"):gsub("%%s", ".+")) .. "$"
+
+-- [itemID] = true for a piece that asks a standing with a faction: whether it
+-- can be used changes as reputation is earned or lost.
+local asksStanding = {}
+
 -- Whether the player cannot use a piece, by its tooltip. Kept: a tooltip takes
--- time to read, and what it says of this changes only with what makes every
--- answer stale.
+-- time to read, and what it says of this changes only with a level, a skill
+-- or, for a piece that asks one, a standing with a faction.
 local function Unusable(id, ahead)
     local known = unusable[ahead and "ahead" or "now"]
-    if known[id] == nil then known[id] = ns.Unusable(C_TooltipInfo.GetItemByID(id), ahead) or false end
+    if known[id] == nil then
+        local data = C_TooltipInfo.GetItemByID(id)
+        known[id] = ns.Unusable(data, ahead) or false
+        for _, line in ipairs(data and data.lines or {}) do
+            if line.leftText and line.leftText:find(STANDING_LINE) then asksStanding[id] = true end
+        end
+    end
     return known[id]
 end
 
@@ -533,20 +559,12 @@ function ns.SlotUpgrades(slot, scope)
             if not requested[id] and room > 0 then
                 requested[id], loading[id], room = now, now, room - 1
                 C_Item.RequestLoadItemDataByID(id)
-                -- An item the client never answers for must not keep a list
-                -- waiting: look once more when its time is up.
-                if not timeoutQueued then
-                    timeoutQueued = true
-                    C_Timer.After(LOAD_TIMEOUT, function()
-                        timeoutQueued = nil
-                        ns.RefreshPanel(true)
-                    end)
-                end
             end
             -- Waited for: one yet to be asked for, and one asked for that
             -- has neither been answered nor run out of time.
             if not requested[id] or (not answered[id] and now - requested[id] < LOAD_TIMEOUT) then
                 waiting[#waiting + 1] = entry
+                TimeLoads()
             end
         else
             local gain = ns.Compare(link, slot, ahead and math.max(level, entry[3]) or nil, all)
@@ -1048,6 +1066,19 @@ end
 function ns.ResetUpgrades()
     ns.ResetWorn()
     ForgetResults()
+end
+
+-- The quest log or a reputation changed, as they do with nearly every kill
+-- while questing: where gear is to be had, and whether a piece that asks a
+-- standing can be used. What is worn and carried, and what the rest of the
+-- gear's tooltips say, stay as they were.
+function ns.ResetStanding()
+    for _, spec in pairs(results) do
+        for _, cache in pairs(spec) do wipe(cache) end
+    end
+    for id in pairs(asksStanding) do
+        unusable.now[id], unusable.ahead[id] = nil, nil
+    end
 end
 
 -- ns.items itself changed: the gear to look through is gathered again.
