@@ -637,7 +637,8 @@ end
 -- no gear, CAPS = the stats that stop being worth what they were, each as
 -- { keys = its GetItemStats keys, weight = its weight, stretches = see CAPS
 -- above } and with no weight under its keys, MISS = how far the weights were
--- found to lie from the simulator, in percent of the character }, scaled so that a point of the
+-- found to lie from the simulator, in percent of the character, KIND = "dagger"
+-- or "blade" where that in the main hand makes the build }, scaled so that a point of the
 -- stat scores are counted in is worth 1.
 -- Nil for a class this addon does not know. `build` is the character's
 -- talents, { rank = function(definitionID), spent = { points in each tree },
@@ -666,11 +667,20 @@ function ns.Grown(growth, level)
     return 1
 end
 
+-- The sets whose strikes are told by the kind of weapon in the main hand, a
+-- dagger or anything else, and the kind each was weighed with. A weapon of
+-- the other kind makes a lesser character than its stats show. Measured at 60
+-- with the same damage per second in the main hand: Combat does 323 with a
+-- mace there and 278 with a dagger, and Assassination, 303 with its daggers,
+-- has no Mutilate without one. Subtlety does 386 and 377, and is not one.
+-- No gain is claimed for leaving the kind: see Score.lua's LeavesKind.
+local BY_MAIN_HAND = { [ASSASSINATION] = "dagger", [COMBAT] = "blade" }
+
 -- `set` as ns.WeightsFor gives one: { name = weight } with the unit's at 1,
 -- and for a name where its stat stops being worth that.
 local function Expand(short, set, caps)
     local weights = { BASE = BASE[short] or 0, LIFE = LIFE[short], GROWTH = GROWTH[unitOf[short]], CAPS = {},
-        MISS = MISSED[short] or 0 }
+        MISS = MISSED[short] or 0, KIND = BY_MAIN_HAND[short] }
     for name, weight in pairs(set) do
         if DPS_WEIGHTS[name] then
             weights[name] = weight

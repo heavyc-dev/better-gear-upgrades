@@ -869,6 +869,31 @@ class AddonTest(unittest.TestCase):
         # of the 184.75 worn. In the main hand it would lose far more.
         self.assertEqual(self.w.hoverItem(99014), "Combat downgrade -1%\n  In place of Shiv")
 
+    def test_no_gain_is_claimed_for_leaving_the_kind_of_weapon_a_rogue_was_weighed_with(self):
+        main = {"loc": "INVTYPE_WEAPONMAINHAND", "class": 2}
+        self.boot(level=60, **{"class": "ROGUE", "classID": 4})
+        self.item(99060, name="Long Knife", stats={DPS: 30.0}, sub=15, **main)
+        self.item(99061, name="Long Sword", stats={DPS: 30.0}, sub=7, **main)
+        self.item(99062, name="Short Sword", stats={DPS: 12.0}, sub=7, **main)
+        self.item(99063, name="Short Knife", stats={DPS: 12.0}, sub=15, **main)
+        # Combat was weighed with a sword in the main hand, and does less with a dagger than the
+        # dagger's stats show: one is never called better than a sword.
+        self.equip(s16=99062)
+        self.assertEqual(self.w.hoverItem(99060), "")
+        self.assertTrue(self.w.hoverItem(99061).startswith("Combat upgrade +"))
+        # It may be called worse, and a sword is better than a dagger by at least its stats.
+        self.equip(s16=99061)
+        self.w.bags[99063] = 1
+        self.assertTrue(self.w.hoverItem(99063).startswith("Combat downgrade -"))
+        self.equip(s16=99063)
+        self.assertTrue(self.w.hoverItem(99061).startswith("Combat upgrade +"))
+        self.assertTrue(self.w.hoverItem(99060).startswith("Combat upgrade +"))
+        # Subtlety does as well with either.
+        self.w.spent = self.lua.table_from([0, 0, 5])
+        self.w.fire("TRAIT_CONFIG_UPDATED")
+        self.equip(s16=99062)
+        self.assertTrue(self.w.hoverItem(99060).startswith("Subtlety upgrade +"))
+
     def test_nothing_worn_is_an_upgrade_in_points_alone(self):
         self.boot()
         self.assertEqual(self.w.hoverItem(10399), "Beast Mastery upgrade +5.8%")

@@ -733,6 +733,23 @@ local function HoldsTwoHander()
     return mainHand ~= nil and select(4, GetItemInfoInstant(mainHand)) == "INVTYPE_2HWEAPON"
 end
 
+-- Whether `item` in place of the main hand's weapon would leave the kind of
+-- weapon the spec was weighed with, a dagger or anything else, for a spec
+-- whose strikes that decides: see BY_MAIN_HAND in Weights.lua. It then does
+-- less than its stats show, by how much they do not say: it may be called
+-- worse than what is worn, where its stats are, and never better. A weapon
+-- that brings the main hand to the spec's kind does at least what they show.
+local WEAPON_CLASS, DAGGER = 2, 15
+local function IsDagger(link)
+    local _, _, _, _, _, itemClass, subclass = GetItemInfoInstant(link)
+    return itemClass == WEAPON_CLASS and subclass == DAGGER
+end
+local function LeavesKind(item)
+    local weights, mainHand = Weights(), Worn(MAINHAND)
+    if not (weights and weights.KIND and mainHand) then return false end
+    return IsDagger(item) ~= IsDagger(mainHand) and IsDagger(item) ~= (weights.KIND == "dagger")
+end
+
 -- How much better `main` and `off` are in the two hands than what is in them
 -- now, however small. Either may be a piece worn now, in that hand or the
 -- other. Nil while a piece has not loaded.
@@ -741,6 +758,7 @@ local function PairGain(main, off)
     local wornMain, wornOff = EquippedScore(MAINHAND), EquippedScore(OFFHAND)
     if not (mainScore and offScore and wornMain and wornOff) then return nil end
     if Unscored(main) or Unscored(off) or Unscored(Worn(MAINHAND)) or Unscored(Worn(OFFHAND)) then return nil end
+    if LeavesKind(main) then return nil end
     if HoldsTwoHander() and Holding(false) ~= Holding(true) then
         -- Two weapons where a two-hander was are another build: see Rebuilt.
         return Rebuilt(false, main, off)
@@ -865,6 +883,8 @@ function ns.Compare(item, slot, level, either)
             local moves = shifted and (not gain or shifted > gain)
             local stayed = gain
             if moves then gain = shifted end
+            -- No gain is claimed for a weapon of another kind than the spec's.
+            if s == MAINHAND and gain and gain > 0 and LeavesKind(item) then gain = nil end
             -- Another of a weapon worn gains only what it does past the two
             -- worn changing hands, which takes no new piece.
             if gain and (holding[MAINHAND] or holding[OFFHAND]) then gain = gain - (SwapGain(level) or 0) end
