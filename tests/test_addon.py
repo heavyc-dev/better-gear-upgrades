@@ -2991,6 +2991,20 @@ class AddonTest(unittest.TestCase):
         self.assertNotRegex(self.ns["items"][1], r"(^|;)117:")
 
 
+    def test_gear_made_for_the_event_at_the_end_of_the_beta_is_not_offered(self):
+        # The data has copies of raid gear and legendaries anyone could wield at level 1, which the
+        # creatures of the starting zones dropped for a day: a hammer of them was offered to a
+        # character of level 1 as worth thousands of percent.
+        self.boot()
+        self.item(288900, name="Borrowed Hammer", stats={DPS: 200.0, AGI: 300}, loc="INVTYPE_2HWEAPON", **{"class": 2, "sub": 1})
+        self.item(99400, name="Stick", stats={DPS: 3.0, AGI: 30}, loc="INVTYPE_2HWEAPON", **{"class": 2, "sub": 10})
+        self.ns["items"][19] = (self.ns["items"][19] or "") + ";288900:D639;99400:D639"
+        self.ns.ResetCandidates()
+        self.open_panel()
+        rows = self.w.panelRows()
+        self.assertIn("Stick", rows)
+        self.assertNotIn("Borrowed Hammer", rows)
+
     def test_gear_of_content_yet_to_be_released_is_not_offered(self):
         self.boot()
         self.equip(s16=2140)

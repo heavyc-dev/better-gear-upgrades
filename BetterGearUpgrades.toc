@@ -1,12 +1,12 @@
 ## Interface: 16001
 ## Title: Better Gear Upgrades
-## Notes: Tooltips, quest rewards and loot rolls say when a piece is an upgrade. The character panel says what to get next for each slot and where, by slot, by location, or as a route. A journal browses the gear near your level. Choose the spec you are scored as, and a second to hear about.
+## Notes: Says when a piece of gear is an upgrade, and by how much: on tooltips, quest rewards, loot rolls, merchants, the auction house, recipes and bag slots. The character panel says what to get next for each slot and where, by slot, by location, or as a route. A journal browses the gear near your level. No setup.
 ## Author: Heavy C
 ## Version: v2.7.0
 ## X-License: GPL-3.0-or-later
 ## X-Curse-Project-ID: 1842886
 ## IconTexture: Interface\AddOns\BetterGearUpgrades\media\BetterGearUpgrades_logo_128.png
-## Dependencies: QuestieDB
+## OptionalDeps: QuestieDB
 ## SavedVariablesPerCharacter: BetterGearUpgradesDB
 
 Data.lua

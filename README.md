@@ -29,9 +29,13 @@ A weapon that does best in your main hand with the weapon there now moved to you
 
 Another of a piece you wear, in your bags or anywhere else, is compared with the other ring, trinket or hand: a second sword like the one in your main hand may be a big upgrade over the dagger in your off hand. The piece you wear says nothing of itself, and neither does another of a piece that is Unique-Equipped.
 
+Two weapons worn the wrong way round, the better one in the off hand, are told to change hands: the main hand's slot says `In your off hand: Main Sword  +14%`. That takes no new piece, so another of a weapon you wear is called an upgrade only for what it gains past changing hands.
+
 If you have chosen a second spec, see Your spec below, a piece that is an upgrade for it gains a line as well, named for that spec: `Protection upgrade  +2%`. That one is measured against the best gear you hold for the second spec, worn, in your bags, or in your bank, not against what you have on. A piece you already hold says where it stands for the second spec: `Restoration: best you hold` for the one in your bags or bank that the others are measured against, and `Restoration downgrade  -3%` for one that is worse than it. A piece you are wearing that is the best you hold says nothing, since for gear shared between specs that would be every slot.
 
 A piece that takes a level you have not reached is judged against what you wear now, and says the level: `Arms upgrade at level 21  +3%`.
+
+A weapon of a kind your class can use but you have not yet been taught is judged the same way, and says what to learn: `Arms upgrade once Polearm is trained  +6%`. It is said only when the weapon is an upgrade, and the weapon is not marked in your bags or at a merchant until you can wield it.
 
 A recipe speaks for the gear it makes, when you have the profession: a pattern, plans or a schematic in your bags or at a merchant gains the lines that piece of gear would have, whatever skill the recipe still asks for, and says so when making it would be a downgrade: `Balance downgrade  -2%`. So does a crafting spell at a profession trainer.
 
@@ -42,9 +46,11 @@ No line at all means the piece is the one you are wearing, is worth the same or 
 Where gear is offered and you have to choose, the gain is written on it, so you do not have to hover each piece:
 
 - **Quest rewards**, at the quest giver and in the quest log, show the gain, `+3%`, in green in the corner of each reward that is an upgrade for the spec you play.
-- **A group loot roll** shows the gain, `+3%`, under the item's name.
+- **A group loot roll** shows the gain, `+3%`, under the item's name. With a second spec chosen, a piece that is an upgrade for it says so as well, `+3%  Protection +5%`, or `Protection +5%` alone: a roll is where gear for a second spec is won.
 - **A merchant** shows the gain, `+3%`, in the corner of the icon of each item for sale that is an upgrade, page by page. What you sold and can buy back shows nothing.
 - **The auction house** shows the gain, `+3%`, at the end of the name of each item in the browse list that is an upgrade, as you scroll and turn pages. A piece with a random suffix, such as `of the Bear`, is written on once the auction house links one on sale, since what it is worth depends on the suffix.
+
+A piece offered that takes a level you have not reached is judged as its tooltip judges it, against what you wear now, and marked when it will be an upgrade at that level.
 - **A profession's window** shows the gain, `+3%`, at the right of each recipe whose piece would be an upgrade, the piece as the addon's data has it for the recipe or as the game says the recipe makes.
 
 A piece the game has not loaded yet is written on as soon as it arrives. A piece that is no upgrade, or that you cannot use, shows nothing on the window. Hovering a quest reward shows its full lines, a downgrade included, since you are choosing between the rewards. The addon never picks a reward, rolls, bids, buys or crafts for you.
@@ -97,7 +103,7 @@ The **Browse** button on the panel opens the Gear Journal, a window of its own f
 - **A dropdown** picks one slot, or all of them.
 - **A search box** looks through item names and sources: `deadmines` lists everything from there.
 
-Each piece shows its gain in green or its loss in red, the slot it goes in, and where it comes from. A piece for a later level says which level, and one that cannot be compared, as most trinkets cannot, shows no number. Hover a piece for its tooltip and its source in full; Shift-click and Ctrl-click work as in the panel. The window opens beside the panel, can be dragged, and Escape closes it.
+Each piece shows its gain in green or its loss in red, the slot it goes in, and where it comes from. A piece for a later level says which level after its slot, `Chest - Level 21`, as a stop on a route does, and one that cannot be compared, as most trinkets cannot, shows no number. Hover a piece for its tooltip and its source in full; Shift-click and Ctrl-click work as in the panel. The window opens beside the panel, can be dragged, and Escape closes it.
 
 ### Quests
 
@@ -109,7 +115,7 @@ Each piece shows its gain in green or its loss in red, the slot it goes in, and 
 
 ### Your spec
 
-Your spec is the talent tree with the most points. Until you spend a point, the addon assumes the usual leveling tree for your class. The Upgrades panel's title says which spec is in use.
+Your spec is the talent tree with the most points. Until you spend a point, the addon assumes the usual leveling tree for your class. Once it has scored you as a tree it keeps to it until another tree has three more points, so a point or two spent across, or two trees level with each other, do not turn every number into another spec's. The Upgrades panel's title says which spec is in use.
 
 The panel's dropdown can change it. **Score as** lists your class's specs, with **Auto** first, which follows your talents. Choose another and everything is scored for that spec until you choose Auto again, through respecs and between sessions. A druid's list has **Feral (Bear)**, since talents do not tell a bear from a cat.
 
@@ -157,12 +163,12 @@ Rings and trinkets are compared with the weaker of the two worn. A two-hander is
 
 A piece is listed only if all of these hold:
 
-1. **It is in the data.** The data keeps weapons and armor that have somewhere to send you: a quest reward, a vendor, or a drop from at most three creatures or objects. World drops and crafted gear are left out, because there is no one place to go for them. A piece keeps at most three sources, quests first, and one vendor for each faction.
+1. **It is in the data.** The data keeps weapons and armor that have somewhere to send you: a quest reward, a vendor, a drop from at most three creatures or objects, a drop that many creatures of one place share, where the place is named instead, `Drop: Scarlet Monastery`, or a profession that makes it. A drop from creatures in more places than one is a world drop and is left out, because there is no one place to go for it. A piece keeps at most three sources, quests first, and one vendor for each faction.
 2. **It is near your level.** It first becomes obtainable between five levels below yours and your own level. The route and the journal also look three levels ahead.
 3. **Your class can equip it.**
 4. **A source is open to you**: a quest for your faction and class that you have not done and are high enough level to take, a vendor for your faction, a creature no more than three levels above you, or an object such as a chest, which is always open.
 5. **You do not already have it**, worn or in your bags or bank. A better piece in your bags or bank is advised in its own right, as above; the journal leaves it out. Another of a piece you wear is listed when the other ring, trinket or hand gains from it.
-6. **It has no requirement you do not meet** other than level: a reputation, a PvP rank, a weapon skill you have not trained.
+6. **It has no requirement you do not meet** other than level: a reputation, a PvP rank, a weapon skill you have not trained. A weapon you could train for is not listed, but its tooltip says what it would gain: see On item tooltips.
 
 ## Limits
 
@@ -170,7 +176,8 @@ A piece is listed only if all of these hold:
 - **Hit and expertise are capped by what your gear carries**, at the rating the simulator finds they stop helping its build for your spec against a boss. Hit or expertise from talents the build does not have, or lacks, moves your own cap from that. Crit is worth the same to the last point for most: a Retribution paladin's is worth less the more there is, and a dual wielder's falls off far past what gear before raids carries. Haste and armor are worth the same to the last point.
 - **The numbers are truest at level 60, unbuffed, against a boss, in a fight of about four minutes**, which is what was measured. With raid buffs and consumables a character is worth about a third more, so the same piece adds a smaller share than shown, and hit and haste are worth more than scored. For a healer it is the share of their healing in a fight of three minutes, mana counted as above. For a tank it is the share of how long they last and the threat they make, half each.
 - **Scores do not count** procs or weapon speed. An enchant that is a proc, as Crusader is, counts for nothing.
-- **Only effects that are a stat are scored.** A "Use:" effect, a proc, a resistance, or attack power against one kind of creature counts for nothing, on a piece or as a set bonus, so a piece worth only such an effect, as most trinkets are, is never called an upgrade or a downgrade. The effects are known by their English wording: in another language they count for nothing.
+- **Only effects that are a stat are scored, and a piece worth another kind is not judged.** A piece with a "Use:" effect, a chance on hit, or an "Equip:" effect that is not a stat is never called an upgrade or a downgrade, and nothing is called an upgrade over one you wear: what it is worth is not in its stats, and by its stats alone the answer would be wrong as often as right. Most trinkets are such pieces, and so are many weapons. A resistance, a profession's skill, or attack power against one kind of creature counts for nothing and hides nothing. The effects are known by their English wording: in another language they count for nothing.
+- **Some weights are rougher than others.** Each spec's weights were checked against the simulator over real changes of gear at each level measured. Where they were found to lie more than a quarter of a percent of your character from it, the addon says nothing of a piece that gains less than twice that, and writes its percents whole: an Arms warrior under level 25 hears of nothing under about 1.7%.
 - **A set bonus you have is known to be kept only once a tooltip has shown how many pieces it takes.** A bonus you have is shown without that number, so it is learned when the bonus is shown gray: on a piece of the set seen with too few of it on. Until then, replacing a set piece costs the set's last bonus even when the set has a piece to spare.
 - **A Feral druid is scored as a cat** unless you choose **Feral (Bear)** under Score as.
 - **Your bank is known as it was when you last opened it**, and nothing of it before you first do, for the upgrades in it and for the second spec's line. A set's bonuses are counted on the second spec's gear, which is exact when none of that set is on you, as when it waits in the bank; with some of it on, the bonuses you already have are kept or lost together.
@@ -185,7 +192,7 @@ A piece is listed only if all of these hold:
 
 Download the zip from the [releases page](https://github.com/heavyc-dev/better-gear-upgrades/releases) and extract it into `World of Warcraft\_forever_\Interface\AddOns`, so that the folder there is named `BetterGearUpgrades`.
 
-[QuestieDB](https://github.com/Questie/QuestieDB) is required: install it as well. When it is not older than the one the addon's own copy was made from, the addon reads where gear comes from out of it, so the sources are as new as your QuestieDB. When the two differ it reads QuestieDB's items through in the background in the first moments after the game starts.
+[QuestieDB](https://github.com/Questie/QuestieDB) is not required, and worth installing as well. Without it the addon uses its own copy of where gear comes from, in English and as new as the addon's last release. With it, when it is not older than the one that copy was made from, the addon reads where gear comes from out of it, so the sources are as new as your QuestieDB and creatures are named in your language. When the two differ it reads QuestieDB's items through in the background in the first moments after the game starts.
 
 ## Development
 
@@ -199,7 +206,7 @@ python pipeline/build_data.py [path\to\QuestieDB_Forever.toc [path\to\db.json]]
 
 `Live.lua` reads the same data from an installed QuestieDB in the game, by the same rules as the script: a change to one belongs in the other.
 
-The tests run the addon's Lua in Lua 5.1 against a stand-in for the client (`pip install lupa`):
+The tests run the addon's Lua in Lua 5.1 against a stand-in for the client, and the pipeline's scripts as far as they run without the simulator (`pip install -r tests/requirements.txt`). The Lua is linted with [luacheck](https://github.com/lunarmodules/luacheck), by `.luacheckrc`:
 
 ```
 python -m unittest discover tests
