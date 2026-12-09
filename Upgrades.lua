@@ -504,11 +504,17 @@ local function Warm()
 end
 if IsCached then C_Timer.After(WARM_DELAY, Warm) end
 
-local function Worn(itemID)
+-- How many of an item the player wears: two of a ring, or of a weapon, at most.
+local function WornCopies(itemID)
+    local copies = 0
     for slot = 1, LAST_GEAR_SLOT do
-        if GetInventoryItemID("player", slot) == itemID then return true end
+        if GetInventoryItemID("player", slot) == itemID then copies = copies + 1 end
     end
-    return false
+    return copies
+end
+
+local function Worn(itemID)
+    return WornCopies(itemID) > 0
 end
 
 -- Every obtainable upgrade for an inventory slot, best first.
@@ -538,7 +544,8 @@ function ns.SlotUpgrades(slot, scope)
     -- a source open to the player, is not already in the bags or bank, and
     -- has no requirement this character does not meet. The client counts
     -- the bank only once it has seen it this session, so the bank's list
-    -- as last seen is asked too.
+    -- as last seen is asked too. Another of a piece worn is listed when it
+    -- is an upgrade for the other ring or the other hand.
     local upgrades
     local function List(piece)
         local id, source, place, at, where = piece[1], nil, nil, nil, nil
@@ -555,7 +562,7 @@ function ns.SlotUpgrades(slot, scope)
         else
             source, place, where = SourceText(piece[5], level, id)
         end
-        if source and C_Item.GetItemCount(id, true) == 0 and not Carried().ids[id] and not Unusable(id, ahead) then
+        if source and C_Item.GetItemCount(id, true) == WornCopies(id) and not Carried().ids[id] and not Unusable(id, ahead) then
             upgrades[#upgrades + 1] = { id, piece[2], source, piece[3], piece[4], place, at, where }
         end
     end

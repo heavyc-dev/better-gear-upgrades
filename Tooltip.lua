@@ -82,16 +82,28 @@ local function MainLines(Row, Detail, link, level, made)
     end
 end
 
+-- Whether a tooltip is of a piece the player wears, drawn from its slot. The
+-- bank's own slots are drawn the same way, past the slots worn. Another of
+-- the same piece, in the bags or anywhere else, is compared for the other
+-- ring or the other hand.
+local function OfWorn(tooltip)
+    local info = tooltip.GetProcessingTooltipInfo and tooltip:GetProcessingTooltipInfo()
+    local args = info and info.getterName == "GetInventoryItem" and info.getterArgs
+    local slot = args and args[1] == "player" and tonumber(args[2])
+    return slot ~= nil and slot >= 1 and slot <= (INVSLOT_LAST_EQUIPPED or 19)
+end
+
 -- This addon's lines for a piece: `link` is the piece, `data` its tooltip's
--- data, which says whether the player can use it.
-local function PieceLines(tooltip, link, data, made)
+-- data, which says whether the player can use it. `worn`: the tooltip is of
+-- the piece worn, which is no upgrade on itself.
+local function PieceLines(tooltip, link, data, made, worn)
     -- A level yet to be reached is met by leveling: the piece is judged as
     -- it will be then, against what is worn now.
     if ns.Unusable(data, true) then return end
     local required = select(5, C_Item.GetItemInfo(link))
     local level = required and required > UnitLevel("player") and required or nil
     local Row, Detail = Block(tooltip)
-    MainLines(Row, Detail, link, level, made)
+    if not worn then MainLines(Row, Detail, link, level, made) end
     -- The second spec comes last, under everything said for the one played.
     -- A piece the player holds says where it stands for that spec whatever
     -- it is: with only upgrades said, the gear kept for the second spec read
@@ -187,7 +199,7 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
     if made then
         MadeLines(tooltip, made)
     else
-        PieceLines(tooltip, link, data, AtReward(tooltip))
+        PieceLines(tooltip, link, data, AtReward(tooltip), OfWorn(tooltip))
     end
     drawn[tooltip] = GetTime()
 end)

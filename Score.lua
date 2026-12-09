@@ -204,8 +204,21 @@ function ns.SlotsFor(item, level)
     return slots, equipLoc
 end
 
--- An item's stats, with what its enchant adds, and its set. Nil while the
--- client has not loaded it.
+-- The lines that make a piece one of a kind: "Unique", which is carried only
+-- once, and "Unique-Equipped", which is worn only once.
+local UNIQUE, UNIQUE_EQUIPPED = ITEM_UNIQUE or "Unique", ITEM_UNIQUE_EQUIPPABLE or "Unique-Equipped"
+
+-- Whether a piece's tooltip says it is one of a kind.
+local function Unique(tooltip)
+    for _, line in ipairs(tooltip and tooltip.lines or {}) do
+        local text = line.leftText
+        if text == UNIQUE or (text and text:sub(1, #UNIQUE_EQUIPPED) == UNIQUE_EQUIPPED) then return true end
+    end
+    return false
+end
+
+-- An item's stats, with what its enchant adds, its set, and whether it is
+-- one of a kind. Nil while the client has not loaded it.
 local function Read(item)
     local entry = read[item]
     if entry then return entry end
@@ -225,7 +238,7 @@ local function Read(item)
     for stat, value in pairs(plain or {}) do
         stats[stat] = (stats[stat] or 0) + math.max(0, value - (enchant and enchant[stat] or 0))
     end
-    entry = { stats = stats, set = set, enchant = enchant }
+    entry = { stats = stats, set = set, enchant = enchant, unique = Unique(tooltip) }
     read[item] = entry
     return entry
 end
@@ -660,8 +673,11 @@ end
 -- gain is the score it adds, slot the slot it was compared in, and choice is
 -- true when the item fits two slots, so that which was compared is worth
 -- saying. enchant is what the gain counts as lost for the enchant on the
--- piece that comes off, when it has one that adds stats and the item none. Returns nil when it is not an upgrade, is not
--- gear this class wears, is already worn, or has not loaded. Without `slot`,
+-- piece that comes off, when it has one that adds stats and the item none. The
+-- item is taken to be another of what is worn: a slot where the same piece
+-- is worn is not compared, and the tooltip of the worn piece itself is the
+-- caller's to leave out. Returns nil when it is not an upgrade, is not gear
+-- this class wears, is one of a kind and already worn, or has not loaded. Without `slot`,
 -- the weakest slot the item fits is the one compared. `level` is the level
 -- the item would be worn at, when that is not the player's own. With
 -- `either`, a piece worth less than what is worn is answered too, with a
@@ -674,16 +690,22 @@ function ns.Compare(item, slot, level, either)
     if not Score(item, slots[1]) then return nil end
 
     local twoHanded = HoldsTwoHander()
-    local piece = Piece(item)
+    -- A slot that holds the same piece is not compared: the piece is another
+    -- of it, for the other ring or the other hand. One of a kind cannot be
+    -- worn twice.
+    local piece, unique, holding = Piece(item), Read(item).unique, {}
     for _, s in ipairs(slots) do
         local wornLink = Worn(s)
-        if wornLink and Piece(wornLink) == piece then return nil end
+        if wornLink and Piece(wornLink) == piece then
+            if unique then return nil end
+            holding[s] = true
+        end
     end
     -- The best the piece does in a slot it fits, and whether there is a slot
     -- where that cannot be told.
     local best, bestSlot, unknown
     for _, s in ipairs(slots) do
-        if not slot or s == slot then
+        if (not slot or s == slot) and not holding[s] then
             local new, replaced, known = Score(item, s), nil, true
             if equipLoc == "INVTYPE_2HWEAPON" then
                 local main, off = EquippedScore(MAINHAND), EquippedScore(OFFHAND)
@@ -785,13 +807,21 @@ function ns.CompareSecond(item, level, held)
     local name = ns.SecondSpec()
     if not name then return nil end
     local text, best = ns.AsSecond(function()
-        local gain = ns.Compare(item, nil, level, held)
-        if gain then return ns.GainText(gain) end
-        -- No gain to speak of, for being the very piece compared with.
+        -- No gain to speak of, for being the very piece compared with, unless
+        -- the player holds more of it than the gear compared with has.
+        local piece, copies = Piece(item), 0
         for _, slot in ipairs(ns.SlotsFor(item, level) or {}) do
             local link = Worn(slot)
-            if link and Piece(link) == Piece(item) then return nil, true end
+            if link and Piece(link) == piece then copies = copies + 1 end
         end
+        if copies > 0 then
+            for _, link in ipairs(ns.Held()) do
+                if Piece(link) == piece then copies = copies - 1 end
+            end
+            if copies >= 0 then return nil, true end
+        end
+        local gain = ns.Compare(item, nil, level, held)
+        if gain then return ns.GainText(gain) end
     end)
     if not text and not best then return nil end
     return name, text

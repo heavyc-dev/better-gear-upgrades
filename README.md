@@ -25,6 +25,8 @@ A piece in your bags or bank that is worth less than what you wear gains a red l
 
 A ring, a trinket, or a weapon that can go in either hand is compared with one of the two you wear, and a second line says which: `In place of Band of the Fox`. That is the one to take off.
 
+Another of a piece you wear, in your bags or anywhere else, is compared with the other ring, trinket or hand: a second sword like the one in your main hand may be a big upgrade over the dagger in your off hand. The piece you wear says nothing of itself, and neither does another of a piece that is Unique-Equipped.
+
 If you have chosen a second spec, see Your spec below, a piece that is an upgrade for it gains a line as well, named for that spec: `Protection upgrade  +2%`. That one is measured against the best gear you hold for the second spec, worn, in your bags, or in your bank, not against what you have on. A piece you already hold says where it stands for the second spec: `Restoration: best you hold` for the one in your bags or bank that the others are measured against, and `Restoration downgrade  -3%` for one that is worse than it. A piece you are wearing that is the best you hold says nothing, since for gear shared between specs that would be every slot.
 
 A piece that takes a level you have not reached is judged against what you wear now, and says the level: `Arms upgrade at level 21  +3%`.
@@ -157,7 +159,7 @@ A piece is listed only if all of these hold:
 2. **It is near your level.** It first becomes obtainable between five levels below yours and your own level. The route and the journal also look three levels ahead.
 3. **Your class can equip it.**
 4. **A source is open to you**: a quest for your faction and class that you have not done and are high enough level to take, a vendor for your faction, a creature no more than three levels above you, or an object such as a chest, which is always open.
-5. **You do not already have it**, worn or in your bags or bank. A better piece in your bags or bank is advised in its own right, as above; the journal leaves it out.
+5. **You do not already have it**, worn or in your bags or bank. A better piece in your bags or bank is advised in its own right, as above; the journal leaves it out. Another of a piece you wear is listed when the other ring, trinket or hand gains from it.
 6. **It has no requirement you do not meet** other than level: a reputation, a PvP rank, a weapon skill you have not trained.
 
 ## Limits

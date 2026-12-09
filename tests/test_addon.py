@@ -104,6 +104,7 @@ local RED, WHITE = { r = 1, g = 0.125, b = 0.125 }, { r = 1, g = 1, b = 1 }
 local function tooltipData(id)
     local it = W.items[id]
     local lines = { { leftText = it.name, leftColor = WHITE } }
+    if it.unique then lines[#lines + 1] = { leftText = "Unique-Equipped", leftColor = WHITE } end
     if (it.req or 1) > W.level then
         lines[#lines + 1] = { leftText = "Requires Level " .. it.req, leftColor = RED }
     end
@@ -229,6 +230,8 @@ local function newTooltip()
         if postCall then postCall(self, data) end
     end
     function tip:Hide() end
+    -- What the tooltip was drawn from: W.hoverWorn draws it from a slot worn.
+    function tip:GetProcessingTooltipInfo() return self.info end
     return tip
 end
 GameTooltip, ItemRefTooltip, ShoppingTooltip1 = newTooltip(), newTooltip(), newTooltip()
@@ -619,14 +622,18 @@ function W.recipes(box, rows)
 end
 
 -- What the tests drive.
-function W.hoverItem(id, tip)
+function W.hoverItem(id, tip, info)
     tip = tip or GameTooltip
-    tip.item, tip.lines, tip.owner = id, {}, nil
+    tip.item, tip.lines, tip.owner, tip.info = id, {}, nil, info
     W.postCalls[0](tip, tooltipData(id))
     -- The addon's lines come after a blank one, which is not theirs to read.
     W.blank = tip.lines[1] == " "
     if W.blank then table.remove(tip.lines, 1) end
     return table.concat(tip.lines, "\n")
+end
+-- The tooltip of what is worn in a slot, as the character panel draws it.
+function W.hoverWorn(slot)
+    return W.hoverItem(W.equipped[slot], nil, { getterName = "GetInventoryItem", getterArgs = { "player", slot } })
 end
 -- A slot's tooltip, without the blank line before the addon's own, as for an item.
 local function slotLines()
@@ -921,7 +928,36 @@ class AddonTest(unittest.TestCase):
         self.boot()
         self.equip(s11=99004, s12=99005)
         self.assertEqual(self.w.hoverItem(99006), "Beast Mastery upgrade +4.2%\n  In place of Band")
-        self.assertEqual(self.w.hoverItem(99005), "")
+        self.assertEqual(self.w.hoverWorn(12), "")
+
+    def test_another_of_the_weapon_worn_is_compared_for_the_other_hand(self):
+        self.boot(level=60, **{"class": "ROGUE", "classID": 4})
+        self.item(99012, name="Shiv", stats={DPS: 10.0}, **DAGGER)
+        self.equip(s16=5191, s17=99012)
+        self.w.bags[5191] = 1
+        # The barb in the bags is another of the one worn: in the off hand it has 10 dps more than
+        # the Shiv, at 2.31 a dps, and 3 agility.
+        self.assertEqual(self.w.hoverItem(5191), "Combat upgrade +5.7%\n  In place of Shiv")
+        self.assertEqual(self.ns.Compare(self.w.link(5191))[1], 17)
+        self.assertTrue(self.w.hoverSlot(17).startswith("In your bags: Cruel Barb|r +5.7%"), self.w.hoverSlot(17))
+        # The barb worn says nothing of itself.
+        self.assertEqual(self.w.hoverWorn(16), "")
+        self.assertEqual(self.w.hoverWorn(17), "")
+        # Nor does another of a piece that is worn only once.
+        self.item(99070, name="Lone Blade", unique=True, stats={DPS: 20.0, AGI: 3},
+                  loc="INVTYPE_WEAPON", **{"class": 2, "sub": 7})
+        self.equip(s16=99070)
+        self.w.bags[5191], self.w.bags[99070] = 0, 1
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertEqual(self.w.hoverItem(99070), "")
+
+    def test_another_of_a_ring_worn_is_compared_for_the_other_ring(self):
+        self.boot()
+        self.equip(s11=99005, s12=99004)
+        self.w.bags[99005] = 1
+        # Better Band 3 agility, Band 1: 2 more.
+        self.assertEqual(self.w.hoverItem(99005), "Beast Mastery upgrade +1%\n  In place of Band")
+        self.assertEqual(self.w.hoverWorn(11), "")
 
     def test_one_hander_fills_an_empty_off_hand_when_dual_wielding(self):
         self.boot(**{"class": "ROGUE", "classID": 4})
