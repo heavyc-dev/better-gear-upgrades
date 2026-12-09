@@ -1527,6 +1527,28 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(panel.TitleText.text, "Upgrades: Beast Mastery")
         self.assertEqual(self.w.panelRows().split("\n")[0], "# Chest")
 
+    def test_a_slots_upgrades_open_the_gear_tab_of_the_character_panel(self):
+        self.boot()
+        self.equip(s5=99001, s16=2140)
+        self.lua.execute("""
+            ToggleCharacter = function(tab) world.toggled = tab; _G[tab]:Show() end
+            InCombatLockdown = function() return world.fighting end""")
+        panel = self.lua.globals().BetterGearUpgradesPanel
+        paperDoll = self.lua.globals().PaperDollFrame
+        # The character panel is open on Reputation: its gear tab, which the list hangs from, is hidden.
+        paperDoll.shown = False
+        self.w.fighting = True
+        self.ns.ShowSlotUpgrades(5)
+        self.assertIsNone(self.w.toggled)  # not in a fight
+        self.w.fighting = False
+        self.ns.ShowSlotUpgrades(5)
+        self.assertEqual(self.w.toggled, "PaperDollFrame")
+        self.assertTrue(paperDoll.shown and panel.shown)
+        # On the gear tab already: nothing is opened or closed.
+        self.w.toggled = None
+        self.ns.ShowSlotUpgrades(5)
+        self.assertIsNone(self.w.toggled)
+
     def journal_search(self, text):
         self.w.journalSearch.text = text
         self.w.journalSearch.scripts.OnTextChanged(self.w.journalSearch)

@@ -401,10 +401,11 @@ end
 panel.tabs = tabs
 
 -- Open the panel on one slot's upgrades, the best ONE_SLOT of them, in the By
--- slot list. The character panel opens with it when it is closed, unless in
--- a fight, when the game does not let it.
+-- slot list. The character panel opens on its gear tab with it when it is
+-- closed or on another tab, such as Reputation, unless in a fight, when the
+-- game does not let it.
 function ns.ShowSlotUpgrades(slot)
-    if not CharacterFrame:IsShown() then
+    if not PaperDollFrame:IsVisible() then
         if InCombatLockdown and InCombatLockdown() then return end
         ToggleCharacter("PaperDollFrame")
     end
