@@ -296,6 +296,9 @@ local EVENTS = {
     -- reputation earned, dual wield learned.
     SKILL_LINES_CHANGED = BURST, UPDATE_FACTION = BURST, SPELLS_CHANGED = BURST,
 }
+-- Events that come with nearly every kill while questing, and change only
+-- where gear is to be had and what a standing with a faction allows.
+local STANDING = { QUEST_LOG_UPDATE = true, UPDATE_FACTION = true }
 
 local frame = CreateFrame("Frame")
 -- Registering an event this client does not have throws, so each is tried alone.
@@ -322,7 +325,7 @@ frame:SetScript("OnEvent", function(_, event, itemID)
     if kind == TALENTS then ns.ResetWeights() end
     ns.SeeBank(event)
     -- Forgetting is cheap: the answers are worked out again only when asked for.
-    ns.ResetUpgrades()
+    if STANDING[event] then ns.ResetStanding() else ns.ResetUpgrades() end
     if kind ~= BURST then
         ns.RefreshPanel()
     elseif not settleQueued then

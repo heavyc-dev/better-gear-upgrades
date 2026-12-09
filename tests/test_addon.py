@@ -94,7 +94,8 @@ local function tooltipData(id)
     if (it.req or 1) > W.level then
         lines[#lines + 1] = { leftText = "Requires Level " .. it.req, leftColor = RED }
     end
-    if it.requires then lines[#lines + 1] = { leftText = it.requires, leftColor = RED } end
+    -- A requirement the player meets, as a standing earned, is printed in white.
+    if it.requires then lines[#lines + 1] = { leftText = it.requires, leftColor = it.met and WHITE or RED } end
     if it.untrained then
         lines[#lines + 1] = { leftText = "Two-Hand", leftColor = WHITE, rightText = it.untrained, rightColor = RED }
     end
@@ -138,7 +139,11 @@ C_Container = {
     GetContainerItemLink = function(bag, slot) return linkOf(bag == -1 and W.bank[slot] or inBackpack()[slot]) end,
 }
 C_TooltipInfo = {
-    GetItemByID = tooltipData,
+    -- W.tooltipReads counts the items' tooltips read: each takes the client time.
+    GetItemByID = function(id)
+        W.tooltipReads = (W.tooltipReads or 0) + 1
+        return tooltipData(id)
+    end,
     GetHyperlink = function(link) return tooltipData(idOf(link)) end,
     GetBagItem = function(_, slot) return tooltipData(inBackpack()[slot]) end,
     -- W.trainer[index] is a trainer's service as its tooltip data has it: { type =, id = }.
@@ -1777,15 +1782,32 @@ class AddonTest(unittest.TestCase):
 
     def test_lists_are_made_again_when_a_requirement_may_have_been_met(self):
         self.boot()
-        self.item(872, name="Rockslicer", req=15, stats={AGI: 30}, requires="Requires Honored",
+        self.item(872, name="Rockslicer", req=15, stats={AGI: 30}, requires="Requires Stormwind - Honored",
                   loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
         self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
-        self.w["items"][872]["requires"] = None
+        self.w["items"][872]["met"] = True
         self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))  # not asked again
         self.w.fire("UPDATE_FACTION")
         self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Rockslicer"))
+        # A standing can be lost as well.
+        self.w["items"][872]["met"] = False
+        self.w.fire("UPDATE_FACTION")
+        self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
         for event in ("SKILL_LINES_CHANGED", "UPDATE_FACTION", "SPELLS_CHANGED"):
             self.assertTrue(self.w.events[event])
+
+    def test_questing_does_not_read_the_gears_tooltips_again(self):
+        self.boot()
+        self.equip(s16=2140, s5=99001)
+        self.open_panel()
+        reads = self.w.tooltipReads
+        self.assertGreater(reads, 0)
+        # Each kill while questing changes the quest log and a reputation.
+        self.w.fire("QUEST_LOG_UPDATE")
+        self.w.fire("UPDATE_FACTION")
+        self.w.runTimers()
+        self.assertTrue(self.w.panelRows().startswith("# Chest\nBlackened Defias Armor"))
+        self.assertEqual(self.w.tooltipReads, reads)
 
     def test_off_hand_is_offered_one_handers_but_not_the_main_hands_best(self):
         self.boot(**{"class": "ROGUE", "classID": 4})
