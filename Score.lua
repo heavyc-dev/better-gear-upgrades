@@ -99,13 +99,23 @@ local function Resolve(context)
         local chosen = ns.DB()
         local key = chosen.second
         if context == main then key = chosen.spec or lead end
-        context.key = key
+        context.key, context.holding = key, nil
+        local level = UnitLevel("player")
         if context == second and not key then
             context.weights = false
         elseif type(key) == "string" then
-            context.weights = ns.WeightsFor(class, nil, key, UnitLevel("player")) or false
+            context.weights = ns.WeightsFor(class, nil, key, level) or false
         else
-            context.weights = ns.WeightsFor(class, key, build, UnitLevel("player")) or false
+            context.weights = ns.WeightsFor(class, key, build, level) or false
+            -- The weights of the same talents with a two-hander, or without
+            -- one: a piece that changes what the hands hold is scored as the
+            -- build it makes. See Rebuilt.
+            if build then
+                context.holding = function(twoHand)
+                    return ns.WeightsFor(class, key, { rank = build.rank, spent = build.spent, twoHand = twoHand }, level)
+                        or false
+                end
+            end
         end
     end
     return context.weights
@@ -113,6 +123,13 @@ end
 
 local function Weights()
     return Resolve(ctx)
+end
+
+-- The weights of the build the hands make: with a two-hander in the main
+-- hand, or without. The same for both in every tree but Fury's.
+local function Holding(twoHand)
+    local weights = Weights()
+    return ctx.holding and ctx.holding(twoHand) or weights
 end
 
 -- The spec scores are for: "Arms". Nil for a class this addon does not know.
@@ -530,16 +547,100 @@ local function PairChange(items, ...)
     return change
 end
 
+-- The stamina on what the player wears, with the set bonuses they have.
+local function WornStamina()
+    local stamina, sets = 0, {}
+    for slot = 1, INVSLOT_TABARD or 19 do
+        local link = GetInventoryItemLink("player", slot)
+        local entry = link and Read(link)
+        if link and not entry then ctx.pending = true end
+        if entry then
+            stamina = stamina + (entry.stats.ITEM_MOD_STAMINA_SHORT or 0)
+            local set = entry.set
+            if set and not sets[set.name] then
+                sets[set.name] = true
+                stamina = stamina + (set.active and set.active.ITEM_MOD_STAMINA_SHORT or 0)
+            end
+        end
+    end
+    return stamina
+end
+
+-- The first 20 points of stamina give a point of health each, and each past
+-- them what the client says.
+local STAMINA_STAT, STAMINA_BREAK = 3, 20
+local function HealthOf(stamina, perPoint)
+    return math.min(STAMINA_BREAK, stamina) + math.max(0, stamina - STAMINA_BREAK) * perPoint
+end
+
+-- The player's health without what buffs add to it: Power Word: Fortitude,
+-- Blood Pact, a scroll or an elixir of stamina. The client gives stamina as
+-- the character's own, and on top of it what gear and buffs add together, so
+-- the buffs' part is that less the stamina on what is worn. The health it
+-- gives is taken off, and what a debuff took off is given back. A buff that
+-- adds health and not stamina is not told apart. A druid's forms add
+-- stamina as a buff does, and a bear's worth is its health in its form, so a
+-- druid's health is taken as it stands.
+local function OwnHealth()
+    local health = UnitHealthMax and UnitHealthMax("player") or 0
+    if health <= 0 or class == "DRUID" or not UnitStat then return health end
+    local _, stamina, positive, negative = UnitStat("player", STAMINA_STAT)
+    if not stamina then return health end
+    local buffed = math.max(0, (positive or 0) - WornStamina()) + (negative or 0)
+    local perPoint = UnitHPPerStamina and UnitHPPerStamina("player") or 10
+    return health - (HealthOf(stamina, perPoint) - HealthOf(stamina - buffed, perPoint))
+end
+
 -- Everything the character is worth: what is worn, and what the character is
 -- with nothing on, which grows with level: measured at the level where the
 -- spec's weights are, see LEVELS in Weights.lua, and else a share of what it
 -- is at 60, see GROWTH there. A tank's is told by their health instead, as it
--- stands: see LIFE.
+-- would be without buffs, so that a buff does not make every piece look
+-- smaller: see LIFE.
 local function Whole()
     local w = Weights()
-    local health = w.LIFE and UnitHealthMax and UnitHealthMax("player") or 0
+    local health = w.LIFE and OwnHealth() or 0
     if health > 0 then return health / w.LIFE end
     return WornScore() + (w.NONE or w.BASE * ns.Grown(w.GROWTH, UnitLevel("player")))
+end
+
+-- What everything the character would be worth with `gear` on, [slot] =
+-- link, scored with `weights`. Nil while a piece of it has not loaded.
+local function WholeWith(gear, weights)
+    local before = ctx
+    ctx = { weights = weights, gear = gear }
+    local ok, total = pcall(Whole)
+    local pending = ctx.pending
+    ctx = before
+    if not ok then error(total, 0) end
+    if pending then ctx.pending = true end
+    return not pending and total or nil
+end
+
+-- How much better the character is with `mainHand` and `offHand` in the two
+-- hands, when that makes another build: a two-hander where two weapons were,
+-- or the reverse, as Fury has a build for each. Each build has weights, a
+-- worth with nothing on and caps of its own, so a score in one is no measure
+-- in the other. So the whole character is scored twice, as it is now and as
+-- it would be after, each as the build it is, and the gain is the share by
+-- which the second is better, given as a score of the gear compared with.
+-- Nil while a piece has not loaded.
+local function Rebuilt(twoHand, mainHand, offHand)
+    local now, after = {}, {}
+    for slot = 1, RANGED do
+        if slot ~= SHIRT then now[slot], after[slot] = Worn(slot), Worn(slot) end
+    end
+    after[MAINHAND], after[OFFHAND] = mainHand, offHand
+    local before = WholeWith(now, Holding(not twoHand))
+    local later = WholeWith(after, Holding(twoHand))
+    if not before or not later or before <= 0 then return nil end
+    return (later / before - 1) * Whole()
+end
+
+-- Whether a two-hander is in the main hand of the gear compared with.
+local function HoldsTwoHander()
+    local mainHand = Worn(MAINHAND)
+    return mainHand ~= nil and select(4, GetItemInfoInstant(mainHand)) == "INVTYPE_2HWEAPON"
 end
 
 -- How much better `item` is than what it would replace.
@@ -560,8 +661,7 @@ function ns.Compare(item, slot, level, either)
     if not slots then return nil end
     if not Score(item, slots[1]) then return nil end
 
-    local mainHand = Worn(MAINHAND)
-    local twoHanded = mainHand and select(4, GetItemInfoInstant(mainHand)) == "INVTYPE_2HWEAPON"
+    local twoHanded = HoldsTwoHander()
     local piece = Piece(item)
     for _, s in ipairs(slots) do
         local wornLink = Worn(s)
@@ -586,18 +686,26 @@ function ns.Compare(item, slot, level, either)
                 -- nothing can be claimed.
                 if replaced == 0 and TRINKET[s] and Worn(s) then replaced = nil end
             end
-            if replaced then
+            -- Whether a two-hander is in the main hand once the piece is on.
+            local twoHand = equipLoc == "INVTYPE_2HWEAPON" or (s ~= MAINHAND and twoHanded)
+            local gain
+            if known and twoHand ~= twoHanded and Holding(twoHand) ~= Holding(twoHanded) then
+                -- The piece makes another build of the spec: see Rebuilt. A
+                -- one-hander for a two-hander leaves the off hand empty.
+                gain = Rebuilt(twoHand, item, nil)
+            elseif replaced then
                 local offHand = equipLoc == "INVTYPE_2HWEAPON" and Worn(OFFHAND) or nil
                 new = new + SetChange(item, Worn(s), offHand)
                     + CapChange(item, Worn(s), offHand)
+                gain = new - replaced
             end
-            if not replaced then
+            if not gain then
                 unknown = unknown or known
-            elseif new == 0 and new < replaced and TRINKET[s] then
+            elseif new == 0 and gain < 0 and TRINKET[s] then
                 -- A trinket that scores nothing is no worse for it: see above.
                 unknown = true
-            elseif not best or new - replaced > best then
-                best, bestSlot = new - replaced, s
+            elseif not best or gain > best then
+                best, bestSlot = gain, s
             end
         end
     end
@@ -734,8 +842,15 @@ function ns.ComparePair(main, off)
     local mainScore, offScore = Score(main, MAINHAND), Score(off, OFFHAND)
     local wornMain, wornOff = EquippedScore(MAINHAND), EquippedScore(OFFHAND)
     if not (mainScore and offScore and wornMain and wornOff) then return nil end
-    local gain = mainScore + offScore - wornMain - wornOff
-        + PairChange({ main, off }, Worn(MAINHAND), Worn(OFFHAND))
+    local gain
+    if HoldsTwoHander() and Holding(false) ~= Holding(true) then
+        -- Two weapons where a two-hander was are another build: see Rebuilt.
+        gain = Rebuilt(false, main, off)
+        if not gain then return nil end
+    else
+        gain = mainScore + offScore - wornMain - wornOff
+            + PairChange({ main, off }, Worn(MAINHAND), Worn(OFFHAND))
+    end
     if math.abs(gain) < NEGLIGIBLE * Whole() then return nil end
     return gain
 end
