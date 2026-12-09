@@ -343,7 +343,7 @@ local function SourceText(sources, level, itemID)
             sourceText, sourcePlace = CraftSource(id, itemID)
         elseif code == "O" then
             local name, area = strsplit("^", ns.objects[id])
-            sourceText, sourcePlace, sourceArea = Place(LABEL.O, name, area)
+            sourceText, sourcePlace = Place(LABEL.O, name, area)
             sourceArea = tonumber(area)
         else
             local name, area, friendly, npcLevel = strsplit("^", ns.npcs[id])
