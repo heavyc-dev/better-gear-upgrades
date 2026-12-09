@@ -5,6 +5,7 @@ ignore:
   - pipeline
   - .github
   - README.md
+  - LISTING.md
   - media/BetterGearUpgrades_logo_512.png
 
 optional-dependencies:
