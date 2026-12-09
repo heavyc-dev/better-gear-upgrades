@@ -363,7 +363,7 @@ local LEVELS = {
     },
     [PROTECTION_PALADIN] = {
         { 20, 42, { STA = 1, STR = 0.16, AGI = 0.21, AP = 0.08, HIT = 0.09, CRIT = 0.05, HASTE = 0.04, EXP = 0.12, DEF = 0.15, DODGE = 0.07, PARRY = 0.07, BLOCK = 0, BV = 0.03, ARMOR = 0.02, MDPS = 1.12, INT = 0.1, DMG = 0.32, MP5 = 0.33 } },
-        { 30, 90, { STA = 1, STR = 0.18, AGI = 0.33, AP = 0.09, HIT = 0.14, CRIT = 0.09, HASTE = 0.07, EXP = 0.26, DEF = 0.34, DODGE = 0.16, PARRY = 0.14, BLOCK = 0.09, BV = 0.07, ARMOR = 0.04, MDPS = 1.25, INT = 0.12, DMG = 0.5, MP5 = 0.22 } },
+        { 30, 90, { STA = 1, STR = 0.18, AGI = 0.33, AP = 0.09, HIT = 0.14, CRIT = 0.09, HASTE = 0.07, EXP = 0.26, DEF = 0.34, DODGE = 0.16, PARRY = 0.14, BLOCK = 0.09, BV = 0.07, ARMOR = 0.04, MDPS = 1.25, INT = 0.12, DMG = 0.5, MP5 = 0.45 } },
         { 40, 120, { STA = 1, STR = 0.16, AGI = 0.32, AP = 0.08, HIT = 0.13, CRIT = 0.1, HASTE = 0.07, EXP = 0.28, DEF = 0.47, DODGE = 0.21, PARRY = 0.18, BLOCK = 0.33, BV = 0.15, ARMOR = 0.03, MDPS = 1.14, INT = 0.28, DMG = 0.36, MP5 = 0.58 } },
         { 50, 157, { STA = 1, STR = 0.14, AGI = 0.37, AP = 0.06, HIT = 0.18, CRIT = 0.14, HASTE = 0.06, EXP = 0.53, DEF = 0.7, DODGE = 0.31, PARRY = 0.26, BLOCK = 0.47, BV = 0.18, ARMOR = 0.03, MDPS = 0.92, INT = 0.23, DMG = 0.33, MP5 = 0.35 } },
     },
@@ -453,13 +453,13 @@ local LEVELS = {
     },
     [FIRE_MAGE] = {
         { 20, 98, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 0.81, SHIT = 0.17, SCRIT = 0.07, HASTE = 0.17, INT = 0.03, SPI = 0, MP5 = 0 } },
-        { 30, 191, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.05, SHIT = 0.3, SCRIT = 0.18, HASTE = 0.02, INT = 0.07, SPI = 0, MP5 = 0 } },
+        { 30, 191, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.05, SHIT = 0.3, SCRIT = 0.18, HASTE = 0.14, INT = 0.07, SPI = 0, MP5 = 0 } },
         { 40, 290, { DMG = 1, ARCANE = 0.29, FIRE = 0.7, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.26, SHIT = 0.52, SCRIT = 0.29, HASTE = 0.11, INT = 0.23, SPI = 0.11, MP5 = 0.14 } },
         { 50, 390, { DMG = 1, ARCANE = 0.29, FIRE = 0.71, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.24, SHIT = 0.76, SCRIT = 0.37, HASTE = 0.23, INT = 0.43, SPI = 0.19, MP5 = 0.51 } },
     },
     [FROSTFIRE_MAGE] = {
         { 20, 98, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 0.8, SHIT = 0.17, SCRIT = 0.07, HASTE = 0.17, INT = 0.03, SPI = 0, MP5 = 0 } },
-        { 30, 191, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.05, SHIT = 0.3, SCRIT = 0.18, HASTE = 0.02, INT = 0.07, SPI = 0, MP5 = 0 } },
+        { 30, 191, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.05, SHIT = 0.3, SCRIT = 0.18, HASTE = 0.21, INT = 0.07, SPI = 0, MP5 = 0 } },
         { 40, 197, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 0.97, SHIT = 0.39, SCRIT = 0.29, HASTE = 0.25, INT = 0.2, SPI = 0.09, MP5 = 0.06 } },
         { 50, 288, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.17, SHIT = 0.76, SCRIT = 0.51, HASTE = 0.41, INT = 0.43, SPI = 0.17, MP5 = 0.43 } },
     },
@@ -489,7 +489,7 @@ local LEVELS = {
     },
     [DEMONOLOGY_FIRE] = {
         { 20, 99, { DMG = 1, ARCANE = 0, FIRE = 0.93, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.13, PIERCE = 0.46, SHIT = 0.2, SCRIT = 0.06, HASTE = 0.14, INT = 0.23, SPI = 0, MP5 = 0 } },
-        { 30, 72, { DMG = 1, ARCANE = 0, FIRE = 0.8, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.2, PIERCE = 0.48, SHIT = 0.18, SCRIT = 0.07, HASTE = 0.19, INT = 0.03, SPI = 0, MP5 = 0 } },
+        { 30, 72, { DMG = 1, ARCANE = 0, FIRE = 0.8, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.2, PIERCE = 0.48, SHIT = 0.18, SCRIT = 0.07, HASTE = 0.19, INT = 0.4, SPI = 0, MP5 = 0 } },
         { 40, 162, { DMG = 1, ARCANE = 0, FIRE = 0.77, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.27, PIERCE = 0.5, SHIT = 0.34, SCRIT = 0.12, HASTE = 0.13, INT = 0.56, SPI = 0, MP5 = 0.29 } },
         { 50, 272, { DMG = 1, ARCANE = 0, FIRE = 0.78, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0.22, PIERCE = 0.58, SHIT = 0.48, SCRIT = 0.18, HASTE = 0.25, INT = 0.7, SPI = 0.05, MP5 = 0.35 } },
     },
