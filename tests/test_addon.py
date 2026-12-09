@@ -852,6 +852,41 @@ class AddonTest(unittest.TestCase):
         self.w.choose(self.w.grouping, "Also show for > Arms")
         self.assertEqual(self.w.hoverItem(99051), "")
 
+    def test_a_second_spec_counts_a_held_piece_of_a_higher_item_level(self):
+        # The banked vest is of item level 25, above the player's 19, but anyone can wear it: it is
+        # still what the tank would wear.
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        vest = {"loc": "INVTYPE_CHEST", "class": 4, "sub": 2}
+        self.item(99050, name="Stout Vest", stats={"ITEM_MOD_STAMINA_SHORT": 10}, ilvl=25, **vest)
+        self.item(99051, name="Stouter Vest", stats={"ITEM_MOD_STAMINA_SHORT": 14}, **vest)
+        self.item(99052, name="Strong Vest", stats={"ITEM_MOD_STRENGTH_SHORT": 20}, **vest)
+        self.equip(s5=99052)
+        self.w.choose(self.w.grouping, "Also show for > Protection")
+        self.w.bank[1] = 99050
+        self.w.fire("BANKFRAME_OPENED")
+        self.w.fire("BANKFRAME_CLOSED")
+        self.assertEqual(self.w.hoverItem(99051), "Protection upgrade +6.5%")
+        self.assertEqual(self.w.hoverItem(99050), "Protection: best you hold")
+
+    def test_a_second_spec_is_answered_again_once_a_held_piece_loads(self):
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        vest = {"loc": "INVTYPE_CHEST", "class": 4, "sub": 2}
+        self.item(99050, name="Stout Vest", stats={"ITEM_MOD_STAMINA_SHORT": 10}, **vest)
+        self.item(99051, name="Stouter Vest", stats={"ITEM_MOD_STAMINA_SHORT": 14}, **vest)
+        self.item(99052, name="Strong Vest", stats={"ITEM_MOD_STRENGTH_SHORT": 20}, **vest)
+        self.equip(s5=99052)
+        self.w.choose(self.w.grouping, "Also show for > Protection")
+        self.w.bank[1] = 99050
+        self.w.fire("BANKFRAME_OPENED")
+        self.w.fire("BANKFRAME_CLOSED")
+        # The banked vest has not loaded since login: the tank is weighed by the vest worn.
+        self.w.loaded[99050] = False
+        self.assertEqual(self.w.hoverItem(99051), "Protection upgrade +14%")
+        # Once it has, it is the one the tank would wear.
+        self.w.loaded[99050] = True
+        self.w.fire("ITEM_DATA_LOAD_RESULT", 99050, True)
+        self.assertEqual(self.w.hoverItem(99051), "Protection upgrade +6.5%")
+
     def test_worn_piece_still_loading_is_not_taken_for_nothing(self):
         self.boot()
         self.equip(s16=2140)
