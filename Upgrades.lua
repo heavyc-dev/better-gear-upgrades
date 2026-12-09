@@ -970,6 +970,9 @@ local SLOT_KEY = {
 local WEAKEST_SLOTS = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }
 local EMPTY_SLOT = EMPTY or "Empty"
 local BEST_UPGRADE = "%s - best upgrade %s"
+-- How a piece measures up to the best gear for its slot: "45% of best". Said
+-- in words, so that it is not read as a gain or a loss.
+local SHARE = "%d%% of best"
 
 local function IsTwoHander(item)
     return item and select(4, C_Item.GetItemInfoInstant(item)) == "INVTYPE_2HWEAPON"
@@ -1038,7 +1041,7 @@ function ns.Weakest()
                 local source = ns.SLOT_NAME[slot] or ""
                 if best then source = BEST_UPGRADE:format(source, best[2]) end
                 local entry = {
-                    slot, worn and C_Item.GetItemInfoInstant(worn), share and ("%d%%"):format(share * 100 + 0.5) or "",
+                    slot, worn and C_Item.GetItemInfoInstant(worn), share and SHARE:format(share * 100 + 0.5) or "",
                     source, worn and C_Item.GetItemInfo(worn) or EMPTY_SLOT, share and share - 1 or 0,
                     nil, nil, nil, worn, share = share, order = order,
                 }

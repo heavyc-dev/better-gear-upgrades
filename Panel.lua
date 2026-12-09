@@ -168,7 +168,11 @@ local function FillRow(row, upgrade)
         row.name:SetTextColor(HIGHLIGHT_FONT_COLOR:GetRGB())
     end
     row.gain:SetText(gain)
-    row.gain:SetTextColor((upgrade[6] < 0 and RED_FONT_COLOR or GREEN_FONT_COLOR):GetRGB())
+    -- In Weakest the number is how a worn piece measures up, not what it gains
+    -- or loses: white, where a gain is green and a loss red.
+    local gainColor = upgrade[6] < 0 and RED_FONT_COLOR or GREEN_FONT_COLOR
+    if upgrade.share then gainColor = HIGHLIGHT_FONT_COLOR end
+    row.gain:SetTextColor(gainColor:GetRGB())
     row.source:SetText(source)
 end
 
