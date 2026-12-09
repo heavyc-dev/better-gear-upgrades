@@ -439,12 +439,12 @@ local function AddCarried(upgrades, slot, pieces)
                 TimeLoads()
             end
         else
-            local gain = ns.Compare(link, slot)
+            local gain, _, _, _, moved, stays = ns.Compare(link, slot)
             local tooltip = gain and (bag and C_TooltipInfo.GetBagItem and C_TooltipInfo.GetBagItem(bag, bagSlot)
                 or C_TooltipInfo.GetHyperlink and C_TooltipInfo.GetHyperlink(link))
             if gain and not ns.Unusable(tooltip) then
                 upgrades[#upgrades + 1] = { id, ns.GainText(gain), NEAR_PLACE[near], C_Item.GetItemInfo(link), gain,
-                    NEAR_PLACE[near], nil, near, link }
+                    NEAR_PLACE[near], nil, near, link, moved = moved, stays = stays }
             end
         end
     end
@@ -563,7 +563,7 @@ function ns.SlotUpgrades(slot, scope)
             source, place, where = SourceText(piece[5], level, id)
         end
         if source and C_Item.GetItemCount(id, true) == WornCopies(id) and not Carried().ids[id] and not Unusable(id, ahead) then
-            upgrades[#upgrades + 1] = { id, piece[2], source, piece[3], piece[4], place, at, where }
+            upgrades[#upgrades + 1] = { id, piece[2], source, piece[3], piece[4], place, at, where, moved = piece.moved, stays = piece.stays }
         end
     end
 
@@ -603,13 +603,13 @@ function ns.SlotUpgrades(slot, scope)
                 TimeLoads()
             end
         else
-            local gain = ns.Compare(link, slot, ahead and math.max(level, entry[3]) or nil, all)
+            local gain, _, _, _, moved, stays = ns.Compare(link, slot, ahead and math.max(level, entry[3]) or nil, all)
             local text = gain and ns.GainText(gain)
             -- Gear that cannot be compared is still gear to browse, unless
             -- it is what the player has on.
             if all and not gain and not Worn(id) then gain, text = 0, "" end
             if gain then
-                List({ id, text, name, gain, entry[2], minLevel })
+                List({ id, text, name, gain, entry[2], minLevel, moved = moved, stays = stays })
             end
             late = OutOfTime()
         end
@@ -741,11 +741,25 @@ function Pair()
             if gain and (not best or gain > best) then best, bestMain, bestOff = gain, main, off end
         end
     end
-    -- What the hands gain by the best single change to each.
-    local alone = 0
-    for _, slot in ipairs({ MAINHAND, OFFHAND }) do
-        local top = ns.SlotUpgrades(slot)[1]
-        alone = alone + (top and top[5] or 0)
+    -- What the hands gain by the best single change to each. A one-hander
+    -- that moves the main hand's weapon to the off hand changes both hands
+    -- by itself, so it is not added to a change to the off hand: what it
+    -- gains with the off hand left as it is, is. One piece cannot be in both
+    -- hands, so the off hand's is the best that is not the main hand's.
+    local offs = ns.SlotUpgrades(OFFHAND)
+    local function OffGain(except)
+        for _, upgrade in ipairs(offs) do
+            if upgrade[1] ~= except then return upgrade[5] end
+        end
+        return 0
+    end
+    local alone = offs[1] and offs[1][5] or 0
+    for _, upgrade in ipairs((ns.SlotUpgrades(MAINHAND))) do
+        if upgrade.moved then
+            alone = math.max(alone, upgrade[5], upgrade.stays and upgrade.stays + OffGain(upgrade[1]) or 0)
+        else
+            alone = math.max(alone, upgrade[5] + OffGain(upgrade[1]))
+        end
     end
     if not best or best <= alone + 0.01 then return nil end
     local names, sources, lead, away = {}, {}, nil, 0

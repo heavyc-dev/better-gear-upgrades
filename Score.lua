@@ -692,14 +692,15 @@ local function MainCanMove(level)
 end
 
 -- How much better `item` is than what it would replace.
---   gain, slot, choice, enchant, moved = ns.Compare(item [, slot [, level [, either]]])
+--   gain, slot, choice, enchant, moved, stays = ns.Compare(item [, slot [, level [, either]]])
 -- gain is the score it adds, slot the slot it was compared in, and choice is
 -- true when the item fits two slots, so that which was compared is worth
 -- saying. enchant is what the gain counts as lost for the enchant on the
 -- piece that comes off, when it has one that adds stats and the item none.
 -- moved is true when the item is best in the main hand with what is there
 -- now moved to the off hand, in place of what is there: slot is then the
--- main hand, and the gain counts both hands. The
+-- main hand, and the gain counts both hands. stays is then the gain with the
+-- item in the main hand and the off hand left as it is, when that is known. The
 -- item is taken to be another of what is worn: a slot where the same piece
 -- is worn is not compared, and the tooltip of the worn piece itself is the
 -- caller's to leave out. Returns nil when it is not an upgrade, is not gear
@@ -729,7 +730,7 @@ function ns.Compare(item, slot, level, either)
     end
     -- The best the piece does in a slot it fits, and whether there is a slot
     -- where that cannot be told.
-    local best, bestSlot, unknown, moved
+    local best, bestSlot, unknown, moved, stays
     for _, s in ipairs(slots) do
         if (not slot or s == slot) and not holding[s] then
             local new, replaced, known = Score(item, s), nil, true
@@ -765,6 +766,7 @@ function ns.Compare(item, slot, level, either)
             local shifted = s == MAINHAND and equipLoc ~= "INVTYPE_2HWEAPON" and MainCanMove(level)
                 and PairGain(item, Worn(MAINHAND))
             local moves = shifted and (not gain or shifted > gain)
+            local stayed = gain
             if moves then gain = shifted end
             if not gain then
                 unknown = unknown or known
@@ -772,7 +774,7 @@ function ns.Compare(item, slot, level, either)
                 -- A trinket that scores nothing is no worse for it: see above.
                 unknown = true
             elseif not best or gain > best then
-                best, bestSlot, moved = gain, s, moves
+                best, bestSlot, moved, stays = gain, s, moves, moves and stayed or nil
             end
         end
     end
@@ -784,7 +786,7 @@ function ns.Compare(item, slot, level, either)
     local off = moved and OFFHAND or bestSlot
     local wornEntry = Worn(off) and Read(Worn(off))
     local lost = wornEntry and wornEntry.enchant and not Read(item).enchant and Worth(wornEntry.enchant) or 0
-    return best, bestSlot, #slots > 1, lost > 0 and lost or nil, moved or nil
+    return best, bestSlot, #slots > 1, lost > 0 and lost or nil, moved or nil, stays
 end
 
 -- The best of what the player holds for the spec being scored: [slot] = link.

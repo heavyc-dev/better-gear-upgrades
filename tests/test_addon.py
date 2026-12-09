@@ -964,8 +964,10 @@ class AddonTest(unittest.TestCase):
         # new one gains 100.5, of the 1033.3 the rogue is worth, and in place of the dagger 141.6. In
         # the main hand with the sword worn moved to the off hand it gains 603 + 177 - 502.5 - 70.8,
         # 206.7.
-        gain, slot, choice, enchant, moves = self.ns.Compare(link)
+        gain, slot, choice, enchant, moves, stays = self.ns.Compare(link)
         self.assertAlmostEqual(gain, 206.7)
+        # Kept in the main hand, the off hand left as it is, it gains what it does in place of the sword.
+        self.assertAlmostEqual(stays, 100.5)
         self.assertEqual((slot, choice, moves), (16, True, True))
         self.assertEqual(self.w.hoverItem(99073),
                          "Combat upgrade +20%\n  In place of Main Sword\n  Main Sword to the off hand")
@@ -978,6 +980,24 @@ class AddonTest(unittest.TestCase):
         self.item(99073, name="New Sword", stats={DPS: 60.0}, **sword)
         self.equip(s16=99071, s17=99003)
         self.assertEqual(self.ns.Compare(self.w.link(99073))[4], None)
+
+    def test_two_pieces_beat_a_one_hander_that_moves_the_main_hand(self):
+        self.boot(level=60, **{"class": "ROGUE", "classID": 4})
+        sword = {"loc": "INVTYPE_WEAPON", "class": 2, "sub": 7}
+        twins = ("Twins", 2, (2, "+80 Attack Power."))
+        self.item(99071, name="Main Sword", stats={DPS: 50.0}, **sword)
+        self.item(99074, name="Right Twin", stats={DPS: 55.0}, set=twins, **sword)
+        self.item(99075, name="Left Twin", stats={DPS: 30.0}, set=twins, **sword)
+        self.equip(s16=99071)
+        self.w.bags[99074] = 1
+        self.w.bags[99075] = 1
+        # The best single change is the right twin in the main hand with the sword moved to the off
+        # hand, 227.25: it fills both hands, so nothing more for the off hand adds to it. The twins
+        # together, with their bonus, gain 236.45, and are the thing to do.
+        self.w.hoverItem(99074)
+        self.assertAlmostEqual(self.ns.Compare(self.w.link(99074), 16)[0], 227.25)
+        self.assertAlmostEqual(self.ns.ComparePair(self.w.link(99074), self.w.link(99075)), 236.45)
+        self.assertEqual(self.w.hoverSlot(16).split("|r")[0], "Next upgrade: Right Twin + Left Twin")
 
     def test_another_of_a_ring_worn_is_compared_for_the_other_ring(self):
         self.boot()
