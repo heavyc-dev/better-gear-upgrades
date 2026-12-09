@@ -28,7 +28,8 @@ local OWNED, BANKED, READY, HELD = 0, 1, 2, 3
 local NEAR_NOTE = { [READY] = "ready to turn in", [HELD] = "in your log" }
 local NEAR_PLACE = { [OWNED] = "In your bags", [BANKED] = "In your bank", [READY] = "Ready to turn in",
     [HELD] = "In your quest log" }
-ns.IN_BAGS, ns.IN_BANK = NEAR_PLACE[OWNED], NEAR_PLACE[BANKED]
+-- For the weapon in the off hand, when the two worn do better changing hands.
+local IN_OFF_HAND = "In your off hand"
 local NumSlots = C_Container and C_Container.GetContainerNumSlots or GetContainerNumSlots
 local BagLink = C_Container and C_Container.GetContainerItemLink or GetContainerItemLink
 local LAST_BAG = NUM_BAG_SLOTS or 4
@@ -653,9 +654,19 @@ end
 --   carried, next, loading = ns.SlotAdvice(slot)
 function ns.SlotAdvice(slot)
     local upgrades, loading = ns.SlotUpgrades(slot)
+    -- The two weapons worn may do better in each other's hands: the piece
+    -- for the main hand is then the one in the off hand.
+    local swap
+    if slot == MAINHAND then
+        local gain, link = ns.SwapHands()
+        if gain then
+            swap = { C_Item.GetItemInfoInstant(link), ns.GainText(gain), IN_OFF_HAND, C_Item.GetItemInfo(link), gain,
+                IN_OFF_HAND, nil, OWNED, link }
+        end
+    end
     -- For a hand, two pieces together may be the thing to get.
     local pair = (slot == MAINHAND or slot == OFFHAND) and ns.HandPair()
-    if pair then return nil, pair, loading end
+    if pair then return swap, (not swap or pair[5] > swap[5]) and pair or nil, loading end
     local inBags, next
     for _, upgrade in ipairs(upgrades) do
         if upgrade[8] == OWNED or upgrade[8] == BANKED then
@@ -665,6 +676,7 @@ function ns.SlotAdvice(slot)
         end
         if inBags and next then break end
     end
+    if swap and (not inBags or swap[5] >= inBags[5]) then inBags = swap end
     -- Best first: a piece to go and get that comes after the one carried gains less.
     if inBags and next and next[5] <= inBags[5] then next = nil end
     return inBags, next, loading
@@ -1031,7 +1043,7 @@ local BEST_UPGRADE = "%s - best upgrade %s"
 local SHARE = "%d%% of best"
 
 local function IsTwoHander(item)
-    return item and select(4, C_Item.GetItemInfoInstant(item)) == "INVTYPE_2HWEAPON"
+    return item ~= nil and select(4, C_Item.GetItemInfoInstant(item)) == "INVTYPE_2HWEAPON"
 end
 
 -- How many of the best pieces for a slot make the bar a piece is held to.

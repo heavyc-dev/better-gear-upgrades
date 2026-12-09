@@ -39,8 +39,6 @@ local ctx = main
 -- A piece that changes what the character is worth by less than this share
 -- is not worth changing for: it is neither an upgrade nor a downgrade.
 local NEGLIGIBLE = 0.005
--- The level the weights, and what a character is worth with no gear, are for.
-local MAX_LEVEL = 60
 
 -- The talent tree with the most points, by the talent window's tab order,
 -- and the build: the points in each tree and in each talent, which tell
@@ -93,9 +91,13 @@ end
 local function Resolve(context)
     if context.weights == nil then
         local lead, build = LeadTree()
-        -- What is in the main hand tells two builds of a tree apart, as talents do others.
+        -- What is in the main hand tells two builds of a tree apart, as talents
+        -- do others. The second spec's is the main hand of the gear it is
+        -- compared with, once that is chosen: see BestHeld.
         main.twoHand = TwoHanded()
-        if build then build.twoHand = main.twoHand end
+        local twoHand = main.twoHand
+        if context == second and second.hands ~= nil then twoHand = second.hands end
+        if build then build.twoHand = twoHand end
         local chosen = ns.DB()
         local key = chosen.second
         if context == main then key = chosen.spec or lead end
@@ -148,6 +150,7 @@ function ns.ResetWeights()
     for _, context in ipairs({ main, second }) do
         context.weights, context.worn, context.gear, context.sets = nil, nil, nil, nil
     end
+    second.hands = nil
 end
 
 -- What is in a slot of the gear a piece is compared with.
@@ -250,9 +253,10 @@ function ns.ReadAhead(item)
 end
 
 -- What stats are worth to this player in an inventory slot. The slot matters
--- for a weapon: its damage is worth less in the off hand.
-local function Worth(stats, slot)
-    local w = Weights()
+-- for a weapon: its damage is worth less in the off hand. `weights` are
+-- another build's, when it is not the one being scored.
+local function Worth(stats, slot, weights)
+    local w = weights or Weights()
     local score = 0
     for stat, value in pairs(stats) do
         local weight = w[stat]
@@ -691,6 +695,30 @@ local function MainCanMove(level)
         and ns.CanDualWield(level)
 end
 
+-- What the two weapons worn gain by changing hands, when each fits the
+-- other's hand and they do better so: it takes no new piece. Nil when they
+-- would not, or cannot.
+local function SwapGain(level)
+    local mainHand, offHand = Worn(MAINHAND), Worn(OFFHAND)
+    if not offHand or not MainCanMove(level) or Piece(mainHand) == Piece(offHand)
+        or select(4, GetItemInfoInstant(offHand)) ~= "INVTYPE_WEAPON" then
+        return nil
+    end
+    local gain = PairGain(offHand, mainHand)
+    return gain and gain > 0 and gain or nil
+end
+
+-- The weapon in the off hand, as an upgrade for the main hand, when the two
+-- worn do better in each other's hands.
+--   gain, link = ns.SwapHands()
+-- Nil for a difference too small to be worth changing for.
+function ns.SwapHands()
+    if not Weights() then return nil end
+    local gain = SwapGain()
+    if not gain or gain < NEGLIGIBLE * Whole() then return nil end
+    return gain, Worn(OFFHAND)
+end
+
 -- How much better `item` is than what it would replace.
 --   gain, slot, choice, enchant, moved, stays = ns.Compare(item [, slot [, level [, either]]])
 -- gain is the score it adds, slot the slot it was compared in, and choice is
@@ -763,11 +791,16 @@ function ns.Compare(item, slot, level, either)
             -- A one-hander in the main hand may do best with what was there
             -- moved to the off hand, as a second sword like the first does
             -- better than a dagger there.
-            local shifted = s == MAINHAND and equipLoc ~= "INVTYPE_2HWEAPON" and MainCanMove(level)
-                and PairGain(item, Worn(MAINHAND))
+            -- Another of the piece in the off hand is there already: moving
+            -- the main hand's over is the two worn changing hands.
+            local shifted = s == MAINHAND and equipLoc ~= "INVTYPE_2HWEAPON" and not holding[OFFHAND]
+                and MainCanMove(level) and PairGain(item, Worn(MAINHAND))
             local moves = shifted and (not gain or shifted > gain)
             local stayed = gain
             if moves then gain = shifted end
+            -- Another of a weapon worn gains only what it does past the two
+            -- worn changing hands, which takes no new piece.
+            if gain and (holding[MAINHAND] or holding[OFFHAND]) then gain = gain - (SwapGain(level) or 0) end
             if not gain then
                 unknown = unknown or known
             elseif new == 0 and gain < 0 and TRINKET[s] then
@@ -782,10 +815,17 @@ function ns.Compare(item, slot, level, either)
     if best == 0 or math.abs(best) < NEGLIGIBLE * Whole() then return nil end
     -- The enchant on the piece that would come off, when the new piece has
     -- none: its worth is in the gain as a loss, and is worth saying. With
-    -- the main hand moved, what comes off is the off hand's.
-    local off = moved and OFFHAND or bestSlot
-    local wornEntry = Worn(off) and Read(Worn(off))
-    local lost = wornEntry and wornEntry.enchant and not Read(item).enchant and Worth(wornEntry.enchant) or 0
+    -- the main hand moved, what comes off is the off hand's, and with a
+    -- two-hander both hands'.
+    local function Enchant(wornSlot)
+        local wornEntry = Worn(wornSlot) and Read(Worn(wornSlot))
+        return wornEntry and wornEntry.enchant and Worth(wornEntry.enchant) or 0
+    end
+    local lost = 0
+    if not Read(item).enchant then
+        lost = Enchant(moved and OFFHAND or bestSlot)
+        if equipLoc == "INVTYPE_2HWEAPON" then lost = lost + Enchant(OFFHAND) end
+    end
     return best, bestSlot, #slots > 1, lost > 0 and lost or nil, moved or nil, stays
 end
 
@@ -793,41 +833,65 @@ end
 -- What is worn, in the bags, and in the bank as it was when last seen, each
 -- piece once, the best for each slot by its own score. Two hands hold a
 -- two-hander or the best pair, whichever scores more. A set's bonuses and the
--- caps do not choose the pieces: they are counted on what is chosen.
+-- caps do not choose the pieces: they are counted on what is chosen. A piece
+-- that is worn only once is taken only once, however many of it are held.
+--
+-- The hands are chosen first. Where a two-hander makes another build of the
+-- spec than two weapons do, as Fury's, each is scored as the build it makes
+-- and the two compared as Rebuilt compares them, by what the whole character
+-- is worth; and the rest of the gear is then chosen as the build the hands
+-- make, whatever the spec played has in its own.
 local function BestHeld()
-    local held, used, gear = ns.Held(), {}, {}
+    local held, used, taken, gear = ns.Held(), {}, {}, {}
     local level = UnitLevel("player")
-    local function Best(slot, twoHand)
+    local function Best(slot, twoHand, weights)
         local best, bestScore
         for index, link in ipairs(held) do
             local slots, equipLoc = ns.SlotsFor(link)
             local fits = false
             for _, s in ipairs(slots or {}) do fits = fits or s == slot end
             if fits and not used[index] and (twoHand == nil or twoHand == (equipLoc == "INVTYPE_2HWEAPON")) then
-                local score, required = Score(link, slot), select(5, C_Item.GetItemInfo(link))
-                if not score or not required then
+                local entry, required = Weights() and Read(link), select(5, C_Item.GetItemInfo(link))
+                if not entry or not required then
                     ctx.pending = true
-                elseif required <= level and (not bestScore or score > bestScore) then
-                    best, bestScore = index, score
+                elseif required <= level and not (entry.unique and taken[Piece(link)]) then
+                    local score = Worth(entry.stats, slot, weights)
+                    if not bestScore or score > bestScore then best, bestScore = index, score end
                 end
             end
         end
         return best, bestScore or 0
     end
-    for slot = 1, RANGED do
-        if slot ~= SHIRT and slot ~= MAINHAND and slot ~= OFFHAND then
-            local best = Best(slot)
-            if best then gear[slot], used[best] = held[best], true end
-        end
+    local function Take(slot, index)
+        if not index then return end
+        gear[slot], used[index], taken[Piece(held[index])] = held[index], true, true
     end
-    local both, bothScore = Best(MAINHAND, true)
-    local one, oneScore = Best(MAINHAND, false)
-    if one then used[one] = true end
-    local off, offScore = Best(OFFHAND)
-    if both and bothScore > oneScore + offScore then
-        gear[MAINHAND] = held[both]
+
+    local withTwo, withPair = Holding(true), Holding(false)
+    local both, bothScore = Best(MAINHAND, true, withTwo)
+    local one, oneScore = Best(MAINHAND, false, withPair)
+    if one then used[one], taken[Piece(held[one])] = true, true end
+    local off, offScore = Best(OFFHAND, nil, withPair)
+    if one then used[one], taken[Piece(held[one])] = nil, nil end
+    local twoHand = both ~= nil and bothScore > oneScore + offScore
+    if both and withTwo ~= withPair then
+        local two = WholeWith({ [MAINHAND] = held[both] }, withTwo)
+        local pair = WholeWith({ [MAINHAND] = one and held[one], [OFFHAND] = off and held[off] }, withPair)
+        twoHand = two ~= nil and (pair == nil or two > pair)
+    end
+    if twoHand then
+        Take(MAINHAND, both)
     else
-        gear[MAINHAND], gear[OFFHAND] = one and held[one], off and held[off]
+        Take(MAINHAND, one)
+        Take(OFFHAND, off)
+    end
+    -- The weights were those of the hands the spec played holds: weigh the
+    -- rest as the build these hands make.
+    if ctx == second and second.hands ~= twoHand then
+        second.hands, second.weights, second.worn = twoHand, nil, nil
+    end
+    for slot = 1, RANGED do
+        if slot ~= SHIRT and slot ~= MAINHAND and slot ~= OFFHAND then Take(slot, (Best(slot))) end
     end
     return gear
 end
@@ -868,7 +932,7 @@ end
 -- one already scored.
 function ns.SecondSpec()
     local weights = Resolve(second)
-    if not weights or weights == Resolve(main) then return nil end
+    if not weights or weights == Resolve(main) or second.key == main.key then return nil end
     return ns.SpecName(class, second.key)
 end
 

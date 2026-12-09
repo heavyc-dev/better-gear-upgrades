@@ -999,6 +999,68 @@ class AddonTest(unittest.TestCase):
         self.assertAlmostEqual(self.ns.ComparePair(self.w.link(99074), self.w.link(99075)), 236.45)
         self.assertEqual(self.w.hoverSlot(16).split("|r")[0], "Next upgrade: Right Twin + Left Twin")
 
+    def test_two_weapons_worn_the_wrong_way_round_are_told_to_change_hands(self):
+        self.boot(level=60, **{"class": "ROGUE", "classID": 4})
+        sword = {"loc": "INVTYPE_WEAPON", "class": 2, "sub": 7}
+        self.item(99071, name="Main Sword", stats={DPS: 50.0}, **sword)
+        self.item(99076, name="Weak Sword", stats={DPS: 30.0}, **sword)
+        self.equip(s16=99076, s17=99071)
+        # Combat: 10.05 a dps in the main hand, 3.54 in the off hand. As worn the two are 301.5 and
+        # 177; changed over, 502.5 and 106.2: 130.2 more, and no new piece to find.
+        self.assertAlmostEqual(self.ns.SwapHands()[0], 130.2)
+        self.assertEqual(self.w.hoverSlot(16), "In your off hand: Main Sword|r +14%")
+        self.assertEqual(self.w.hoverSlot(17), "")
+        # Another of the better sword, one in each hand, is 201 more than what is worn: it gains only
+        # the 70.8 past what changing hands does.
+        self.w.bags[99071] = 1
+        self.assertAlmostEqual(self.ns.Compare(self.w.link(99071))[0], 70.8)
+        self.assertEqual(self.w.hoverItem(99071), "Combat upgrade +7.5%\n  In place of Weak Sword")
+        # Worn the right way round there is nothing to change.
+        self.equip(s16=99071, s17=99076)
+        self.w.bags[99071] = 0
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertIsNone(self.ns.SwapHands())
+
+    def test_a_two_hander_loses_the_enchants_of_both_hands(self):
+        self.boot(level=60, **{"class": "WARRIOR", "classID": 1})
+        sword = {"loc": "INVTYPE_WEAPON", "class": 2, "sub": 7}
+        self.item(99071, name="Main Sword", stats={DPS: 20.0}, **sword)
+        self.item(99062, name="Great Sword", stats={DPS: 90.0}, loc="INVTYPE_2HWEAPON", **{"class": 2, "sub": 8})
+        self.ns.enchants[99999] = self.lua.table_from({"ITEM_MOD_STRENGTH_SHORT": 10})
+        self.equip(s16=99071, s17=99003)
+        self.w.enchanted[17] = 99999
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        # The shield comes off with the sword, and the 10 strength on it with it.
+        self.assertEqual(self.w.hoverItem(99062).split("\n")[1], "  Enchant lost -2.4%")
+
+    def test_a_second_spec_wears_a_piece_worn_only_once_only_once(self):
+        self.boot(**{"class": "WARRIOR", "classID": 1})
+        ring = {"loc": "INVTYPE_FINGER", "class": 4, "sub": 0}
+        self.item(99080, name="Lone Ring", unique=True, stats={"ITEM_MOD_STAMINA_SHORT": 10}, **ring)
+        self.item(99081, name="Thin Ring", stats={"ITEM_MOD_STAMINA_SHORT": 2}, **ring)
+        self.item(99082, name="Fair Ring", stats={"ITEM_MOD_STAMINA_SHORT": 6}, **ring)
+        self.equip(s11=99080, s12=99081)
+        self.w.bank[1] = 99080
+        self.w.fire("BANKFRAME_OPENED")
+        self.w.fire("BANKFRAME_CLOSED")
+        self.w.choose(self.w.grouping, "Also show for > Protection")
+        # Another Lone Ring is in the bank, but a tank can wear only the one: the other ring is the
+        # thin one, which the fair ring betters by 4 stamina.
+        self.assertEqual(self.w.hoverItem(99082).split("\n")[-1], "Protection upgrade +6.3%")
+
+    def test_a_second_spec_is_weighed_by_the_hands_it_would_hold(self):
+        self.fury_weapons()
+        self.w.spent = self.lua.table_from([5, 0, 0])
+        self.item(99055, name="Quick Band", stats={"ITEM_MOD_HASTE_RATING_SHORT": 100},
+                  loc="INVTYPE_FINGER", **{"class": 4, "sub": 0})
+        self.equip(s16=99063)
+        self.w.bags[99060] = 1
+        self.w.bags[99061] = 1
+        self.w.choose(self.w.grouping, "Also show for > Fury")
+        # Arms wears a two-hander, but the best Fury holds is the two swords in the bags: haste is
+        # weighed for Fury with two weapons, 1.17 a point, not by the two-hander Arms has on, 2.15.
+        self.assertEqual(self.w.hoverItem(99055), "Arms upgrade +29%\nFury upgrade +12%")
+
     def test_another_of_a_ring_worn_is_compared_for_the_other_ring(self):
         self.boot()
         self.equip(s11=99005, s12=99004)
@@ -2146,6 +2208,11 @@ class AddonTest(unittest.TestCase):
         self.equip(s5=None)
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
         self.assertEqual(self.w.panelRows().split("\n")[0], "Empty | 0% of best | Chest - best upgrade +5.8%")
+        # So is an empty main hand.
+        self.equip(s5=None, s16=None)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertTrue(self.w.panelRows().split("\n")[1].startswith("Empty | 0% of best | Main Hand"))
+        self.equip(s16=5191)
         # The best there is counts among the three: 11 over the mean of 11, 9 and 7.
         self.equip(s5=10399)
         self.w.fire("PLAYER_EQUIPMENT_CHANGED")
