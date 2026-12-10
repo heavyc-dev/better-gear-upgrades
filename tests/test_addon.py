@@ -1545,7 +1545,7 @@ class AddonTest(unittest.TestCase):
 
     def test_what_is_said_of_a_change_of_gear_is_what_the_simulator_finds(self):
         verdicts = self.verdicts()
-        self.assertGreater(len(verdicts), 2000)
+        self.assertGreater(len(verdicts), 4000)
         named = [one for one in verdicts if abs(one[2]) >= one[4]]
         self.assertGreater(len(named), len(verdicts) / 3)
         # Of the changes the addon would call an upgrade or a downgrade, those the simulator finds
