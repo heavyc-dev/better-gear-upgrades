@@ -434,8 +434,14 @@ end
 
 -- Right-click on a slot of the character panel opens that menu, unless what
 -- is in the slot has a use, which right-click is for: a trinket to set off.
+-- Nor while the click is for something else: a sharpening stone or an enchant
+-- waiting for the piece it goes on, an item on the cursor, a repair.
 local function SlotClicked(button, mouse)
     if mouse ~= "RightButton" or IsModifiedClick() then return end
+    if (SpellIsTargeting and SpellIsTargeting()) or (CursorHasItem and CursorHasItem())
+        or (InRepairMode and InRepairMode()) then
+        return
+    end
     local slot = button:GetID()
     if not SLOT_NAME[slot] then return end
     local link = GetInventoryItemLink("player", slot)

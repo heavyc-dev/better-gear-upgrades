@@ -44,11 +44,14 @@ function ns.DB()
     return BetterGearUpgradesDB
 end
 
--- The gear in a bag, added to `links`: what this class can wear.
-local function Gear(bag, links)
+-- The gear in a bag, added to `links`: what this class can wear. With `any`,
+-- gear of any kind: what the bank holds is remembered whole, as a piece put
+-- there may be one the character grows into, mail at 40 or a weapon for the
+-- off hand, and is told from the rest when it is asked for.
+local function Gear(bag, links, any)
     for slot = 1, NumSlots(bag) or 0 do
         local link = BagLink(bag, slot)
-        if link and ns.SlotsFor(link) then links[#links + 1] = link end
+        if link and (any and ns.IsGear(link) or not any and ns.SlotsFor(link)) then links[#links + 1] = link end
     end
 end
 
@@ -63,7 +66,7 @@ function ns.SeeBank(event)
     end
     if not bankOpen then return end
     local links = {}
-    for _, bag in ipairs(BANK_BAGS) do Gear(bag, links) end
+    for _, bag in ipairs(BANK_BAGS) do Gear(bag, links, true) end
     ns.DB().bank = links
 end
 
@@ -78,16 +81,28 @@ local function OnAndCarried()
     return links
 end
 
--- The gear in the bank as it was when last seen, as links, less any piece
--- that is worn or in the bags now: the bank may have been emptied of it
--- since, and a piece is not held twice. Empty before the bank is first seen.
+-- The gear in the bank as it was when last seen that the character can wear
+-- now, as links, less any piece that is worn or in the bags now: the bank may
+-- have been emptied of it since, and a piece is not held twice. Unless the
+-- client counts more of the item than are worn and carried: those are in the
+-- bank still, as the second of two rings alike is. It counts the bank only
+-- once it has seen it this session. Empty before the bank is first seen.
 -- `held` is the gear worn and carried, when the caller has it already.
 function ns.Banked(held)
-    local here = {}
+    local here, spare = {}, {}
     for _, link in ipairs(held or OnAndCarried()) do here[ns.Piece(link)] = true end
     local links = {}
     for _, link in ipairs(ns.DB().bank or {}) do
-        if not here[ns.Piece(link)] then links[#links + 1] = link end
+        if ns.SlotsFor(link) then
+            local keep = not here[ns.Piece(link)]
+            if not keep then
+                local id = C_Item.GetItemInfoInstant(link)
+                spare[id] = spare[id] or (C_Item.GetItemCount(id, true) or 0) - (C_Item.GetItemCount(id) or 0)
+                keep = spare[id] > 0
+                if keep then spare[id] = spare[id] - 1 end
+            end
+            if keep then links[#links + 1] = link end
+        end
     end
     return links
 end
@@ -101,6 +116,23 @@ function ns.Held()
         for _, link in ipairs(ns.Banked(held)) do held[#held + 1] = link end
     end
     return held
+end
+
+-- Whether the player holds this very piece, the item with its random suffix:
+-- worn, carried or banked. Asked of the client each time, as a tooltip may
+-- be shown before the bags have said they changed; it counts the bank once
+-- it has seen it this session. Only an item it counts is looked for.
+function ns.Holds(link)
+    local id = C_Item.GetItemInfoInstant(link)
+    if not id or (C_Item.GetItemCount(id, true) or 0) == 0 then return false end
+    local piece = ns.Piece(link)
+    for _, other in ipairs(OnAndCarried()) do
+        if ns.Piece(other) == piece then return true end
+    end
+    for _, other in ipairs(ns.DB().bank or {}) do
+        if ns.Piece(other) == piece then return true end
+    end
+    return false
 end
 
 function ns.ForgetHeld()

@@ -198,6 +198,9 @@ end
 -- tooltip takes time to read, so they are kept. A set's bonuses turn on what
 -- is worn: a piece of a set is kept only until gear changes.
 local read = {}
+-- [key] = true for each kept piece of a set: the few to forget when gear
+-- changes, without looking through everything kept to find them.
+local readSets = {}
 
 -- What a link is kept under: the item with its enchant, gems and suffix, and
 -- whatever a link has past the level and spec of the player who made it,
@@ -210,8 +213,10 @@ local function Key(item)
     return kept and (kept .. rest) or item
 end
 
--- Gear changed: what is worn has a new score.
-function ns.ResetWorn()
+-- Gear changed: what is worn has a new score. With `sameWorn`, only what is
+-- carried or banked did: a set's bonuses turn on what is worn, and what was
+-- read of its pieces stands.
+function ns.ResetWorn(sameWorn)
     ns.ForgetHeld()
     -- A two-hander taken up or put down is another build: see Resolve.
     local reweigh = main.twoHand ~= nil and main.twoHand ~= TwoHanded()
@@ -219,9 +224,9 @@ function ns.ResetWorn()
         context.worn, context.pending, context.gear, context.sets = nil, false, nil, nil
         if reweigh then context.weights = nil end
     end
-    for item, entry in pairs(read) do
-        if entry.set then read[item] = nil end
-    end
+    if sameWorn then return end
+    for key in pairs(readSets) do read[key] = nil end
+    wipe(readSets)
 end
 
 -- Whether an answer given since the last reset left out a worn piece, or one
@@ -291,7 +296,13 @@ local function Read(item)
     entry = { stats = stats, set = set, enchant = enchant, unique = Unique(tooltip), unscored = unscored,
         id = GetItemInfoInstant(item) }
     read[key] = entry
+    if set then readSets[key] = true end
     return entry
+end
+
+-- Whether an item is gear at all, whoever can wear it and at whatever level.
+function ns.IsGear(item)
+    return SLOTS[select(4, GetItemInfoInstant(item))] ~= nil
 end
 
 -- Read an item before it is asked about, so that the asking finds it read:
@@ -560,6 +571,19 @@ local function Value(cap, amount)
     return value
 end
 
+-- What the capped stats on some stats are worth with nothing else worn: each
+-- point at the most it can be. The weights leave these stats out, see CAPS in
+-- Weights.lua, and a comparison counts them by what is worn, see CapChange.
+-- A piece scored by itself has only this to count them by: without it a piece
+-- of hit, or for some specs of crit, would score as though it had none.
+local function CappedAlone(stats, weights)
+    local worth = 0
+    for _, cap in ipairs((weights or Weights()).CAPS or {}) do
+        worth = worth + Value(cap, Amount(stats, cap))
+    end
+    return worth
+end
+
 -- The score of everything worn, shirt and tabard aside, with the set bonuses
 -- the player has. Kept once every piece has loaded. Counts as well how much
 -- of each capped stat is worn, in ctx.capped.
@@ -645,16 +669,19 @@ local function PairChange(items, ...)
     return change
 end
 
--- The stamina on what the player wears, with the set bonuses they have.
-local function WornStamina()
+-- The stamina on what the player wears, with the set bonuses they have. With
+-- `compared`, on the gear compared with instead: the second spec's.
+local function WornStamina(compared)
     local stamina, sets = 0, {}
     for slot = 1, INVSLOT_TABARD or 19 do
-        local link = GetInventoryItemLink("player", slot)
+        local link
+        if compared then link = Worn(slot) else link = GetInventoryItemLink("player", slot) end
         local entry = link and Read(link)
         if link and not entry then ctx.pending = true end
         if entry then
             stamina = stamina + (entry.stats.ITEM_MOD_STAMINA_SHORT or 0)
             local set = entry.set
+            if compared then set = TheSet(entry) end
             if set and not sets[set.name] then
                 sets[set.name] = true
                 stamina = stamina + (set.active and set.active.ITEM_MOD_STAMINA_SHORT or 0)
@@ -694,11 +721,19 @@ end
 -- spec's weights are, see LEVELS in Weights.lua, and else a share of what it
 -- is at 60, see GROWTH there. A tank's is told by their health instead, as it
 -- would be without buffs, so that a buff does not make every piece look
--- smaller: see LIFE.
+-- smaller: see LIFE. Where the gear compared with is not what is worn, as the
+-- second spec's is not, the health is what that gear would give: the health
+-- as it is, by the stamina the one has over the other.
 local function Whole()
     local w = Weights()
     local health = w.LIFE and OwnHealth() or 0
-    if health > 0 then return health / w.LIFE end
+    if health > 0 then
+        if ctx.gear then
+            local perPoint = UnitHPPerStamina and UnitHPPerStamina("player") or 10
+            health = math.max(1, health + (WornStamina(true) - WornStamina()) * perPoint)
+        end
+        return health / w.LIFE
+    end
     return WornScore() + (w.NONE or w.BASE * ns.Grown(w.GROWTH, UnitLevel("player")))
 end
 
@@ -851,11 +886,14 @@ function ns.Compare(item, slot, level, either)
     local best, bestSlot, unknown, moved, stays
     for _, s in ipairs(slots) do
         if (not slot or s == slot) and not holding[s] then
-            local new, replaced, known = Score(item, s), nil, true
+            -- known: the slot is one the piece could go in. blind: what is in
+            -- it is worth an effect its stats do not show, so the slot
+            -- cannot be judged.
+            local new, replaced, known, blind = Score(item, s), nil, true, false
             if equipLoc == "INVTYPE_2HWEAPON" then
                 local main, off = EquippedScore(MAINHAND), EquippedScore(OFFHAND)
                 if main and off then replaced = main + off end
-                if Unscored(Worn(MAINHAND)) or Unscored(Worn(OFFHAND)) then replaced, known = nil, false end
+                if Unscored(Worn(MAINHAND)) or Unscored(Worn(OFFHAND)) then replaced, known, blind = nil, false, true end
             elseif s == OFFHAND and twoHanded then
                 -- Nothing goes in the off hand beside a two-hander.
                 known = false
@@ -863,10 +901,12 @@ function ns.Compare(item, slot, level, either)
                 replaced = EquippedScore(s)
                 -- A trinket is usually worth its effect, which has no stat
                 -- to score. Against a worn trinket that scores nothing,
-                -- nothing can be claimed.
-                if replaced == 0 and TRINKET[s] and Worn(s) then replaced = nil end
+                -- nothing can be claimed. One of a capped stat alone scores
+                -- by that.
+                local wornEntry = replaced == 0 and TRINKET[s] and Worn(s) and Read(Worn(s))
+                if wornEntry and CappedAlone(wornEntry.stats) == 0 then replaced = nil end
                 -- Nor against a piece worth an effect its stats do not show.
-                if Unscored(Worn(s)) then replaced, known = nil, false end
+                if Unscored(Worn(s)) then replaced, known, blind = nil, false, true end
             end
             -- Whether a two-hander is in the main hand once the piece is on.
             local twoHand = equipLoc == "INVTYPE_2HWEAPON" or (s ~= MAINHAND and twoHanded)
@@ -897,7 +937,7 @@ function ns.Compare(item, slot, level, either)
             -- worn changing hands, which takes no new piece.
             if gain and (holding[MAINHAND] or holding[OFFHAND]) then gain = gain - (SwapGain(level) or 0) end
             if not gain then
-                unknown = unknown or known
+                unknown = unknown or known or blind
             elseif new == 0 and gain < 0 and TRINKET[s] then
                 -- A trinket that scores nothing is no worse for it: see above.
                 unknown = true
@@ -927,8 +967,10 @@ end
 -- The best of what the player holds for the spec being scored: [slot] = link.
 -- What is worn, in the bags, and in the bank as it was when last seen, each
 -- piece once, the best for each slot by its own score. Two hands hold a
--- two-hander or the best pair, whichever scores more. A set's bonuses and the
--- caps do not choose the pieces: they are counted on what is chosen. A piece
+-- two-hander or the best pair, whichever scores more. A set's bonuses do not
+-- choose the pieces: they are counted on what is chosen. Nor does how near a
+-- cap the rest of the gear comes: a capped stat counts for each piece as it
+-- would alone, see CappedAlone. A piece
 -- that is worn only once is taken only once, however many of it are held.
 --
 -- The hands are chosen first. Where a two-hander makes another build of the
@@ -939,18 +981,30 @@ end
 local function BestHeld()
     local held, used, taken, gear = ns.Held(), {}, {}, {}
     local level = UnitLevel("player")
+    -- [slot] = the pieces held that fit it, { index in held, link, whether a
+    -- two-hander, level required once the client has said }: worked out once,
+    -- not for every slot asked about.
+    local fits = {}
+    for index, link in ipairs(held) do
+        local slots, equipLoc = ns.SlotsFor(link)
+        local piece = slots and { index, link, equipLoc == "INVTYPE_2HWEAPON" }
+        for _, slot in ipairs(slots or {}) do
+            fits[slot] = fits[slot] or {}
+            table.insert(fits[slot], piece)
+        end
+    end
     local function Best(slot, twoHand, weights)
         local best, bestScore
-        for index, link in ipairs(held) do
-            local slots, equipLoc = ns.SlotsFor(link)
-            local fits = false
-            for _, s in ipairs(slots or {}) do fits = fits or s == slot end
-            if fits and not used[index] and (twoHand == nil or twoHand == (equipLoc == "INVTYPE_2HWEAPON")) then
-                local entry, required = Weights() and Read(link), select(5, C_Item.GetItemInfo(link))
+        for _, piece in ipairs(fits[slot] or {}) do
+            local index, link = piece[1], piece[2]
+            if not used[index] and (twoHand == nil or twoHand == piece[3]) then
+                piece[4] = piece[4] or select(5, C_Item.GetItemInfo(link))
+                local entry, required = Weights() and Read(link), piece[4]
                 if not entry or not required then
                     ctx.pending = true
                 elseif required <= level and not (entry.unique and taken[Piece(link)]) then
                     local score = Worth(entry.stats, slot, weights) + (EffectWorth(entry, weights) or 0)
+                        + CappedAlone(entry.stats, weights)
                     if not bestScore or score > bestScore then best, bestScore = index, score end
                 end
             end
@@ -1033,8 +1087,12 @@ end
 
 local function Prepared(fn, ...)
     if not second.gear then
+        -- Empty while the best is chosen. Should the choosing fail, it must
+        -- not stay so: against no gear every piece would be an upgrade.
         second.gear = {}
-        second.gear = BestHeld()
+        local ok, gear = pcall(BestHeld)
+        second.gear = ok and gear or nil
+        if not ok then error(gear, 0) end
     end
     return fn(...)
 end
@@ -1067,9 +1125,11 @@ end
 
 -- What a piece is worth in a slot by itself: to rank the pieces to try in the
 -- two hands together, and to hold a piece to the typical one for its slot.
--- Nil while the client has not loaded it.
+-- Nil while the client has not loaded it. A capped stat counts as it would
+-- with nothing else worn: see CappedAlone.
 function ns.PieceScore(item, slot)
-    return Score(item, slot)
+    local score = Score(item, slot)
+    return score and score + CappedAlone(Read(item).stats)
 end
 
 -- How much better two pieces are in the two hands than what is in them now.

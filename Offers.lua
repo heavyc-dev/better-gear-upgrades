@@ -35,6 +35,8 @@ local usables = {}
 local waiting = {}
 -- [look] = how many times it has looked again for an item with no name.
 local retries = {}
+-- [look] = when it last looked again for one.
+local retried = {}
 
 -- An item's data arrived, or never will: Tooltip.lua hears of it.
 function ns.OfferLoaded(itemID, success)
@@ -93,24 +95,18 @@ local function Gain(link, look, second)
             C_Item.RequestLoadItemDataByID(id)
         elseif look and (retries[look] or 0) < MAX_RETRIES then
             retries[look] = (retries[look] or 0) + 1
+            retried[look] = GetTime()
             Soon(look, RETRY_DELAY)
         end
         return nil, nil, true
     end
-    if look then retries[look] = nil end
+    -- An item named starts the count again only once the window has stopped
+    -- looking again: beside one that never is named it would start it again
+    -- each time, and the window would be looked at for as long as it is open.
+    if look and retries[look] and GetTime() - (retried[look] or 0) > 2 * RETRY_DELAY then retries[look] = nil end
     local text = Judge(link, second)
     if not text then return nil end
     return text, ns.ScoredAs()
-end
-
--- Whatever makes every answer stale makes these stale too.
-for _, reset in ipairs({ "ResetUpgrades", "ResetStanding" }) do
-    local Reset = ns[reset]
-    ns[reset] = function(...)
-        wipe(gains)
-        wipe(usables)
-        return Reset(...)
-    end
 end
 
 -- Write `text` on a frame of the client's, in the green of the tooltip's
@@ -252,3 +248,27 @@ end
 
 -- For other windows that offer gear to write on the same way.
 ns.OfferGain, ns.OfferWrite, ns.OfferSoon = Gain, Write, Soon
+
+-- Whatever makes every answer stale makes these stale too, and what is
+-- written on the windows open with them: a piece bought and put on, or
+-- another spec chosen, would leave the old gain on a merchant's button until
+-- the page was turned. Each window open is written again, once for a burst
+-- of resets; a look finds for itself that its window is shut.
+local function Rewrite()
+    if MerchantFrame and MerchantFrame:IsShown() then Soon(MarkMerchant, 0) end
+    local rewards = (QuestInfoFrame and QuestInfoFrame.rewardsFrame) or QuestInfoRewardsFrame
+    if rewards and rewards:IsVisible() then Soon(MarkRewards, 0) end
+    for frame, look in pairs(lookAgain) do
+        if frame:IsShown() then Soon(look, 0) end
+    end
+    if ns.RewriteMarket then ns.RewriteMarket(true) end
+end
+for _, reset in ipairs({ "ResetUpgrades", "ResetStanding" }) do
+    local Reset = ns[reset]
+    ns[reset] = function(...)
+        wipe(gains)
+        wipe(usables)
+        Rewrite()
+        return Reset(...)
+    end
+end

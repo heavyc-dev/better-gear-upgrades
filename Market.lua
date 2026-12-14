@@ -160,8 +160,16 @@ frame:SetScript("OnEvent", function(_, event, arg)
 end)
 
 -- An option has changed: each list open is written again, as it now says.
-function ns.RewriteMarket()
-    for _, list in pairs(lists) do list.look() end
+-- With `soon`, a frame later and once for however many times it is asked: the
+-- answers went stale, as they do in bursts.
+function ns.RewriteMarket(soon)
+    for scrollBox, list in pairs(lists) do
+        if not soon then
+            list.look()
+        elseif scrollBox:IsVisible() then
+            ns.OfferSoon(list.look, 0)
+        end
+    end
 end
 
 -- Loaded before this addon, as when another addon asked for it.

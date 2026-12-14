@@ -1129,6 +1129,17 @@ class AddonTest(unittest.TestCase):
         self.w.equipped[14] = None  # an empty trinket slot is still an upgrade
         self.assertEqual(self.w.hoverItem(99021), "Beast Mastery upgrade +2.7%")
 
+    def test_no_downgrade_line_where_a_worn_trinket_cannot_be_judged(self):
+        self.boot()
+        trinket = {"loc": "INVTYPE_TRINKET", "class": 4, "sub": 0}
+        self.item(99024, name="Flaring Charm", stats={}, plain=["Chance on hit: Blasts a target for 40 Fire damage."], **trinket)
+        self.item(99025, name="Keen Charm", stats={AGI: 40}, **trinket)
+        self.item(99026, name="Dull Charm", stats={AGI: 30}, **trinket)
+        self.equip(s13=99024, s14=99025)
+        self.w.bags[99026] = 1
+        # Worse than the one trinket, and nothing can be said against the other: no line at all.
+        self.assertEqual(self.w.hoverItem(99026), "")
+
     def test_no_line_for_an_item_with_an_unmet_requirement(self):
         self.boot()
         self.item(99022, name="Sergeant's Vest", stats={AGI: 30}, requires="Requires Sergeant",
@@ -1988,6 +1999,15 @@ class AddonTest(unittest.TestCase):
         # Nor on the buyback tab, which is left alone.
         self.assertEqual(self.w.buyback(), " | ".join([""] * 12))
 
+    def test_a_merchants_gain_is_written_again_when_gear_changes(self):
+        self.boot()
+        self.equip(s5=99001, s16=2140)
+        self.assertEqual(self.w.merchant(self.lua.table_from([10399])), "+4.7%")
+        # Bought and put on: the button must not go on saying what it gained over the old piece.
+        self.equip(s5=10399)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertEqual(self.w.merchantWritten(1), "")
+
     def test_merchant_item_fills_in_once_it_loads(self):
         self.boot()
         self.equip(s5=99001, s16=2140)
@@ -2286,6 +2306,20 @@ class AddonTest(unittest.TestCase):
         # The journal is for gear to go and get: what is banked is not in it.
         self.w.click("Browse")
         self.assertNotIn("Stored Tunic", " ".join(self.journal_page()))
+
+    def test_a_banked_piece_the_character_grows_into_is_remembered(self):
+        self.boot(level=39)
+        # Mail, on a hunter a level short of wearing it.
+        self.item(99031, name="Stored Hauberk", stats={AGI: 60}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 3})
+        self.equip(s5=99001)
+        self.w.bank[1] = 99031
+        self.see_bank()
+        self.assertNotIn("Stored Hauberk", self.w.hoverSlot(5))
+        # The bank is not opened again: what was seen in it is what is known.
+        self.w.fire("PLAYER_LEVEL_UP", 40)
+        self.w.level = 40
+        self.w.runTimers()
+        self.assertEqual(self.w.hoverSlot(5).split("|r")[0], "In your bank: Stored Hauberk")
 
     def test_a_bank_kept_in_tabs_is_seen(self):
         self.boot(bankBag=12)
@@ -3043,6 +3077,8 @@ class AddonTest(unittest.TestCase):
     def test_events_that_come_in_bursts_redraw_the_open_panel_once(self):
         self.boot()
         self.equip(s16=2140, s5=99001)
+        # No window that offers gear is open: one that is would be written again as well.
+        self.w.questClosed = True
         self.open_panel()
         before = self.w.panelRows()
         self.equip(s16=5191)

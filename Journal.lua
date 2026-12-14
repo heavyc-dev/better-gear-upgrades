@@ -192,7 +192,8 @@ end
 local function Matches(slot, upgrade)
     if chosen ~= 0 and slot ~= chosen and slot ~= ns.PAIRED[chosen] then return false end
     if not TABS[tab][4](upgrade[5]) then return false end
-    return wanted == "" or Contains(upgrade[4]) or Contains(upgrade[3])
+    -- A pair of weapons is listed under both names: see ns.HandPair.
+    return wanted == "" or Contains(upgrade[4]) or Contains(upgrade.pair) or Contains(upgrade[3])
 end
 
 -- Gather the gear again and draw it. `first`: what is looked for changed, so

@@ -76,7 +76,9 @@ local function MainLines(Row, Detail, link, level, made, untrained)
     -- A downgrade only for a piece the player holds, in bags or bank, or is
     -- deciding whether to make. Most gear seen anywhere else is worse than
     -- what is worn, and saying so is noise.
-    if gain < 0 and not made and C_Item.GetItemCount(C_Item.GetItemInfoInstant(link), true) == 0 then return end
+    -- The piece itself: another of the item with a different random suffix
+    -- is another piece.
+    if gain < 0 and not made and not ns.Holds(link) then return end
     local word = (gain < 0 and DOWNGRADE_FOR or UPGRADE_FOR):format(ns.ScoredAs())
     if level then word = AT_LEVEL:format(word, level) end
     if untrained then word = ONCE_TRAINED:format(word, untrained) end
@@ -125,7 +127,7 @@ local function PieceLines(tooltip, link, data, made, worn)
     -- A piece the player holds says where it stands for that spec whatever
     -- it is: with only upgrades said, the gear kept for the second spec read
     -- as a downgrade for the one played and as nothing for its own.
-    local held = C_Item.GetItemCount(C_Item.GetItemInfoInstant(link), true) > 0
+    local held = ns.Holds(link)
     local second, secondGain = ns.CompareSecond(link, level, held)
     if second and not secondGain then
         -- Only of a piece kept in bags or bank. What is worn is so often the
@@ -369,6 +371,13 @@ local EVENTS = {
 -- Events that come with nearly every kill while questing, and change only
 -- where gear is to be had and what a standing with a faction allows.
 local STANDING = { QUEST_LOG_UPDATE = true, UPDATE_FACTION = true }
+-- Events that change only what is worn, or only what is carried, banked or
+-- to be had from a quest: see ns.ResetUpgrades.
+local CHANGED = {
+    PLAYER_EQUIPMENT_CHANGED = "worn",
+    BAG_UPDATE_DELAYED = "held", PLAYERBANKSLOTS_CHANGED = "held", BANKFRAME_OPENED = "held", BANKFRAME_CLOSED = "held",
+    QUEST_TURNED_IN = "held", QUEST_ACCEPTED = "held", QUEST_REMOVED = "held",
+}
 
 local frame = CreateFrame("Frame")
 -- Registering an event this client does not have throws, so each is tried alone.
@@ -383,7 +392,7 @@ frame:SetScript("OnEvent", function(_, event, itemID, success)
         ns.OfferLoaded(itemID, success)
         -- A worn piece was not loaded when answers were last given: they
         -- left it out, and are worth giving again.
-        if ns.WornPending() then ns.ResetUpgrades() end
+        if ns.WornPending() then ns.ResetUpgrades("held") end
         if (waitingSlot or ns.PanelIsLoading()) and not loadQueued then
             loadQueued = true
             C_Timer.After(REFRESH_DELAY, RefreshLoaded)
@@ -397,7 +406,7 @@ frame:SetScript("OnEvent", function(_, event, itemID, success)
     if kind == TALENTS then ns.ResetWeights() end
     ns.SeeBank(event)
     -- Forgetting is cheap: the answers are worked out again only when asked for.
-    if STANDING[event] then ns.ResetStanding() else ns.ResetUpgrades() end
+    if STANDING[event] then ns.ResetStanding() else ns.ResetUpgrades(CHANGED[event]) end
     if kind ~= BURST then
         ns.RefreshPanel()
     elseif not settleQueued then

@@ -114,6 +114,9 @@ end
 -- longer on it than this, in seconds, and what is left waits for the next, as
 -- gear the client has yet to load does.
 local FRAME_BUDGET = 0.006
+-- How many pieces are listed again, when only where gear comes from changed,
+-- between looks at the clock.
+local RELIST_PIECES = 20
 -- A clock no other addon can set back, as in Live.lua. Without one a frame's
 -- time never runs out, and everything is looked through at once.
 local Now = GetTimePreciseSec or GetTime
@@ -180,12 +183,14 @@ local function BuildCandidates(level)
                         built[slot] = built[slot] or {}
                         table.insert(built[slot], entry)
                     end
-                elseif entry and not entry[2]:find(sources, 1, true) then
-                    -- Seen before with other sources: a piece that is made
-                    -- as well as found. An item with a different first level
-                    -- for each faction is in the data once for each, with
-                    -- the same sources, and the lower level is the one kept.
-                    entry[2] = entry[2] .. "," .. sources
+                elseif entry then
+                    -- Seen before: an item with a different first level for
+                    -- each faction is in the data once for each, with the
+                    -- same sources, and a piece that is made as well as found
+                    -- once for each way, with other sources. The lower level
+                    -- is the one kept, whichever was seen first.
+                    if bucketLevel < entry[3] then entry[3] = bucketLevel end
+                    if not entry[2]:find(sources, 1, true) then entry[2] = entry[2] .. "," .. sources end
                 end
             end
         end
@@ -382,13 +387,18 @@ end
 -- until something changes.
 local carried
 
-local function ForgetResults()
+-- With `sameNeeds`, nothing a piece requires was met or lost, a level, a
+-- skill or a standing: what the tooltips said of that stands, and they are
+-- not read again for gear that only changed hands.
+local function ForgetResults(sameNeeds)
     for _, spec in pairs(results) do
         for _, cache in pairs(spec) do wipe(cache) end
     end
     wipe(practised)
-    wipe(unusable.now)
-    wipe(unusable.ahead)
+    if not sameNeeds then
+        wipe(unusable.now)
+        wipe(unusable.ahead)
+    end
     carried = nil
 end
 
@@ -613,17 +623,45 @@ function ns.SlotUpgrades(slot, scope)
     -- late: the frame's time is spent, and the rest wait for the next.
     local held, scored
     local late = OutOfTime()
+    -- Finished in the frames that follow, whether or not it is asked for again.
+    local function Later()
+        local key = (second and "s" or "m") .. (scope or "now") .. slot
+        if not queued[key] then
+            queued[key] = true
+            unfinished[#unfinished + 1] = { second, slot, scope }
+        end
+        if not resumeQueued then
+            resumeQueued = true
+            C_Timer.After(0, ns.FinishSlots)
+        end
+    end
     if state then
         upgrades, scored = state.upgrades, state.scored
         if state.stale then
             -- The quest log or a standing changed: what each piece is worth
             -- did not. What is carried stays, and the rest is listed again
-            -- with where it comes from now, with nothing compared again.
-            upgrades = {}
-            for _, upgrade in ipairs(state.upgrades) do
-                if upgrade[9] then upgrades[#upgrades + 1] = upgrade end
+            -- with where it comes from now, with nothing compared again. A
+            -- browse of all gear has thousands of pieces to list, and this
+            -- comes with nearly every kill: it too keeps to the frame's time,
+            -- and what was listed before is shown until it is done.
+            local relist = state.relist
+            if not relist then
+                relist = { upgrades = {}, at = 1 }
+                for _, upgrade in ipairs(state.upgrades) do
+                    if upgrade[9] then relist.upgrades[#relist.upgrades + 1] = upgrade end
+                end
+                state.relist = relist
             end
-            for _, piece in ipairs(scored) do List(piece) end
+            upgrades = relist.upgrades
+            while relist.at <= #scored and not late do
+                List(scored[relist.at])
+                relist.at = relist.at + 1
+                if relist.at % RELIST_PIECES == 0 then late = OutOfTime() end
+            end
+            if relist.at <= #scored then
+                Later()
+                return state.upgrades, true
+            end
         end
         held = (#state.held > 0 and not late) and AddCarried(upgrades, slot, state.held) or state.held
     else
@@ -642,7 +680,12 @@ function ns.SlotUpgrades(slot, scope)
     for _, entry in ipairs(state and state.waiting or candidates[slot] or {}) do
         local id = entry[1]
         local name, link, _, _, minLevel
-        if not late then name, link, _, _, minLevel = C_Item.GetItemInfo(id) end
+        -- Asking the client about an item it does not hold makes it fetch the
+        -- item, whatever room there is: only one it holds, or one already
+        -- asked for, is asked about here.
+        if not late and (not IsCached or requested[id] or IsCached(id)) then
+            name, link, _, _, minLevel = C_Item.GetItemInfo(id)
+        end
         if late then
             waiting[#waiting + 1] = entry
         elseif not ahead and entry[3] > level then
@@ -672,18 +715,7 @@ function ns.SlotUpgrades(slot, scope)
             late = OutOfTime()
         end
     end
-    if late then
-        -- Finished in the frames that follow, whether or not it is asked for again.
-        local key = (second and "s" or "m") .. (scope or "now") .. slot
-        if not queued[key] then
-            queued[key] = true
-            unfinished[#unfinished + 1] = { second, slot, scope }
-        end
-        if not resumeQueued then
-            resumeQueued = true
-            C_Timer.After(0, ns.FinishSlots)
-        end
-    end
+    if late then Later() end
     table.sort(upgrades, BetterFirst)
     cache[slot] = { upgrades = upgrades, waiting = waiting, held = held, scored = scored,
         done = #waiting + #held == 0 }
@@ -1210,9 +1242,13 @@ function ns.Listed(fn, ...)
 end
 
 -- Gear, bags, level, talents or quests changed: every answer is stale.
-function ns.ResetUpgrades()
-    ns.ResetWorn()
-    ForgetResults()
+-- `what` says how little did, so that what a tooltip took time to tell is not
+-- read again for nothing: "worn" when gear only went on or came off, and
+-- "held" when it only moved among bags and bank or a quest came or went, so
+-- that what is worn is as it was. Neither changes what a piece requires.
+function ns.ResetUpgrades(what)
+    ns.ResetWorn(what == "held")
+    ForgetResults(what ~= nil)
 end
 
 -- The quest log or a reputation changed, as they do with nearly every kill

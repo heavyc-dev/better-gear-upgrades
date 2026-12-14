@@ -86,12 +86,16 @@ end
 -- spec chosen, makes the marks stale too: they are forgotten with the rest,
 -- and the open bags marked again a moment later. Closed bags are marked
 -- when they are next drawn.
-local ResetUpgrades = ns.ResetUpgrades
-function ns.ResetUpgrades()
-    ResetUpgrades()
-    wipe(upgrade)
-    if not redrawQueued and AnyOpen() then
-        redrawQueued = true
-        C_Timer.After(0, Redraw)
+-- A standing with a faction changes whether a piece that asks one can be
+-- used, which the mark counts.
+for _, reset in ipairs({ "ResetUpgrades", "ResetStanding" }) do
+    local Reset = ns[reset]
+    ns[reset] = function(...)
+        Reset(...)
+        wipe(upgrade)
+        if not redrawQueued and AnyOpen() then
+            redrawQueued = true
+            C_Timer.After(0, Redraw)
+        end
     end
 end
