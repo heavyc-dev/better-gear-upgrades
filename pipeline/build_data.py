@@ -34,6 +34,9 @@ OUT = Path(__file__).resolve().parent.parent / "Data.lua"
 SIM_DB = "https://raw.githubusercontent.com/wowsims/forever/master/assets/database/db.json"
 
 MAX_LEVEL = 60
+# The raids not yet open, by areaID: Zul'Gurub, Blackwing Lair, Molten Core, the two of Ahn'Qiraj
+# and Naxxramas. Hyjal Summit, Onyxia's Lair and the Barrow Deeps are open.
+CLOSED_RAIDS = (1977, 2677, 2717, 3428, 3429, 3456)
 # An item dropped by more creatures (or found in more objects) than this is a
 # world drop: there is no one place to send the player, so it is left out,
 # unless they are all in one place, a dungeon's bosses or its other creatures:
@@ -262,7 +265,10 @@ def build(db, sim_db=None):
             zone = source.get("drop", {}).get("zoneId")
             if zone:
                 drops.setdefault(zone, set()).add(item.get("phase") == RELEASED)
-    closed = sorted(zone for zone, released in drops.items() if released == {False})
+    # A raid known to be closed stays so until the simulator shows a released drop in it: when its
+    # items leave the simulator's data, as Molten Core's did on 2026-12-14, it has not opened.
+    closed = sorted({zone for zone, released in drops.items() if released == {False}}
+                    | {zone for zone in CLOSED_RAIDS if True not in drops.get(zone, ())})
 
     def npc(npc_id):
         if npc_id not in npc_cache:

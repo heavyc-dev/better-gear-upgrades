@@ -3242,10 +3242,11 @@ class AddonTest(unittest.TestCase):
         self.equip(s16=2140)
         self.assertTrue(self.w.hoverSlot(16).startswith("Next upgrade: Cruel Barb"))
         # The data names raid gear among the unreleased, 22416 Dreadnaught Breastplate of Naxxramas,
-        # and the raids themselves: 3456 is Naxxramas. Molten Core, 2717, is open.
+        # and the raids themselves: 2717 is Molten Core, kept closed though the simulator's data no
+        # longer lists its drops, and 3456 is Naxxramas.
         self.assertIn("22416", self.ns.unreleased.split(","))
+        self.assertIn("2717", self.ns.unreleasedZones.split(","))
         self.assertIn("3456", self.ns.unreleasedZones.split(","))
-        self.assertNotIn("2717", self.ns.unreleasedZones.split(","))
         # Were the barb one of them, it would not be offered.
         self.ns.unreleased = self.ns.unreleased + ",5191"
         self.reload("Upgrades.lua")
