@@ -8,4 +8,4 @@ exclude_files = { "Data.lua", "tests", "pipeline", ".github" }
 -- branch left empty with a comment that says why, and a table filled in after
 -- it is put in a list are all meant.
 ignore = { "113", "143", "431", "542", "21./_", "331" }
-globals = { "BetterGearUpgradesDB" }
+globals = { "BetterGearUpgradesDB", "BetterGearUpgradesOptions" }
