@@ -545,24 +545,33 @@ end
 
 -- Lists the client draws in a ScrollBox, which loads with its window: rows are
 -- made as they come into view and used again for others as it scrolls.
-ScrollBoxListMixin = { Event = { OnInitializedFrame = "OnInitializedFrame" } }
+ScrollBoxListMixin = { Event = { OnInitializedFrame = "OnInitializedFrame", OnReleasedFrame = "OnReleasedFrame" } }
 function W.newScrollBox()
     local box = newWidget()
-    box.rows = {}
+    box.rows, box.heard = {}, {}
+    -- Whoever listens is told in the order they asked; the client keeps none.
     function box:RegisterCallback(event, fn, owner)
-        self.onInit = function(row, data) fn(owner, row, data) end
+        self.heard[event] = self.heard[event] or {}
+        table.insert(self.heard[event], function(row, data) fn(owner, row, data) end)
+    end
+    function box:tell(event, row, data)
+        for _, fn in ipairs(self.heard[event] or {}) do fn(row, data) end
     end
     function box:ForEachFrame(fn)
         for _, shown in ipairs(self.rows) do fn(shown.row, shown.data) end
     end
-    -- Show these elements, a row each, the rows there already used first.
-    -- Returns what is written on each row.
-    function box:show(elements)
-        for i = #elements + 1, #self.rows do self.rows[i] = nil end
+    -- Show these elements, a row each: the rows there are let go, then used
+    -- again in the order given by `rows`, { 2, 1 } the second row first, or
+    -- else as they were. Returns what is written on each row.
+    function box:show(elements, rows)
+        local was = self.rows
+        for _, shown in ipairs(was) do self:tell("OnReleasedFrame", shown.row, shown.data) end
+        self.rows = {}
         for i, data in ipairs(elements) do
-            local row = self.rows[i] and self.rows[i].row or newWidget()
+            local old = was[rows and rows[i] or i]
+            local row = old and old.row or newWidget()
             self.rows[i] = { row = row, data = data }
-            if self.onInit then self.onInit(row, data) end
+            self:tell("OnInitializedFrame", row, data)
         end
         return W.rowsWritten(self)
     end
@@ -581,23 +590,48 @@ end
 -- suffix = }; W.samples[itemID] the item on sale the client links for it.
 W.browse, W.samples = {}, {}
 C_AuctionHouse = { GetItemKeySampleLink = function(key) return W.samples[key.itemID] end }
-function W.openAuctionHouse()
-    local list = { ScrollBox = W.newScrollBox() }
+-- The client lays a row out as the list fills it, with a cell for the price
+-- and one for the icon and name: cells it takes back as the row is let go and
+-- gives to the next row laid out, the row still naming the ones it had. With
+-- `late`, it hears of a row after the addon does.
+function W.openAuctionHouse(late)
+    local box = W.newScrollBox()
+    local list = { ScrollBox = box }
     list.getEntry = function(index)
         local result = W.browse[index]
         return result and { itemKey = { itemID = result.itemID, itemLevel = 0, itemSuffix = result.suffix or 0,
             battlePetSpeciesID = 0 } }
     end
     AuctionHouseFrame = { BrowseResultsFrame = { ItemList = list } }
+    local free = {}
+    local function layOut()
+        box:RegisterCallback("OnInitializedFrame", function(_, row, index)
+            local name = table.remove(free)
+            if not name then
+                name = newWidget()
+                name.Icon, name.Text = newWidget(), newWidget()
+            end
+            row.rowData = list.getEntry(index)
+            name.rowData = row.rowData
+            row.cells = { newWidget(), name }
+        end)
+        box:RegisterCallback("OnReleasedFrame", function(_, row)
+            row.rowData = nil
+            table.insert(free, row.cells[2])
+        end)
+    end
+    if not late then layOut() end
     W.fire("ADDON_LOADED", "Blizzard_AuctionHouseUI")
-    return list.ScrollBox
+    if late then layOut() end
+    return box
 end
--- Browse: these results, one to a row. Returns what is written on each.
-function W.auction(box, results)
+-- Browse: these results, one to a row, the rows used again in the order of
+-- `rows` if given. Returns what is written on each.
+function W.auction(box, results, rows)
     W.browse = results
     local indexes = {}
     for i = 1, #results do indexes[i] = i end
-    return box:show(indexes)
+    return box:show(indexes, rows)
 end
 -- A profession's window, once loaded. Its rows are nodes of a tree: a header,
 -- or a recipe by its spell. W.products[recipeID] is the item the client says
@@ -2087,9 +2121,26 @@ class AddonTest(unittest.TestCase):
 
     # The auction house -------------------------------------------------
 
-    def browse(self, *results):
+    def browse(self, *results, rows=None):
         return self.w.auction(self.box, self.lua.table_from(
-            [self.lua.table_from(r if isinstance(r, dict) else {"itemID": r}) for r in results]))
+            [self.lua.table_from(r if isinstance(r, dict) else {"itemID": r}) for r in results]),
+            rows and self.lua.table_from(rows))
+
+    # Where each row's gain and name are: whether the gain ends the row's own
+    # name column, and what the name ends at: "gain", its own "column", or
+    # something else.
+    def placed(self):
+        return list(self.lua.eval("""function(box)
+            local said = {}
+            for i, shown in ipairs(box.rows) do
+                local label = rawget(shown.row, "BetterGearUpgradesGain")
+                local name = shown.row.cells[2]
+                local ends = name.Text.calls.SetPoint and name.Text.calls.SetPoint[2]
+                said[i] = ((label and label.text ~= "") and (label.calls.SetPoint[2] == name and "own " or "other ") or "")
+                    .. (ends == nil and "column" or ends == name and "column" or ends == label and "gain" or "other")
+            end
+            return said
+        end""")(self.box).values())
 
     def test_auction_rows_say_what_each_upgrade_gains(self):
         self.boot()
@@ -2152,27 +2203,28 @@ class AddonTest(unittest.TestCase):
         self.equip(s5=99001, s16=2140)
         self.box = self.w.openAuctionHouse()
         self.browse(2140, 10399)
-        # The client's rows: a cell for the price, and one for the icon and name.
-        cells = self.lua.eval("""function(box)
-            local named = {}
-            for i, shown in ipairs(box.rows) do
-                local name = world.newWidget()
-                name.Icon, name.Text = world.newWidget(), world.newWidget()
-                shown.row.cells = { world.newWidget(), name }
-                named[i] = name
-            end
-            return named
-        end""")(self.box)
         self.assertEqual(self.browse(10399, 2140), "+4.7% | ")
-        placed = self.lua.eval("""function(box, cells)
-            local label = rawget(box.rows[1].row, "BetterGearUpgradesGain")
-            return label.calls.SetPoint[2] == cells[1],
-                cells[1].Text.calls.SetPoint[2] == label,
-                cells[2].Text.calls.SetPoint[2] == cells[2]
-        end""")(self.box, cells)
         # The gain ends the name's column, the name ends before the gain, and a
         # row with no gain has its whole column back for the name.
-        self.assertEqual(placed, (True, True, True))
+        self.assertEqual(self.placed(), ["own gain", "column"])
+
+    def test_auction_gain_stays_on_its_own_row_as_the_list_scrolls(self):
+        # The client takes a row's cells as the row leaves the list and gives
+        # them to other rows, and tells the addon of a row before or after it
+        # has laid the row out, as it happens.
+        for late in (False, True):
+            with self.subTest(late=late):
+                self.boot()
+                self.equip(s5=99001, s16=2140)
+                self.box = self.w.openAuctionHouse(late)
+                self.assertEqual(self.browse(10399, 2140, 5191), "+4.7% |  | +1%")
+                self.assertEqual(self.placed(), ["own gain", "column", "own gain"])
+                # Scrolled: the rows come back in another order, and each has
+                # the cells another row had.
+                self.assertEqual(self.browse(2140, 5191, 10399, rows=[3, 1, 2]), " | +1% | +4.7%")
+                self.assertEqual(self.placed(), ["column", "own gain", "own gain"])
+                self.assertEqual(self.browse(2140, 2140, 10399, rows=[2, 3, 1]), " |  | +4.7%")
+                self.assertEqual(self.placed(), ["column", "column", "own gain"])
 
     def test_auction_gains_can_be_turned_off_and_on(self):
         self.boot()

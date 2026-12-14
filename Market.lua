@@ -9,14 +9,17 @@
 local _, ns = ...
 
 -- The lists written on: [scrollBox] = { find = function(elementData) that
--- returns the row's link and its itemID, place = function(label, row),
--- look = function() that writes on every row shown again }.
+-- returns the row's link and its itemID, place = function(label, row, text),
+-- shown = function() that says whether the player wants the list written on,
+-- if they are asked, ready = function(row) that says whether the client has
+-- laid the row out, where the gain is placed by that, and look = function()
+-- that writes on every row shown again }.
 local lists = {}
 -- [itemID] = true for a piece on sale that a row waits for the client to
 -- link, as one with a random suffix does.
 local unlinked = {}
 
-local function Mark(scrollBox, row, elementData)
+local function Mark(scrollBox, row, elementData, settled)
     local list = lists[scrollBox]
     local link, itemID = list.find(elementData)
     local gain
@@ -28,37 +31,63 @@ local function Mark(scrollBox, row, elementData)
     elseif itemID then
         unlinked[itemID] = true
     end
+    -- The client says a row is filled to whoever listens in no set order: it
+    -- may not have laid the row out yet, and what the row holds is then what
+    -- it held for another item, since given to another row. The gain waits a
+    -- frame for the row, once.
+    if gain and not settled and list.ready and not list.ready(row) then
+        gain = nil
+        ns.OfferSoon(list.look, 0)
+    end
     -- A row is used again for other items as the list scrolls or turns a
     -- page: say nothing where there is nothing to say now.
     ns.OfferWrite(row, gain, list.place)
 end
 
 -- Write on each row of a list as the list fills it, and on the rows it has now.
--- shown(), if given, says whether the player wants the list written on.
-local function Watch(scrollBox, find, place, shown)
+local function Watch(scrollBox, list)
     if not scrollBox or lists[scrollBox] then return end
-    local function look()
+    function list.look()
         -- The window may have been closed since.
         if not scrollBox:IsVisible() then return end
-        scrollBox:ForEachFrame(function(row, elementData) Mark(scrollBox, row, elementData) end)
+        scrollBox:ForEachFrame(function(row, elementData) Mark(scrollBox, row, elementData, true) end)
     end
-    lists[scrollBox] = { find = find, place = place, look = look, shown = shown }
-    scrollBox:RegisterCallback(ScrollBoxListMixin.Event.OnInitializedFrame, function(_, row, elementData)
+    lists[scrollBox] = list
+    local events = ScrollBoxListMixin.Event
+    scrollBox:RegisterCallback(events.OnInitializedFrame, function(_, row, elementData)
         Mark(scrollBox, row, elementData)
-    end, lists[scrollBox])
-    look()
+    end, list)
+    -- A row let go takes nothing of ours with it: what it held goes to other
+    -- rows, of this list and of others.
+    if events.OnReleasedFrame then
+        scrollBox:RegisterCallback(events.OnReleasedFrame, function(_, row)
+            ns.OfferWrite(row, nil, list.place)
+        end, list)
+    end
+    list.look()
 end
 
 -- The auction house --------------------------------------------------------
 
--- The cell of a row that shows the item's name: its icon and its name. The
--- columns are laid out anew as the kind of item browsed changes, so it is
--- looked for each time.
+-- Whether the client has laid the row out for the item it shows now. A row's
+-- cells are taken from it as it leaves the list and given to other rows, and
+-- it still names them until it is laid out again: only then does the row say
+-- what it shows.
+-- Asked for plainly: a frame answers for names of its own through its methods.
+local function LaidOut(row)
+    return rawget(row, "rowData") ~= nil
+end
+
+-- The cell of a row that shows the item's name: its icon and its name, and
+-- the row's own, showing what the row does. The columns are laid out anew as
+-- the kind of item browsed changes, so it is looked for each time.
 local function NameCell(row)
-    if type(row.cells) ~= "table" then return nil end
+    if not LaidOut(row) or type(row.cells) ~= "table" then return nil end
     for _, cell in ipairs(row.cells) do
-        -- Asked for plainly: a frame answers for names of its own through its methods.
-        if type(cell) == "table" and rawget(cell, "Icon") and rawget(cell, "Text") then return cell end
+        if type(cell) == "table" and rawget(cell, "Icon") and rawget(cell, "Text")
+            and rawget(cell, "rowData") == row.rowData then
+            return cell
+        end
     end
 end
 
@@ -67,6 +96,12 @@ end
 -- otherwise run under the gain. Where the row has no such cell, at the end
 -- of the item's name, clear of the columns to its right.
 local function PlaceOnAuction(label, row, text)
+    -- The name cut short the last time has its column back: the cell may be
+    -- another row's by the time this row is written again.
+    if label.cut then
+        label.cut.Text:SetPoint("RIGHT", label.cut, "RIGHT", 1, 0)
+        label.cut = nil
+    end
     local cell = NameCell(row)
     label:ClearAllPoints()
     if not cell then
@@ -77,6 +112,7 @@ local function PlaceOnAuction(label, row, text)
     -- Only the name's right end is moved: its left stays by the icon.
     if text then
         cell.Text:SetPoint("RIGHT", label, "LEFT", -4, 0)
+        label.cut = cell
     else
         cell.Text:SetPoint("RIGHT", cell, "RIGHT", 1, 0)
     end
@@ -100,8 +136,12 @@ end
 local function HookAuctionHouse()
     local list = AuctionHouseFrame and AuctionHouseFrame.BrowseResultsFrame and AuctionHouseFrame.BrowseResultsFrame.ItemList
     if not list then return end
-    Watch(list.ScrollBox, function(index) return AuctionItem(list, index) end, PlaceOnAuction,
-        function() return ns.Showing("auction") end)
+    Watch(list.ScrollBox, {
+        find = function(index) return AuctionItem(list, index) end,
+        place = PlaceOnAuction,
+        shown = function() return ns.Showing("auction") end,
+        ready = LaidOut,
+    })
 end
 
 -- A profession's window --------------------------------------------------
@@ -134,7 +174,7 @@ end
 local function HookProfessions()
     local list = ProfessionsFrame and ProfessionsFrame.CraftingPage and ProfessionsFrame.CraftingPage.RecipeList
     if not list then return end
-    Watch(list.ScrollBox, Product, PlaceOnRecipe)
+    Watch(list.ScrollBox, { find = Product, place = PlaceOnRecipe })
 end
 
 -- Events -----------------------------------------------------------------
