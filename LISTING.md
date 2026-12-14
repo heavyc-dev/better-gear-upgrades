@@ -12,7 +12,7 @@ Says when a piece of gear is an upgrade and by how much, what to get next for ea
 
 **Better Gear Upgrades** tells you whether a piece of gear is an upgrade for your character, how much of one, and where your next upgrade for each slot comes from. It is for World of Warcraft: Forever.
 
-It needs no setup. There is no minimap button, map pin, slash command or settings window, and it never equips, moves or buys anything.
+It needs no setup. There is no minimap button, map pin or slash command, and it never equips, moves or buys anything. If you would rather not see them, the lines on tooltips and the gains in the auction house can each be turned off in Options, under AddOns.
 
 ### What it does
 

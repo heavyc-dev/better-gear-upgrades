@@ -7,6 +7,7 @@
 ## X-Curse-Project-ID: 1842886
 ## IconTexture: Interface\AddOns\BetterGearUpgrades\media\BetterGearUpgrades_logo_128.png
 ## OptionalDeps: QuestieDB
+## SavedVariables: BetterGearUpgradesOptions
 ## SavedVariablesPerCharacter: BetterGearUpgradesDB
 
 Data.lua
@@ -22,3 +23,4 @@ Panel.lua
 Journal.lua
 Offers.lua
 Market.lua
+Options.lua

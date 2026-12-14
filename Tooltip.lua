@@ -193,7 +193,7 @@ end
 
 if Enum.TooltipDataType.Spell then
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Spell, function(tooltip, data)
-        if tooltip == GameTooltip and AtTrainer(tooltip) then TrainerLines(tooltip, data) end
+        if tooltip == GameTooltip and ns.Showing("tooltips") and AtTrainer(tooltip) then TrainerLines(tooltip, data) end
     end)
 end
 
@@ -206,6 +206,8 @@ local SlotLines
 TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
     -- Not the comparison tooltips: those show what is already worn.
     if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
+    -- Turned off in the addon's options.
+    if not ns.Showing("tooltips") then return end
     if AtTrainer(tooltip) then
         TrainerLines(tooltip, data)
         return
@@ -234,6 +236,7 @@ end)
 -- for its own profession, so it is said whoever looks.
 if GameTooltip.SetTrainerService then
     hooksecurefunc(GameTooltip, "SetTrainerService", function(tooltip, index)
+        if not ns.Showing("tooltips") then return end
         local info = C_TooltipInfo and C_TooltipInfo.GetTrainerService and C_TooltipInfo.GetTrainerService(index)
         if info and info.id and (ns.Makes(info.id, info.type == Enum.TooltipDataType.Item and "item" or "spell")) then
             return
@@ -247,7 +250,7 @@ end
 -- A quest's reward, where the client does not draw its tooltip from item data:
 -- its lines, as the item post-call gives them, unless that has just done so.
 local function RewardLines(tooltip, link)
-    if not link or drawn[tooltip] == GetTime() then return end
+    if not link or drawn[tooltip] == GetTime() or not ns.Showing("tooltips") then return end
     PieceLines(tooltip, link, C_TooltipInfo.GetHyperlink(link), true)
     tooltip:Show()
 end
@@ -281,7 +284,9 @@ local advisedFor, advisedAt
 
 function SlotLines(button)
     local slot = button:GetID()
-    if slot < 1 or slot > ns.LAST_GEAR_SLOT or not GameTooltip:IsOwned(button) then return end
+    if slot < 1 or slot > ns.LAST_GEAR_SLOT or not GameTooltip:IsOwned(button) or not ns.Showing("tooltips") then
+        return
+    end
     local inBags, next, loading = ns.SlotAdvice(slot)
     advisedFor, advisedAt = button, GetTime()
     waitingSlot = loading and button or nil

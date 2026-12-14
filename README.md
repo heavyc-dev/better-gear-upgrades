@@ -2,7 +2,7 @@
 
 A World of Warcraft: Forever addon that tells you whether a piece of gear is an upgrade, what to get next for each slot, and where to go for it.
 
-It needs no setup. There is no minimap button, map pin, slash command, or setting, and it never equips, moves, or buys anything.
+It needs no setup. There is no minimap button, map pin, or slash command, and it never equips, moves, or buys anything. Two switches in the game's Options, under AddOns, Better Gear Upgrades, turn off the lines on tooltips or the gains in the auction house, for every character; both are on until you turn them off.
 
 ## What you see
 

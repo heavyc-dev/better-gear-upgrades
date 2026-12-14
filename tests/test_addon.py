@@ -12,7 +12,7 @@ from lupa import lua51
 
 ADDON = Path(__file__).resolve().parent.parent
 FILES = ["Data.lua", "Live.lua", "Weights.lua", "Effects.lua", "Held.lua", "Score.lua", "Upgrades.lua", "Bags.lua", "Tooltip.lua", "Panel.lua", "Journal.lua",
-         "Offers.lua", "Market.lua"]
+         "Offers.lua", "Market.lua", "Options.lua"]
 
 CLIENT = r"""
 local W = { items = {}, equipped = {}, loaded = {}, completed = {}, lines = {}, events = {}, timers = {},
@@ -2127,6 +2127,56 @@ class AddonTest(unittest.TestCase):
         self.lua.execute("C_AuctionHouse.GetItemKeySampleLink = nil")
         self.box = self.w.openAuctionHouse()
         self.assertEqual(self.browse(10399), "+4.7%")
+
+    def test_auction_gain_ends_the_name_column_and_cuts_a_long_name_short(self):
+        self.boot()
+        self.equip(s5=99001, s16=2140)
+        self.box = self.w.openAuctionHouse()
+        self.browse(2140, 10399)
+        # The client's rows: a cell for the price, and one for the icon and name.
+        cells = self.lua.eval("""function(box)
+            local named = {}
+            for i, shown in ipairs(box.rows) do
+                local name = world.newWidget()
+                name.Icon, name.Text = world.newWidget(), world.newWidget()
+                shown.row.cells = { world.newWidget(), name }
+                named[i] = name
+            end
+            return named
+        end""")(self.box)
+        self.assertEqual(self.browse(10399, 2140), "+4.7% | ")
+        placed = self.lua.eval("""function(box, cells)
+            local label = rawget(box.rows[1].row, "BetterGearUpgradesGain")
+            return label.calls.SetPoint[2] == cells[1],
+                cells[1].Text.calls.SetPoint[2] == label,
+                cells[2].Text.calls.SetPoint[2] == cells[2]
+        end""")(self.box, cells)
+        # The gain ends the name's column, the name ends before the gain, and a
+        # row with no gain has its whole column back for the name.
+        self.assertEqual(placed, (True, True, True))
+
+    def test_auction_gains_can_be_turned_off_and_on(self):
+        self.boot()
+        self.equip(s5=99001)
+        self.box = self.w.openAuctionHouse()
+        self.assertEqual(self.browse(10399), "+4.7%")
+        self.ns.SetShowing("auction", False)
+        self.assertEqual(self.w.rowsWritten(self.box), "")
+        self.assertEqual(self.browse(10399), "")
+        self.ns.SetShowing("auction", True)
+        self.assertEqual(self.w.rowsWritten(self.box), "+4.7%")
+        # Only what is turned off is kept.
+        self.assertIsNone(self.lua.globals().BetterGearUpgradesOptions.auction)
+
+    def test_tooltip_lines_can_be_turned_off(self):
+        self.boot()
+        self.equip(s16=2140)
+        self.ns.SetShowing("tooltips", False)
+        self.assertEqual(self.w.hoverItem(5191), "")
+        self.assertEqual(self.w.hoverSlot(16), "")
+        self.assertFalse(self.lua.globals().BetterGearUpgradesOptions.tooltips)
+        self.ns.SetShowing("tooltips", True)
+        self.assertEqual(self.w.hoverItem(5191), "Beast Mastery upgrade +1.1%")
 
     def test_the_arrow_is_shown_again_after_the_client_has_its_say(self):
         self.boot()

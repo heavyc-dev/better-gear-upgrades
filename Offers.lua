@@ -117,7 +117,8 @@ end
 -- Upgrade line. Only the gain is written, "+3%": the green already says it
 -- is an upgrade, and it is for the spec played. A loot roll names the second
 -- spec where the piece is an upgrade for that: a roll is where gear for it is won.
--- place(label, frame) puts the label, the first time. With no text, what was
+-- place(label, frame, text) puts the label, each time it is written, as a
+-- frame used again may have been laid out anew. With no text, what was
 -- written before is cleared.
 local function Write(frame, text, place)
     -- Asked for plainly: a frame answers for names of its own through its methods.
@@ -126,9 +127,9 @@ local function Write(frame, text, place)
         -- Nothing to say and nothing said before: leave the frame as it is.
         if not text then return end
         label = frame:CreateFontString(nil, "OVERLAY", "GameFontGreenSmall")
-        place(label, frame)
         frame[LABEL] = label
     end
+    if place then place(label, frame, text) end
     label:SetText(text or "")
 end
 

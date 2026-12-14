@@ -20,7 +20,9 @@ local function Mark(scrollBox, row, elementData)
     local list = lists[scrollBox]
     local link, itemID = list.find(elementData)
     local gain
-    if link then
+    if list.shown and not list.shown() then
+        -- Turned off in the addon's options: nothing is said.
+    elseif link then
         -- An item still loading writes the list again once it has.
         gain = ns.OfferGain(link, list.look)
     elseif itemID then
@@ -32,14 +34,15 @@ local function Mark(scrollBox, row, elementData)
 end
 
 -- Write on each row of a list as the list fills it, and on the rows it has now.
-local function Watch(scrollBox, find, place)
+-- shown(), if given, says whether the player wants the list written on.
+local function Watch(scrollBox, find, place, shown)
     if not scrollBox or lists[scrollBox] then return end
     local function look()
         -- The window may have been closed since.
         if not scrollBox:IsVisible() then return end
         scrollBox:ForEachFrame(function(row, elementData) Mark(scrollBox, row, elementData) end)
     end
-    lists[scrollBox] = { find = find, place = place, look = look }
+    lists[scrollBox] = { find = find, place = place, look = look, shown = shown }
     scrollBox:RegisterCallback(ScrollBoxListMixin.Event.OnInitializedFrame, function(_, row, elementData)
         Mark(scrollBox, row, elementData)
     end, lists[scrollBox])
@@ -48,10 +51,35 @@ end
 
 -- The auction house --------------------------------------------------------
 
--- At the end of the item's name, clear of the columns to its right: the
--- level, the quantity and the favourite star.
-local function PlaceOnAuction(label, row)
-    label:SetPoint("RIGHT", row, "RIGHT", -210, 0)
+-- The cell of a row that shows the item's name: its icon and its name. The
+-- columns are laid out anew as the kind of item browsed changes, so it is
+-- looked for each time.
+local function NameCell(row)
+    if type(row.cells) ~= "table" then return nil end
+    for _, cell in ipairs(row.cells) do
+        -- Asked for plainly: a frame answers for names of its own through its methods.
+        if type(cell) == "table" and rawget(cell, "Icon") and rawget(cell, "Text") then return cell end
+    end
+end
+
+-- At the right end of the name's column, the name cut short before it,
+-- as the client cuts a name too long for its column: a long name would
+-- otherwise run under the gain. Where the row has no such cell, at the end
+-- of the item's name, clear of the columns to its right.
+local function PlaceOnAuction(label, row, text)
+    local cell = NameCell(row)
+    label:ClearAllPoints()
+    if not cell then
+        label:SetPoint("RIGHT", row, "RIGHT", -210, 0)
+        return
+    end
+    label:SetPoint("RIGHT", cell, "RIGHT", -2, 0)
+    -- Only the name's right end is moved: its left stays by the icon.
+    if text then
+        cell.Text:SetPoint("RIGHT", label, "LEFT", -4, 0)
+    else
+        cell.Text:SetPoint("RIGHT", cell, "RIGHT", 1, 0)
+    end
 end
 
 -- A row of the browse list is one kind of item, by its key. Its link is one
@@ -72,7 +100,8 @@ end
 local function HookAuctionHouse()
     local list = AuctionHouseFrame and AuctionHouseFrame.BrowseResultsFrame and AuctionHouseFrame.BrowseResultsFrame.ItemList
     if not list then return end
-    Watch(list.ScrollBox, function(index) return AuctionItem(list, index) end, PlaceOnAuction)
+    Watch(list.ScrollBox, function(index) return AuctionItem(list, index) end, PlaceOnAuction,
+        function() return ns.Showing("auction") end)
 end
 
 -- A profession's window --------------------------------------------------
@@ -129,6 +158,11 @@ frame:SetScript("OnEvent", function(_, event, arg)
         for _, list in pairs(lists) do ns.OfferSoon(list.look, 0) end
     end
 end)
+
+-- An option has changed: each list open is written again, as it now says.
+function ns.RewriteMarket()
+    for _, list in pairs(lists) do list.look() end
+end
 
 -- Loaded before this addon, as when another addon asked for it.
 for addon, hook in pairs(HOOKS) do
