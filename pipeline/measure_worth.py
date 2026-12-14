@@ -458,7 +458,7 @@ def measure_tanks(sim, requests):
 ROGUES = {
     "RogueAssassination": ("00530311231251031-32030302020103-001", "muti"),
     "RogueCombat": ("00530320201-3200132202012321551", "sinister"),
-    "RogueSubtlety": ("00530301-320003-005233031321001151", "hemo"),
+    "RogueSubtlety": ("00530301-320003-025210231321101151", "hemo"),
 }
 
 
