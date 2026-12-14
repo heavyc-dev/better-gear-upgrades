@@ -145,10 +145,16 @@ def main(sim, level, data):
     power = "stats.AttackPower: 186,"
     assert text.count(power) == 2, "the simulator's demons have changed"
     text = text.replace(power, f"stats.AttackPower: {3 * level + 6},")
+    # The Felhunter's swing was a fixed 70 to 97 until the simulator took it, as the other demons',
+    # from the creature damage of the character's level; scale it where it is still fixed.
     share = "core.CreatureStatsByLevel[core.CharacterLevel].AutoAttackDps / core.CreatureStatsByLevel[60].AutoAttackDps"
-    for swing in ("meleeMin:             70,", "meleeMax:             97,"):
-        assert text.count(swing) == 1, "the simulator's Felhunter has changed"
-        text = text.replace(swing, swing[:-1] + " * " + share + ",")
+    swings = ("meleeMin:             70,", "meleeMax:             97,")
+    if all(text.count(swing) == 1 for swing in swings):
+        for swing in swings:
+            text = text.replace(swing, swing[:-1] + " * " + share + ",")
+    else:
+        assert re.search(r"felhunterSwingAverage = [\d.]+ \* core\.CreatureStatsByLevel\[core\.CharacterLevel\]", text), \
+            "the simulator's Felhunter has changed"
     start = text.index("var petModels")
     end = text.index("func (warlock *Warlock) petStatInheritance")
     part = re.sub(r"(stats\.(?:Strength|Agility|Stamina|Intellect|Spirit|Mana):\s*)(\d+)",
