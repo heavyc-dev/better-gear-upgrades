@@ -973,7 +973,7 @@ class AddonTest(unittest.TestCase):
         self.boot(level=60, **{"class": "WARRIOR", "classID": 1})
         self.equip(s16=2140, s17=99003)
         # Arms: 15.08 per dps, 1.71 per agility. Knife 77.11 + Buckler 85.5; Sword 452.4.
-        self.assertEqual(self.w.hoverItem(99002), "Arms upgrade +52%")
+        self.assertEqual(self.w.hoverItem(99002), "Arms upgrade +41%")
 
     def test_rating_stats_are_weighed_per_point(self):
         self.boot(level=60, **{"class": "WARRIOR", "classID": 1})
@@ -983,7 +983,7 @@ class AddonTest(unittest.TestCase):
                   loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
         self.equip(s5=99010)
         # Arms: 10 strength is 20. 14 crit rating (1%) at 2.48 each is 34.72.
-        self.assertEqual(self.w.hoverItem(99011), "Arms upgrade +4%")
+        self.assertEqual(self.w.hoverItem(99011), "Arms upgrade +2%")
 
     def test_weapon_damage_is_worth_less_in_the_off_hand(self):
         self.boot(level=60, **{"class": "ROGUE", "classID": 4})
@@ -1007,9 +1007,9 @@ class AddonTest(unittest.TestCase):
         self.w.bags[5191] = 1
         # The barb in the bags is another of the one worn: in the off hand it has 10 dps more than
         # the Shiv, at 2.31 a dps, and 3 agility.
-        self.assertEqual(self.w.hoverItem(5191), "Combat upgrade +7%\n  In place of Shiv")
+        self.assertEqual(self.w.hoverItem(5191), "Combat upgrade +5%\n  In place of Shiv")
         self.assertEqual(self.ns.Compare(self.w.link(5191))[1], 17)
-        self.assertTrue(self.w.hoverSlot(17).startswith("In your bags: Cruel Barb|r +7%"), self.w.hoverSlot(17))
+        self.assertTrue(self.w.hoverSlot(17).startswith("In your bags: Cruel Barb|r +5%"), self.w.hoverSlot(17))
         # The barb worn says nothing of itself.
         self.assertEqual(self.w.hoverWorn(16), "")
         self.assertEqual(self.w.hoverWorn(17), "")
@@ -1030,19 +1030,19 @@ class AddonTest(unittest.TestCase):
         self.equip(s16=99071, s17=99072)
         self.w.bags[99073] = 1
         link = self.w.link(99073)
-        # Combat: 9.57 a dps in the main hand, 4.22 in the off hand. In place of the sword worn the
-        # new one gains 95.7, and in place of the dagger 168.8. In the main hand with the sword worn
-        # moved to the off hand it gains 574.2 + 211 - 478.5 - 84.4, 222.3.
+        # Combat: 9.69 a dps in the main hand, 3.75 in the off hand. In place of the sword worn the
+        # new one gains 96.9, and in place of the dagger 150. In the main hand with the sword worn
+        # moved to the off hand it gains 581.4 + 187.5 - 484.5 - 75, 209.4.
         gain, slot, choice, enchant, moves, stays = self.ns.Compare(link)
-        self.assertAlmostEqual(gain, 222.3)
+        self.assertAlmostEqual(gain, 209.4)
         # Kept in the main hand, the off hand left as it is, it gains what it does in place of the sword.
-        self.assertAlmostEqual(stays, 95.7)
+        self.assertAlmostEqual(stays, 96.9)
         self.assertEqual((slot, choice, moves), (16, True, True))
         self.assertEqual(self.w.hoverItem(99073),
-                         "Combat upgrade +21%\n  In place of Main Sword\n  Main Sword to the off hand")
+                         "Combat upgrade +17%\n  In place of Main Sword\n  Main Sword to the off hand")
         # Asked for the main hand alone, as the lists ask, it gains as much.
-        self.assertAlmostEqual(self.ns.Compare(link, 16)[0], 222.3)
-        self.assertTrue(self.w.hoverSlot(16).startswith("In your bags: New Sword|r +21%"), self.w.hoverSlot(16))
+        self.assertAlmostEqual(self.ns.Compare(link, 16)[0], 209.4)
+        self.assertTrue(self.w.hoverSlot(16).startswith("In your bags: New Sword|r +17%"), self.w.hoverSlot(16))
         # Without dual wield nothing moves to the off hand.
         self.boot(level=60, **{"class": "WARRIOR", "classID": 1})
         self.item(99071, name="Main Sword", stats={DPS: 50.0}, **sword)
@@ -1061,11 +1061,11 @@ class AddonTest(unittest.TestCase):
         self.w.bags[99074] = 1
         self.w.bags[99075] = 1
         # The best single change is the right twin in the main hand with the sword moved to the off
-        # hand, 258.85: it fills both hands, so nothing more for the off hand adds to it. The twins
-        # together, with their bonus, gain 274.45, and are the thing to do.
+        # hand, 235.95: it fills both hands, so nothing more for the off hand adds to it. The twins
+        # together, with their bonus, gain 260.95, and are the thing to do.
         self.w.hoverItem(99074)
-        self.assertAlmostEqual(self.ns.Compare(self.w.link(99074), 16)[0], 258.85)
-        self.assertAlmostEqual(self.ns.ComparePair(self.w.link(99074), self.w.link(99075)), 274.45)
+        self.assertAlmostEqual(self.ns.Compare(self.w.link(99074), 16)[0], 235.95)
+        self.assertAlmostEqual(self.ns.ComparePair(self.w.link(99074), self.w.link(99075)), 260.95)
         self.assertEqual(self.w.hoverSlot(16).split("|r")[0], "Next upgrade: Right Twin + Left Twin")
 
     def test_two_weapons_worn_the_wrong_way_round_are_told_to_change_hands(self):
@@ -1074,16 +1074,16 @@ class AddonTest(unittest.TestCase):
         self.item(99071, name="Main Sword", stats={DPS: 50.0}, **sword)
         self.item(99076, name="Weak Sword", stats={DPS: 30.0}, **sword)
         self.equip(s16=99076, s17=99071)
-        # Combat: 9.57 a dps in the main hand, 4.22 in the off hand. As worn the two are 287.1 and
-        # 211; changed over, 478.5 and 126.6: 107 more, and no new piece to find.
-        self.assertAlmostEqual(self.ns.SwapHands()[0], 107)
-        self.assertEqual(self.w.hoverSlot(16), "In your off hand: Main Sword|r +11%")
+        # Combat: 9.69 a dps in the main hand, 3.75 in the off hand. As worn the two are 290.7 and
+        # 187.5; changed over, 484.5 and 112.5: 118.8 more, and no new piece to find.
+        self.assertAlmostEqual(self.ns.SwapHands()[0], 118.8)
+        self.assertEqual(self.w.hoverSlot(16), "In your off hand: Main Sword|r +10%")
         self.assertEqual(self.w.hoverSlot(17), "")
-        # Another of the better sword, one in each hand, is 191.4 more than what is worn: it gains only
-        # the 84.4 past what changing hands does.
+        # Another of the better sword, one in each hand, is 193.8 more than what is worn: it gains only
+        # the 75 past what changing hands does.
         self.w.bags[99071] = 1
-        self.assertAlmostEqual(self.ns.Compare(self.w.link(99071))[0], 84.4)
-        self.assertEqual(self.w.hoverItem(99071), "Combat upgrade +9%\n  In place of Weak Sword")
+        self.assertAlmostEqual(self.ns.Compare(self.w.link(99071))[0], 75)
+        self.assertEqual(self.w.hoverItem(99071), "Combat upgrade +6%\n  In place of Weak Sword")
         # Worn the right way round there is nothing to change.
         self.equip(s16=99071, s17=99076)
         self.w.bags[99071] = 0
@@ -1128,7 +1128,7 @@ class AddonTest(unittest.TestCase):
         self.w.choose(self.w.grouping, "Also show for > Fury")
         # Arms wears a two-hander, but the best Fury holds is the two swords in the bags: haste is
         # weighed for Fury with two weapons, 1.17 a point, not by the two-hander Arms has on, 2.15.
-        self.assertEqual(self.w.hoverItem(99055), "Arms upgrade +31%\nFury upgrade +12%")
+        self.assertEqual(self.w.hoverItem(99055), "Arms upgrade +18%\nFury upgrade +12%")
 
     def test_another_of_a_ring_worn_is_compared_for_the_other_ring(self):
         self.boot()
@@ -1649,7 +1649,7 @@ class AddonTest(unittest.TestCase):
         # A Fire mage with the Frost points for Frostfire Bolt has three times the use for haste:
         # 24 of 75, and 78 of 47.6.
         self.assertEqual(gain(99260, "MAGE", 8, [0, 20, 3]), "Fire upgrade +12%")
-        self.assertEqual(gain(99260, "MAGE", 8, [0, 20, 15]), "Fire upgrade +26%")
+        self.assertEqual(gain(99260, "MAGE", 8, [0, 20, 15]), "Fire upgrade +27%")
 
     def test_hit_past_the_cap_is_worth_nothing(self):
         self.boot(level=60)
@@ -3293,7 +3293,7 @@ class AddonTest(unittest.TestCase):
             return self.ns.WeightsFor("WARRIOR", 1, None, level)
 
         # What was measured at 60 is what it was, and agility is worth an Arms warrior less at 30.
-        self.assertEqual(weights(60)[AGI], 1.86)
+        self.assertEqual(weights(60)[AGI], 1.57)
         self.assertIsNone(weights(60).NONE)
         self.assertLess(weights(30)[AGI], weights(60)[AGI])
         # Between two levels measured a weight is straight from one to the other, and so is the

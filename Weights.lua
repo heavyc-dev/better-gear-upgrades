@@ -105,8 +105,8 @@ ns.DPS_KEY = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT"
 --   following conditions: The above copyright notice and this permission
 --   notice shall be included in all copies or substantial portions of the
 --   Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
-local ARMS = { AP = 1, STR = 2, AGI = 1.86, HIT = 3.81, CRIT = 2.59, HASTE = 2.68, EXP = 0.87, MDPS = 15.53,
-    STA = 0.6, ARMOR = 0.02 }
+local ARMS = { AP = 1, STR = 2, AGI = 1.57, HIT = 3.8, CRIT = 2.33, HASTE = 1.89, EXP = 1.47, MDPS = 15.67, STA = 0.6,
+    ARMOR = 0.02 }
 local FURY = { AP = 1, STR = 2, AGI = 1.82, HIT = 2.53, CRIT = 2.61, HASTE = 1.24, EXP = 1.03, MDPS = 7.76,
     ODPS = 4.42, STA = 0.6, ARMOR = 0.02 }
 -- Fury with a two-hander: told from the other by what is in the main hand.
@@ -116,7 +116,7 @@ local PROTECTION = { STA = 1, STR = 0.34, AGI = 0.49, AP = 0.16, HIT = 0.5, CRIT
     DEF = 0.64, DODGE = 0.43, PARRY = 0.34, BV = 0.48, ARMOR = 0.04, MDPS = 0.68, BLOCK = 0.03 }
 
 -- A crit gives a paladin mana back and Holy Shock again sooner.
-local HOLY_PALADIN = { HEAL = 1, SCRIT = 1.92, HASTE = 1.29, INT = 1.14, SPI = 0.28, MP5 = 1.37, STA = 0.15 }
+local HOLY_PALADIN = { HEAL = 1, SCRIT = 1.94, HASTE = 1.05, INT = 1.16, SPI = 0.29, MP5 = 1.41, STA = 0.15 }
 -- A paladin's threat is Holy Shield's as much as the weapon's: block more, and mana to keep casting.
 local PROTECTION_PALADIN = { STA = 1, STR = 0.1, AGI = 0.42, AP = 0.04, INT = 0.44, DMG = 0.29, HOLY = 0.29,
     MP5 = 0.61, HIT = 0.48, CRIT = 0.13, HASTE = 0.08, EXP = 0.61, DEF = 0.79, DODGE = 0.41, PARRY = 0.34,
@@ -137,52 +137,52 @@ local HUNTER_SV = { AGI = 1, INT = 0.63, RAP = 0.34, AP = 0.34, HIT = 0.93, CRIT
     RDPS = 3.57, STA = 0.2, ARMOR = 0.01 }
 
 -- Each tree on the simulator's site's build for it: Mutilate, Sinister Strike with a slow main hand, Hemorrhage.
-local ASSASSINATION = { AP = 1, STR = 1, AGI = 1.95, HIT = 1.38, CRIT = 1.96, HASTE = 1.06, EXP = 1.84, MDPS = 7.6,
-    ODPS = 3.64, STA = 0.6, ARMOR = 0.02 }
-local COMBAT = { AP = 1, STR = 1, AGI = 1.64, HIT = 1.29, CRIT = 1.3, HASTE = 0.94, EXP = 1.48, MDPS = 9.57,
-    ODPS = 4.22, STA = 0.6, ARMOR = 0.02 }
-local SUBTLETY = { AP = 1, STR = 1, AGI = 1.64, HIT = 0.9, CRIT = 1.32, HASTE = 0.68, EXP = 1.17, MDPS = 8.2,
-    ODPS = 1.91, STA = 0.6, ARMOR = 0.02 }
+local ASSASSINATION = { AP = 1, STR = 1, AGI = 2.06, HIT = 1.15, CRIT = 2.18, HASTE = 0.91, EXP = 1.78, MDPS = 7.14,
+    ODPS = 3.4, STA = 0.6, ARMOR = 0.02 }
+local COMBAT = { AP = 1, STR = 1, AGI = 1.68, HIT = 1.09, CRIT = 1.39, HASTE = 0.8, EXP = 1.36, MDPS = 9.69,
+    ODPS = 3.75, STA = 0.6, ARMOR = 0.02 }
+local SUBTLETY = { AP = 1, STR = 1, AGI = 1.68, HIT = 0.71, CRIT = 1.39, HASTE = 0.53, EXP = 1.06, MDPS = 7.89,
+    ODPS = 1.53, STA = 0.6, ARMOR = 0.02 }
 
-local DISCIPLINE = { HEAL = 1, SCRIT = 0.48, HASTE = 0.78, INT = 0.83, SPI = 0.48, MP5 = 1.53, STA = 0.15 }
+local DISCIPLINE = { HEAL = 1, SCRIT = 0.61, HASTE = 0.68, INT = 1.25, SPI = 0.74, MP5 = 2.35, STA = 0.15 }
 local HOLY = { HEAL = 1, SCRIT = 0.46, HASTE = 0.78, INT = 0.71, SPI = 0.66, MP5 = 1.28, STA = 0.15 }
-local SHADOW = { DMG = 1, SHADOW = 1, PIERCE = 2.04, SHIT = 1.1, SCRIT = 0.86, HASTE = 0.14, INT = 0.87, SPI = 0.96,
+local SHADOW = { DMG = 1, SHADOW = 1, PIERCE = 2.89, SHIT = 1.1, SCRIT = 0.86, HASTE = 0.14, INT = 0.87, SPI = 0.96,
     MP5 = 2.39, STA = 0.1, RDPS = 1 }
 
-local ELEMENTAL = { DMG = 1, FIRE = 0.1, NATURE = 0.9, PIERCE = 1.76, SHIT = 1.18, SCRIT = 0.64, HASTE = 0.69,
-    INT = 0.77, SPI = 0.68, MP5 = 1.75, STA = 0.1 }
+local ELEMENTAL = { DMG = 1, FIRE = 0.1, NATURE = 0.9, PIERCE = 1.76, SHIT = 1.2, SCRIT = 0.66, HASTE = 0.67,
+    INT = 0.65, SPI = 0.62, MP5 = 1.59, STA = 0.1 }
 local ENHANCEMENT = { AP = 1, STR = 2, AGI = 1.49, INT = 2.8, DMG = 1.98, FIRE = 0.67, NATURE = 1.31, PIERCE = 3.68,
     HIT = 6.57, CRIT = 3.09, HASTE = 2.22, EXP = 4.45, MDPS = 13.96, STA = 0.6, ARMOR = 0.02 }
-local RESTORATION_SHAMAN = { HEAL = 1, SCRIT = 0.58, HASTE = 1.31, INT = 0.85, SPI = 0.47, MP5 = 1.51, STA = 0.15 }
+local RESTORATION_SHAMAN = { HEAL = 1, SCRIT = 0.54, HASTE = 1.11, INT = 0.74, SPI = 0.4, MP5 = 1.3, STA = 0.15 }
 
-local ARCANE_MAGE = { DMG = 1, ARCANE = 0.88, FIRE = 0.12, PIERCE = 2.04, SHIT = 1.45, SCRIT = 0.59, HASTE = 0.85,
+local ARCANE_MAGE = { DMG = 1, ARCANE = 0.88, FIRE = 0.12, PIERCE = 2.16, SHIT = 1.33, SCRIT = 0.59, HASTE = 0.85,
     INT = 1.01, SPI = 0.9, MP5 = 1.04, STA = 0.1, RDPS = 1 }
 local FIRE_MAGE = { DMG = 1, ARCANE = 0.12, FIRE = 0.88, PIERCE = 1.71, SHIT = 1.32, SCRIT = 0.65, HASTE = 0.42,
     INT = 0.58, SPI = 0.57, MP5 = 1.08, STA = 0.1, RDPS = 1 }
 -- A Fire mage with the Frost talents for Frostfire Bolt: haste is worth half as much again as it is to the other.
-local FROSTFIRE_MAGE = { DMG = 1, FIRE = 1, PIERCE = 1.62, SHIT = 1.18, SCRIT = 0.66, HASTE = 0.64, INT = 0.4,
+local FROSTFIRE_MAGE = { DMG = 1, FIRE = 1, PIERCE = 2.2, SHIT = 1.18, SCRIT = 0.66, HASTE = 0.64, INT = 0.4,
     SPI = 0.37, MP5 = 0.78, STA = 0.1, RDPS = 1 }
-local FROST_MAGE = { DMG = 1, FROST = 1, PIERCE = 1.62, SHIT = 1.25, SCRIT = 0.49, HASTE = 0.71, INT = 0.47,
+local FROST_MAGE = { DMG = 1, FROST = 1, PIERCE = 1.97, SHIT = 1.09, SCRIT = 0.49, HASTE = 0.71, INT = 0.47,
     SPI = 0.66, MP5 = 1.07, STA = 0.1, RDPS = 1 }
 -- More stamina than other casters by hand: health is a warlock's mana.
-local AFFLICTION = { DMG = 1, SHADOW = 0.91, FIRE = 0.1, PIERCE = 0.8, SHIT = 0.76, SCRIT = 0.61, HASTE = 0.6,
+local AFFLICTION = { DMG = 1, SHADOW = 0.91, FIRE = 0.1, PIERCE = 0.95, SHIT = 0.76, SCRIT = 0.61, HASTE = 0.6,
     INT = 0.19, SPI = 0.09, MP5 = 0.12, STA = 0.25, RDPS = 1 }
 -- With Wrack, the last talent of the tree.
-local AFFLICTION_WRACK = { DMG = 1, SHADOW = 1, PIERCE = 0.12, SHIT = 0.5, SCRIT = 0.58, HASTE = 0.3, INT = 0.2,
+local AFFLICTION_WRACK = { DMG = 1, SHADOW = 1, PIERCE = 0.21, SHIT = 0.5, SCRIT = 0.58, HASTE = 0.3, INT = 0.2,
     MP5 = 0.15, SPI = 0.07, STA = 0.25, RDPS = 1 }
 -- A Demonology warlock's damage is fire with the imp and shadow with the
 -- succubus: one set for each, told apart by which of the two demons has its
 -- talent, and the mean of them for a warlock with neither or both.
-local DEMONOLOGY_FIRE = { DMG = 1, SHADOW = 0.27, FIRE = 0.79, PIERCE = 0.94, SHIT = 0.94, SCRIT = 0.5, HASTE = 0.49,
+local DEMONOLOGY_FIRE = { DMG = 1, SHADOW = 0.27, FIRE = 0.79, PIERCE = 1.13, SHIT = 0.94, SCRIT = 0.5, HASTE = 0.49,
     INT = 0.29, SPI = 0.08, MP5 = 0.13, STA = 0.25, RDPS = 1 }
 local DEMONOLOGY_SHADOW = { DMG = 1, SHADOW = 0.91, FIRE = 0.11, PIERCE = 0.93, SHIT = 0.96, SCRIT = 0.56,
     HASTE = 0.71, INT = 0.2, SPI = 0.1, MP5 = 0.16, STA = 0.25, RDPS = 1 }
-local DEMONOLOGY = { DMG = 1, SHADOW = 0.59, FIRE = 0.45, PIERCE = 0.94, SHIT = 0.95, SCRIT = 0.53, HASTE = 0.6,
+local DEMONOLOGY = { DMG = 1, SHADOW = 0.59, FIRE = 0.45, PIERCE = 1.03, SHIT = 0.95, SCRIT = 0.53, HASTE = 0.6,
     INT = 0.25, SPI = 0.09, MP5 = 0.15, STA = 0.25, RDPS = 1 }
-local DESTRUCTION = { DMG = 1, SHADOW = 0.35, FIRE = 0.67, PIERCE = 1.04, SHIT = 0.91, SCRIT = 0.58, HASTE = 0.59,
+local DESTRUCTION = { DMG = 1, SHADOW = 0.35, FIRE = 0.67, PIERCE = 2.07, SHIT = 0.91, SCRIT = 0.58, HASTE = 0.59,
     INT = 0.18, SPI = 0.09, MP5 = 0.13, STA = 0.25, RDPS = 1 }
 
-local BALANCE = { DMG = 1, ARCANE = 0.54, NATURE = 0.46, PIERCE = 1.35, SHIT = 0.88, SCRIT = 0.52, HASTE = 0.49,
+local BALANCE = { DMG = 1, ARCANE = 0.54, NATURE = 0.46, PIERCE = 1.51, SHIT = 0.88, SCRIT = 0.52, HASTE = 0.49,
     INT = 0.44, SPI = 0.56, MP5 = 1.2, STA = 0.1 }
 -- Cat. A druid with most points in Feral is scored as a cat, not a bear.
 local FERAL = { AP = 1, STR = 2.2, AGI = 2.39, HIT = 1.2, CRIT = 1.95, HASTE = 0.68, EXP = 1.23, MDPS = 7.04,
@@ -222,13 +222,13 @@ end
 -- and a tank's in lasting and threat: one over the share of its worth a point
 -- of stamina adds.
 local BASE = {
-    [ARMS] = 395, [FURY] = 580, [FURY_2H] = 375, [PROTECTION] = 125,
-    [HOLY_PALADIN] = 1095, [PROTECTION_PALADIN] = 150, [RETRIBUTION] = 1320,
+    [ARMS] = 595, [FURY] = 580, [FURY_2H] = 375, [PROTECTION] = 125,
+    [HOLY_PALADIN] = 1270, [PROTECTION_PALADIN] = 150, [RETRIBUTION] = 1320,
     [HUNTER_BM] = 660, [HUNTER_MM] = 565, [HUNTER_SV] = 380,
-    [ASSASSINATION] = 1200, [COMBAT] = 485, [SUBTLETY] = 755,
-    [DISCIPLINE] = 960, [HOLY] = 680, [SHADOW] = 570,
-    [ELEMENTAL] = 350, [ENHANCEMENT] = 1555, [RESTORATION_SHAMAN] = 1055,
-    [ARCANE_MAGE] = 405, [FIRE_MAGE] = 340, [FROSTFIRE_MAGE] = 245, [FROST_MAGE] = 305,
+    [ASSASSINATION] = 1480, [COMBAT] = 680, [SUBTLETY] = 820,
+    [DISCIPLINE] = 1215, [HOLY] = 680, [SHADOW] = 570,
+    [ELEMENTAL] = 375, [ENHANCEMENT] = 1555, [RESTORATION_SHAMAN] = 955,
+    [ARCANE_MAGE] = 410, [FIRE_MAGE] = 340, [FROSTFIRE_MAGE] = 235, [FROST_MAGE] = 310,
     [AFFLICTION] = 210, [AFFLICTION_WRACK] = 195, [DEMONOLOGY] = 270, [DEMONOLOGY_FIRE] = 285, [DEMONOLOGY_SHADOW] = 250, [DESTRUCTION] = 255,
     [BALANCE] = 200, [FERAL] = 1175, [FERAL_BEAR] = 255, [RESTORATION_DRUID] = 1900,
 }
@@ -294,14 +294,14 @@ local CAPS = {
         CRIT = { { 50, 1.3 }, { 100, 1.15 }, { 150, 1 }, { math.huge, 0.85 } } },
     [HUNTER_BM] = { HIT = { { 60, 1 } } }, [HUNTER_MM] = { HIT = { { 60, 1 } } },
     [HUNTER_SV] = { HIT = { { 30, 1 } } },
-    [ASSASSINATION] = { HIT = { { 80, 1.45 }, { math.huge, 1 } }, EXP = EXPERTISE_CAP, CRIT = ROGUE_CRIT },
-    [COMBAT] = { HIT = { { 30, 1.25 }, { 220, 1 } }, EXP = { { 45, 1 } }, CRIT = ROGUE_CRIT },
-    [SUBTLETY] = { HIT = { { 30, 2 }, { 220, 1 } }, EXP = EXPERTISE_CAP, CRIT = ROGUE_CRIT },
-    [SHADOW] = { SHIT = { { 120, 1 } } },
+    [ASSASSINATION] = { HIT = { { 80, 1.55 }, { math.huge, 1 } }, EXP = EXPERTISE_CAP, CRIT = ROGUE_CRIT },
+    [COMBAT] = { HIT = { { 30, 1.3 }, { 220, 1 } }, EXP = { { 45, 1 } }, CRIT = ROGUE_CRIT },
+    [SUBTLETY] = { HIT = { { 50, 2.9 }, { math.huge, 1 } }, EXP = EXPERTISE_CAP, CRIT = ROGUE_CRIT },
+    [SHADOW] = { SHIT = { { 100, 1 }, { 120, 0.55 } } },
     [ELEMENTAL] = { SHIT = { { 120, 1 } } },
     [ENHANCEMENT] = { HIT = { { 70, 1 } }, EXP = EXPERTISE_CAP },
-    [ARCANE_MAGE] = { SHIT = { { 110, 1 } } }, [FIRE_MAGE] = { SHIT = { { 110, 1 } } },
-    [FROSTFIRE_MAGE] = { SHIT = { { 110, 1 } } }, [FROST_MAGE] = { SHIT = { { 110, 1 } } },
+    [ARCANE_MAGE] = { SHIT = { { 70, 1 }, { 110, 0.65 } } }, [FIRE_MAGE] = { SHIT = { { 110, 1 } } },
+    [FROSTFIRE_MAGE] = { SHIT = { { 100, 1 }, { 110, 0.5 } } }, [FROST_MAGE] = { SHIT = { { 70, 1 } } },
     [AFFLICTION] = { SHIT = { { 120, 1 } } }, [AFFLICTION_WRACK] = { SHIT = { { 120, 1 } } },
     [DEMONOLOGY] = { SHIT = { { 90, 1 }, { 160, 0.9 } } }, [DEMONOLOGY_FIRE] = { SHIT = { { 90, 1 }, { 160, 0.85 } } },
     [DEMONOLOGY_SHADOW] = { SHIT = { { 90, 1 }, { 160, 0.95 } } },

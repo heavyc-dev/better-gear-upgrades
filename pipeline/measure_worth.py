@@ -458,7 +458,7 @@ def measure_tanks(sim, requests):
 ROGUES = {
     "RogueAssassination": ("00530311231251031-32030302020103-001", "muti"),
     "RogueCombat": ("00530320201-3200132202012321551", "sinister"),
-    "RogueSubtlety": ("00530301-320003-025210231321101151", "hemo"),
+    "RogueSubtlety": ("005303012-320001-025210231321101151", "hemo"),
 }
 
 
@@ -477,7 +477,7 @@ def builds(sim, requests, cli):
     warrior = site / "warrior" / "dps"
     player["equipment"] = json.loads((warrior / "gear_sets" / "prebis_arms.gear.json").read_text(encoding="utf-8"))
     player["rotation"] = json.loads((warrior / "apls" / "arms.apl.json").read_text(encoding="utf-8"))
-    player["talentsString"] = "30303213132215201-55050000002-2"
+    player["talentsString"] = "30303213132215201-05050005012-1"
     player["dpsWarrior"]["options"]["classOptions"]["defaultStance"] = "WarriorStanceBattle"
     save("Arms", request)
 
@@ -492,9 +492,24 @@ def builds(sim, requests, cli):
         request = load("Rogue")
         player = request["raid"]["parties"][0]["players"][0]
         player["talentsString"] = talents
-        player["equipment"] = json.loads(
-            (site / "rogue" / "dps" / "gear_sets" / f"{gear}.gear.json").read_text(encoding="utf-8"))
+        # The site keeps a folder a build since 2026-12-16, its raid set beside the one from before
+        # the raids, which is the one measured, as the warriors' is.
+        sets = site / "rogue" / "dps" / "gear_sets"
+        worn_set = sets / gear / f"{gear}_preraid.gear.json"
+        if not worn_set.exists():
+            worn_set = sets / f"{gear}.gear.json"
+        player["equipment"] = json.loads(worn_set.read_text(encoding="utf-8"))
         save(name, request)
+
+    # The Elemental shaman's default is its raid set since 2026-12-14: it is measured in the set from
+    # before the raids, as every build is, with the default's talents.
+    before_raids = site / "shaman" / "elemental" / "gear_sets" / "pre_raid.gear.siml"
+    if before_raids.exists():
+        parsed = subprocess.run([str(cli), "siml", "parse", "-json", str(before_raids)], check=True, capture_output=True,
+                                text=True).stdout
+        request = load("Elemental")
+        request["raid"]["parties"][0]["players"][0]["equipment"] = json.loads(parsed)
+        save("Elemental", request)
 
     for name, build in (("HunterBM", "bm"), ("HunterMM", "mm"), ("HunterSV", "sv")):
         parsed = subprocess.run([str(cli), "siml", "parse", "-json", str(site / "hunter" / "dps" / "builds" / f"{build}.siml")],
