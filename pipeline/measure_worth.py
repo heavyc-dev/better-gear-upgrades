@@ -117,6 +117,9 @@ WORKERS = 6
 # The share of the machine's processors a measurement may keep busy, BGU_CPU_SHARE to set another:
 # see cap_cpu.
 CPU_SHARE = 0.25
+# The memory a measurement and the simulators it starts may hold between them, in GB, BGU_MEMORY_GB
+# to set another: see cap_memory. A simulator holds about 150 MB, a measurement under half a GB.
+MEMORY_GB = 2
 STRENGTH, AGILITY, STAMINA, INTELLECT, HEALING, SPELL_DAMAGE, SPIRIT, ATTACK_POWER, RANGED_ATTACK_POWER = 0, 1, 2, 3, 4, 5, 13, 14, 15
 HIT, CRIT, HASTE, EXPERTISE, MANA, MP5 = 17, 18, 19, 21, 30, 31
 DEFENSE, BLOCK, BLOCK_VALUE, DODGE, PARRY, ARMOR = 22, 23, 24, 25, 26, 27
@@ -840,7 +843,53 @@ def cap_cpu():
         os.sched_setaffinity(0, set(cpus))
         os.nice(5)
     WORKERS = max(1, min(WORKERS, allowed // 2))
-    print(f"held to {allowed} of {count} processors, {WORKERS} simulators at once", file=sys.stderr, flush=True)
+    memory = cap_memory()
+    print(f"held to {allowed} of {count} processors, {WORKERS} simulators at once"
+          + (f", {memory:g} GB of memory" if memory else ""), file=sys.stderr, flush=True)
+
+
+def cap_memory():
+    """Hold this process and every simulator it starts to MEMORY_GB of memory between them, and say
+    how much that is, or nothing where it cannot be held.
+
+    On Windows the process joins a job with that limit, which the programs it starts join too. The
+    limit is not a slowing down: a simulator that asks for memory past it is refused and stops, and
+    the measurement stops with it, naming the simulator's error. Elsewhere it is the address space
+    of each process that is limited, to the same amount each."""
+    limit = float(os.environ.get("BGU_MEMORY_GB", MEMORY_GB))
+    size = int(limit * 1024 ** 3)
+    if os.name == "nt":
+        class Basic(ctypes.Structure):
+            _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
+                        ("LimitFlags", ctypes.c_uint32), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                        ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", ctypes.c_uint32),
+                        ("Affinity", ctypes.c_size_t), ("PriorityClass", ctypes.c_uint32),
+                        ("SchedulingClass", ctypes.c_uint32)]
+
+        class Extended(ctypes.Structure):
+            _fields_ = [("BasicLimitInformation", Basic), ("IoInfo", ctypes.c_uint64 * 6),
+                        ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t),
+                        ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.CreateJobObjectW.restype = kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel.CreateJobObjectW.argtypes = (ctypes.c_void_p, ctypes.c_wchar_p)
+        kernel.SetInformationJobObject.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32)
+        kernel.AssignProcessToJobObject.argtypes = (ctypes.c_void_p, ctypes.c_void_p)
+        limits = Extended()
+        limits.BasicLimitInformation.LimitFlags = 0x200  # JOB_OBJECT_LIMIT_JOB_MEMORY
+        limits.JobMemoryLimit = size
+        job = kernel.CreateJobObjectW(None, None)  # kept open for as long as the process lives
+        if not (job and kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits))
+                and kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess())):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return limit
+    try:
+        import resource
+        resource.setrlimit(resource.RLIMIT_AS, (size, size))
+        return limit
+    except (ImportError, ValueError, OSError):
+        return None
 
 
 # Builds named after the two directories are the only ones measured.
