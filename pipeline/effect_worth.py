@@ -128,4 +128,5 @@ if __name__ == "__main__":
     if sys.argv[1] == "--write":
         write(sys.argv[2])
     else:
+        mw.cap_cpu()
         measure(sys.argv[1], sys.argv[2], set(sys.argv[3:]))

@@ -496,7 +496,7 @@ def main(sim, requests, level, only):
                 changed["raid"]["parties"][0]["players"][0]["equipment"]["items"][slot] = {"id": piece["id"]}
                 swaps.append((slot, piece, changed))
 
-        with ThreadPoolExecutor(6) as pool:
+        with ThreadPoolExecutor(mw.WORKERS) as pool:
             reals = list(pool.map(lambda swap: share(plain, value(swap[2])), swaps))
         lines, misses, shown, kept_swaps = [], {"level": [], "now": []}, [], []
 
@@ -539,4 +539,5 @@ def main(sim, requests, level, only):
 
 
 if __name__ == "__main__":
+    mw.cap_cpu()
     main(sys.argv[1], sys.argv[2], sys.argv[3], [name for name in sys.argv[4:] if not name.startswith("--")])

@@ -92,7 +92,9 @@ To run it, with Go and protoc on the path:
 Needs `lupa` (pip install lupa), to score gear with Weights.lua itself.
 """
 import copy
+import ctypes
 import json
+import os
 import re
 import subprocess
 import sys
@@ -112,6 +114,9 @@ SEEDS = (4242, 1004242, 2004242)
 # The shares of a stat's step the worth is measured at, beside none of it.
 POINTS = (0.5, 1, 1.5)
 WORKERS = 6
+# The share of the machine's processors a measurement may keep busy, BGU_CPU_SHARE to set another:
+# see cap_cpu.
+CPU_SHARE = 0.25
 STRENGTH, AGILITY, STAMINA, INTELLECT, HEALING, SPELL_DAMAGE, SPIRIT, ATTACK_POWER, RANGED_ATTACK_POWER = 0, 1, 2, 3, 4, 5, 13, 14, 15
 HIT, CRIT, HASTE, EXPERTISE, MANA, MP5 = 17, 18, 19, 21, 30, 31
 DEFENSE, BLOCK, BLOCK_VALUE, DODGE, PARRY, ARMOR = 22, 23, 24, 25, 26, 27
@@ -585,7 +590,7 @@ def over_seeds(value, seed):
     """value(seed) on the seed given, or with none its mean over SEEDS."""
     if seed is not None:
         return value(seed)
-    with ThreadPoolExecutor(len(SEEDS)) as pool:
+    with ThreadPoolExecutor(min(len(SEEDS), WORKERS)) as pool:
         found = list(pool.map(value, SEEDS))
     if isinstance(found[0], tuple):
         return tuple(sum(part) / len(part) for part in zip(*found))
@@ -807,6 +812,37 @@ def measure(sim, requests):
         print(f"{name:22} {cls:8} {tree}    {gear:6.0f}  {worth:6.0f}  {worth - gear:6.0f}", flush=True)
 
 
+def cap_cpu():
+    """Hold this process, and every simulator it starts, to CPU_SHARE of the machine's processors.
+
+    The simulator runs a fight's iterations on as many threads as it finds processors, and several
+    of them run at once, so a measurement takes the whole machine unless it is held. It is held by
+    affinity: the process may run on the last so many processors only, which the programs it starts
+    inherit, and the simulator, finding fewer, starts fewer threads. No more than that share of the
+    machine is busy, however many are started. They also run below normal priority, to give way to
+    whatever else wants those processors. Fewer simulators are run at once as well, half as many as
+    there are processors to run on, which is what keeps memory down."""
+    global WORKERS
+    share = float(os.environ.get("BGU_CPU_SHARE", CPU_SHARE))
+    count = os.cpu_count() or 1
+    allowed = max(1, min(count, int(count * share)))
+    cpus = range(count - allowed, count)
+    if os.name == "nt":
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel.SetProcessAffinityMask.argtypes = (ctypes.c_void_p, ctypes.c_size_t)
+        kernel.SetPriorityClass.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
+        process = kernel.GetCurrentProcess()
+        if not kernel.SetProcessAffinityMask(process, sum(1 << cpu for cpu in cpus)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        kernel.SetPriorityClass(process, 0x4000)  # BELOW_NORMAL_PRIORITY_CLASS
+    elif hasattr(os, "sched_setaffinity"):
+        os.sched_setaffinity(0, set(cpus))
+        os.nice(5)
+    WORKERS = max(1, min(WORKERS, allowed // 2))
+    print(f"held to {allowed} of {count} processors, {WORKERS} simulators at once", file=sys.stderr, flush=True)
+
+
 # Builds named after the two directories are the only ones measured.
 ONLY = set()
 
@@ -815,7 +851,9 @@ if __name__ == "__main__":
              "--sensitivity": measure_sensitivity}
     if len(sys.argv) == 3 and sys.argv[1] == "--patch":
         patch(Path(sys.argv[2]))
-    elif len(sys.argv) >= 4 and sys.argv[1] in modes:
+        sys.exit()
+    cap_cpu()
+    if len(sys.argv) >= 4 and sys.argv[1] in modes:
         ONLY = set(sys.argv[4:])
         modes[sys.argv[1]](Path(sys.argv[2]), Path(sys.argv[3]))
     elif len(sys.argv) >= 3 and not sys.argv[1].startswith("--"):
