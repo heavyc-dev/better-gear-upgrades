@@ -1007,9 +1007,9 @@ class AddonTest(unittest.TestCase):
         self.w.bags[5191] = 1
         # The barb in the bags is another of the one worn: in the off hand it has 10 dps more than
         # the Shiv, at 2.31 a dps, and 3 agility.
-        self.assertEqual(self.w.hoverItem(5191), "Combat upgrade +5%\n  In place of Shiv")
+        self.assertEqual(self.w.hoverItem(5191), "Combat upgrade +7%\n  In place of Shiv")
         self.assertEqual(self.ns.Compare(self.w.link(5191))[1], 17)
-        self.assertTrue(self.w.hoverSlot(17).startswith("In your bags: Cruel Barb|r +5%"), self.w.hoverSlot(17))
+        self.assertTrue(self.w.hoverSlot(17).startswith("In your bags: Cruel Barb|r +7%"), self.w.hoverSlot(17))
         # The barb worn says nothing of itself.
         self.assertEqual(self.w.hoverWorn(16), "")
         self.assertEqual(self.w.hoverWorn(17), "")
@@ -1030,19 +1030,19 @@ class AddonTest(unittest.TestCase):
         self.equip(s16=99071, s17=99072)
         self.w.bags[99073] = 1
         link = self.w.link(99073)
-        # Combat: 9.69 a dps in the main hand, 3.75 in the off hand. In place of the sword worn the
-        # new one gains 96.9, and in place of the dagger 150. In the main hand with the sword worn
-        # moved to the off hand it gains 581.4 + 187.5 - 484.5 - 75, 209.4.
+        # Combat: 9.57 a dps in the main hand, 4.22 in the off hand. In place of the sword worn the
+        # new one gains 95.7, and in place of the dagger 168.8. In the main hand with the sword worn
+        # moved to the off hand it gains 574.2 + 211 - 478.5 - 84.4, 222.3.
         gain, slot, choice, enchant, moves, stays = self.ns.Compare(link)
-        self.assertAlmostEqual(gain, 209.4)
+        self.assertAlmostEqual(gain, 222.3)
         # Kept in the main hand, the off hand left as it is, it gains what it does in place of the sword.
-        self.assertAlmostEqual(stays, 96.9)
+        self.assertAlmostEqual(stays, 95.7)
         self.assertEqual((slot, choice, moves), (16, True, True))
         self.assertEqual(self.w.hoverItem(99073),
-                         "Combat upgrade +17%\n  In place of Main Sword\n  Main Sword to the off hand")
+                         "Combat upgrade +21%\n  In place of Main Sword\n  Main Sword to the off hand")
         # Asked for the main hand alone, as the lists ask, it gains as much.
-        self.assertAlmostEqual(self.ns.Compare(link, 16)[0], 209.4)
-        self.assertTrue(self.w.hoverSlot(16).startswith("In your bags: New Sword|r +17%"), self.w.hoverSlot(16))
+        self.assertAlmostEqual(self.ns.Compare(link, 16)[0], 222.3)
+        self.assertTrue(self.w.hoverSlot(16).startswith("In your bags: New Sword|r +21%"), self.w.hoverSlot(16))
         # Without dual wield nothing moves to the off hand.
         self.boot(level=60, **{"class": "WARRIOR", "classID": 1})
         self.item(99071, name="Main Sword", stats={DPS: 50.0}, **sword)
@@ -1061,11 +1061,11 @@ class AddonTest(unittest.TestCase):
         self.w.bags[99074] = 1
         self.w.bags[99075] = 1
         # The best single change is the right twin in the main hand with the sword moved to the off
-        # hand, 235.95: it fills both hands, so nothing more for the off hand adds to it. The twins
-        # together, with their bonus, gain 260.95, and are the thing to do.
+        # hand, 258.85: it fills both hands, so nothing more for the off hand adds to it. The twins
+        # together, with their bonus, gain 274.45, and are the thing to do.
         self.w.hoverItem(99074)
-        self.assertAlmostEqual(self.ns.Compare(self.w.link(99074), 16)[0], 235.95)
-        self.assertAlmostEqual(self.ns.ComparePair(self.w.link(99074), self.w.link(99075)), 260.95)
+        self.assertAlmostEqual(self.ns.Compare(self.w.link(99074), 16)[0], 258.85)
+        self.assertAlmostEqual(self.ns.ComparePair(self.w.link(99074), self.w.link(99075)), 274.45)
         self.assertEqual(self.w.hoverSlot(16).split("|r")[0], "Next upgrade: Right Twin + Left Twin")
 
     def test_two_weapons_worn_the_wrong_way_round_are_told_to_change_hands(self):
@@ -1074,16 +1074,16 @@ class AddonTest(unittest.TestCase):
         self.item(99071, name="Main Sword", stats={DPS: 50.0}, **sword)
         self.item(99076, name="Weak Sword", stats={DPS: 30.0}, **sword)
         self.equip(s16=99076, s17=99071)
-        # Combat: 9.69 a dps in the main hand, 3.75 in the off hand. As worn the two are 290.7 and
-        # 187.5; changed over, 484.5 and 112.5: 118.8 more, and no new piece to find.
-        self.assertAlmostEqual(self.ns.SwapHands()[0], 118.8)
-        self.assertEqual(self.w.hoverSlot(16), "In your off hand: Main Sword|r +10%")
+        # Combat: 9.57 a dps in the main hand, 4.22 in the off hand. As worn the two are 287.1 and
+        # 211; changed over, 478.5 and 126.6: 107 more, and no new piece to find.
+        self.assertAlmostEqual(self.ns.SwapHands()[0], 107)
+        self.assertEqual(self.w.hoverSlot(16), "In your off hand: Main Sword|r +11%")
         self.assertEqual(self.w.hoverSlot(17), "")
-        # Another of the better sword, one in each hand, is 193.8 more than what is worn: it gains only
-        # the 75 past what changing hands does.
+        # Another of the better sword, one in each hand, is 191.4 more than what is worn: it gains only
+        # the 84.4 past what changing hands does.
         self.w.bags[99071] = 1
-        self.assertAlmostEqual(self.ns.Compare(self.w.link(99071))[0], 75)
-        self.assertEqual(self.w.hoverItem(99071), "Combat upgrade +6%\n  In place of Weak Sword")
+        self.assertAlmostEqual(self.ns.Compare(self.w.link(99071))[0], 84.4)
+        self.assertEqual(self.w.hoverItem(99071), "Combat upgrade +9%\n  In place of Weak Sword")
         # Worn the right way round there is nothing to change.
         self.equip(s16=99071, s17=99076)
         self.w.bags[99071] = 0
@@ -1115,7 +1115,7 @@ class AddonTest(unittest.TestCase):
         self.w.choose(self.w.grouping, "Also show for > Protection")
         # Another Lone Ring is in the bank, but a tank can wear only the one: the other ring is the
         # thin one, which the fair ring betters by 4 stamina.
-        self.assertEqual(self.w.hoverItem(99082).split("\n")[-1], "Protection upgrade +6.2%")
+        self.assertEqual(self.w.hoverItem(99082).split("\n")[-1], "Protection upgrade +6.3%")
 
     def test_a_second_spec_is_weighed_by_the_hands_it_would_hold(self):
         self.fury_weapons()
@@ -1141,7 +1141,7 @@ class AddonTest(unittest.TestCase):
     def test_one_hander_fills_an_empty_off_hand_when_dual_wielding(self):
         self.boot(**{"class": "ROGUE", "classID": 4})
         self.equip(s16=5191)
-        self.assertEqual(self.w.hoverItem(2140), "Combat upgrade +4.3%")
+        self.assertEqual(self.w.hoverItem(2140), "Combat upgrade +4.8%")
 
     def test_talents_pick_the_weights(self):
         self.boot(**{"class": "PRIEST", "classID": 5})
@@ -1406,18 +1406,18 @@ class AddonTest(unittest.TestCase):
         self.w.bank[1] = 99050
         self.w.fire("BANKFRAME_OPENED")
         self.w.fire("BANKFRAME_CLOSED")
-        self.assertEqual(self.w.hoverItem(99051), "Protection upgrade +6.4%")
+        self.assertEqual(self.w.hoverItem(99051), "Protection upgrade +6.5%")
         # The banked vest is the one compared with, and says so. The vest worn is held too, and
         # 3.2 worse than it for a tank, of 49.6: gear held says where it stands for the second spec
         # whatever it is.
         self.assertEqual(self.w.hoverItem(99050), "Protection: best you hold")
-        self.assertEqual(self.w.hoverItem(99052), "Protection downgrade -6.4%")
-        self.assertEqual(self.w.hoverItem(99054), "Arms downgrade -27%\nProtection downgrade -9.6%")
+        self.assertEqual(self.w.hoverItem(99052), "Protection downgrade -6.2%")
+        self.assertEqual(self.w.hoverItem(99054), "Arms downgrade -27%\nProtection downgrade -9.8%")
         # A piece that is an upgrade for both says so for the spec played first.
         self.item(99053, name="Stout and Strong Vest", **vest,
                   stats={"ITEM_MOD_STRENGTH_SHORT": 30, "ITEM_MOD_STAMINA_SHORT": 10})
         self.assertEqual(self.w.hoverItem(99053).split("\n"),
-                         ["Arms upgrade +19%", "Protection upgrade +14%"])
+                         ["Arms upgrade +19%", "Protection upgrade +15%"])
         self.w.choose(self.w.grouping, "Also show for > Arms")
         self.assertEqual(self.w.hoverItem(99051), "")
 
@@ -1434,7 +1434,7 @@ class AddonTest(unittest.TestCase):
         self.w.bank[1] = 99050
         self.w.fire("BANKFRAME_OPENED")
         self.w.fire("BANKFRAME_CLOSED")
-        self.assertEqual(self.w.hoverItem(99051), "Protection upgrade +6.4%")
+        self.assertEqual(self.w.hoverItem(99051), "Protection upgrade +6.5%")
         self.assertEqual(self.w.hoverItem(99050), "Protection: best you hold")
 
     def test_a_second_spec_is_answered_again_once_a_held_piece_loads(self):
@@ -1454,7 +1454,7 @@ class AddonTest(unittest.TestCase):
         # Once it has, it is the one the tank would wear.
         self.w.loaded[99050] = True
         self.w.fire("ITEM_DATA_LOAD_RESULT", 99050, True)
-        self.assertEqual(self.w.hoverItem(99051), "Protection upgrade +6.4%")
+        self.assertEqual(self.w.hoverItem(99051), "Protection upgrade +6.5%")
 
     def test_worn_piece_still_loading_is_not_taken_for_nothing(self):
         self.boot()
@@ -1858,11 +1858,11 @@ class AddonTest(unittest.TestCase):
         self.w.fire("BANKFRAME_OPENED")
         self.w.fire("BANKFRAME_CLOSED")
         self.w.runTimers()
-        self.assertIn("Blackened Defias Armor | +6.4% | Drop: Edwin VanCleef, Area1581", self.w.panelRows())
+        self.assertIn("Blackened Defias Armor | +6.5% | Drop: Edwin VanCleef, Area1581", self.w.panelRows())
         # The journal follows, and says whose gear it is.
         self.w.click("Browse")
         self.assertEqual(journal.TitleText.text, "Gear Journal: Protection")
-        self.assertIn("Blackened Defias Armor | +6.4% | Chest | Drop: Edwin VanCleef, Area1581", self.journal_page())
+        self.assertIn("Blackened Defias Armor | +6.5% | Chest | Drop: Edwin VanCleef, Area1581", self.journal_page())
         self.w.choose(self.w.grouping, "For Arms")
         self.assertEqual(panel.TitleText.text, "Upgrades: Arms")
         self.assertEqual(journal.TitleText.text, "Gear Journal")
@@ -1981,7 +1981,7 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(self.w.roll(99051), "")
         self.w.choose(self.w.grouping, "Also show for > Protection")
         self.assertEqual(self.w.roll(99051), "Protection +14%")
-        self.assertEqual(self.w.roll(99053), "+19%  Protection +22%")
+        self.assertEqual(self.w.roll(99053), "+19%  Protection +23%")
         # A merchant's wares are judged for the spec played alone.
         self.assertEqual(self.w.merchant(self.lua.table_from([99051, 99053])), " | +19%")
 

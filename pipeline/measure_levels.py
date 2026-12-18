@@ -337,6 +337,12 @@ def character(sim, request, level, items, now):
     folder = player["class"].replace("Class", "").lower()
     player["talentsString"] = talents(sim, folder, player["talentsString"], level)
     rank, at_level = spells(sim, folder, level)
+    if "dpsWarrior" in player:
+        # The warriors' rotations cast every other cooldown there is since 2026-12-14, and the
+        # simulator has them all at any level: at 20 that was Recklessness, learned at 50, for
+        # fifteen of a fight's twenty seconds, and crit worth nothing. Below 60 they go without.
+        player["rotation"]["priorityList"] = [entry for entry in player["rotation"]["priorityList"]
+                                              if "autocastOtherCooldowns" not in entry.get("action", {})]
     rotations = {"level 60's": brought_down(player["rotation"], at_level, [])}
     slots = pools(items, level, folder, player["equipment"]["items"], now)
     gear, two_of = [], {}
@@ -446,6 +452,14 @@ def main(sim, requests, level, only):
 
         plays = {which: played(rotation) for which, rotation in rotations.items()}
         which = max(plays, key=lambda which: better(plays[which]))
+        # Level 60's rotation must do a hundredth more than one written for the level to be taken
+        # over it: at 50 the Fury warrior's led by less with no Bloodthirst in it, which the level
+        # has, and what a stat is worth to that is not what it is worth to the warrior.
+        ours = [name for name in plays if name != "level 60's"]
+        if which == "level 60's" and ours:
+            best = max(ours, key=lambda name: better(plays[name]))
+            if better(plays[which]) < 1.01 * better(plays[best]):
+                which = best
         player["rotation"] = rotations[which]
         stats, weapons = mw.worn(request, items, {}, {})
         # A step as large as at 60 would be most of what a character of the level has.

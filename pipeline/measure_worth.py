@@ -507,6 +507,12 @@ def builds(sim, requests, cli):
         if not worn_set.exists():
             worn_set = sets / f"{gear}.gear.json"
         player["equipment"] = json.loads(worn_set.read_text(encoding="utf-8"))
+        # Slice and Dice is an option of the rotation since 2026-12-15, off in the simulator's test
+        # and on in the site's for whoever has all of Improved Slice and Dice, as these three have.
+        # Left off, the rotation casts no other cooldown either: they wait on Slice and Dice.
+        for variable in player["rotation"].get("valueVariables", ()):
+            if variable["name"] == "Use Slice and Dice":
+                variable["value"] = {"const": {"val": "true"}}
         save(name, request)
 
     # The Elemental shaman's default is its raid set since 2026-12-14: it is measured in the set from
