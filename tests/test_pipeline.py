@@ -18,6 +18,17 @@ class PipelineTest(unittest.TestCase):
         for script in scripts:
             py_compile.compile(str(script), doraise=True)
 
+    def test_an_enchant_is_read_in_either_format_of_the_simulator(self):
+        import build_data
+
+        stats = [0.0] * 40
+        stats[2] = 7
+        old, new = {"stats": stats}, {"unitStats": {"stats": stats}}
+        self.assertEqual(build_data.enchant_stats(new), {"ITEM_MOD_STAMINA_SHORT": 7})
+        self.assertEqual(build_data.enchant_stats(new), build_data.enchant_stats(old))
+        # One that adds no stat says so with nothing at all.
+        self.assertEqual(build_data.enchant_stats({"unitStats": {}}), {})
+
     def test_the_weights_are_read_with_no_character(self):
         import level_weights
 

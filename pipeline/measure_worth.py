@@ -103,7 +103,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_data import STAT_KEY as KEY  # noqa: E402
+from build_data import STAT_KEY as KEY, stats_of  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 # The level measured: measure_levels.py sets another.
@@ -716,10 +716,10 @@ def worn(request, items, suffixes, enchants):
         option = item.get("scalingOptions", {}).get("0", {})
         for stat, value in option.get("stats", {}).items():
             stats[int(stat)] = stats.get(int(stat), 0) + value
-        for stat, share in enumerate(suffixes.get(piece.get("randomSuffix"), {}).get("stats", ())):
+        for stat, share in enumerate(stats_of(suffixes.get(piece.get("randomSuffix"), {}))):
             if share:
                 stats[stat] = stats.get(stat, 0) + int(share * option.get("randPropPoints", 0) / 10000)
-        for stat, value in enumerate(enchants.get(piece.get("enchant"), {}).get("stats", ())):
+        for stat, value in enumerate(stats_of(enchants.get(piece.get("enchant"), {}))):
             if value:
                 stats[stat] = stats.get(stat, 0) + value
         if item.get("weaponSpeed") and option.get("weaponDamageMax"):

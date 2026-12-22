@@ -196,10 +196,16 @@ def sim_database(sim_db):
         return json.load(response)
 
 
+def stats_of(row):
+    """What an enchant or a random suffix of the simulator's database adds, by the simulator's number
+    for the stat. The simulator moved them into "unitStats" on 2026-12-18; an older copy has them bare."""
+    return row.get("unitStats", row).get("stats", ())
+
+
 def enchant_stats(enchant):
     """What an enchant adds, {the addon's name for a stat: how much}. One that is a proc adds nothing."""
     stats = {}
-    for stat, value in enumerate(enchant.get("stats", ())):
+    for stat, value in enumerate(stats_of(enchant)):
         if value and stat in STAT_KEY:
             stats[STAT_KEY[stat]] = stats.get(STAT_KEY[stat], 0) + value
     return stats
@@ -256,6 +262,8 @@ def build(db, sim_db=None):
     crafts = crafted(sim)
     by_recipe, by_spell = recipes(db, sim)
     enchants = {enchant["effectId"]: enchant_stats(enchant) for enchant in database["enchants"]}
+    if not any(enchants.values()):
+        sys.exit("no enchant in the simulator's database adds a stat: has its format changed?")
     unreleased = sorted(item["id"] for item in sim if item.get("phase") != RELEASED)
     # The simulator does not have every piece of a raid. A zone whose drops it does have are all
     # yet to be released is a raid that is: nothing in it is a source.
