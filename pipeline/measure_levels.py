@@ -3,7 +3,7 @@
     python pipeline/measure_levels.py <simulator tree> <requests> <level> [build ...]
 
 The simulator plays one level, the one level_sim.py wrote into the tree before it was built. It is
-bin/wowsimcli-<level>.exe of the tree if there is one, bin/wowsimcli.exe if not. A character of the
+bin/bguserve-<level>.exe of the tree if there is one, bin/bguserve.exe if not. A character of the
 level is made from the spec's level 60 request, which the requests folder has:
 
   - talents: the points the level gives, level - 9, spent as the level 60 build spends them, from
@@ -19,8 +19,8 @@ level is made from the spec's level 60 request, which the requests folder has:
     two minutes at 50. What is killed on the way to 60 dies sooner than a boss does.
 
 Everything else is measured as measure_worth.py measures at 60, by its `weigh`: mana as the mean of
-running out and never running out, a weight as the slope over several amounts of the stat, on three
-seeds. Hit and expertise are measured from none on the gear upward, the weight of the first points,
+running out and never running out, a weight as the slope over several amounts of the stat, on as many
+blocks of fights as it takes to be sure of it. Hit and expertise are measured from none on the gear upward, the weight of the first points,
 which is what Weights.lua takes a weight below 60 to be.
 
 It prints what measure_worth.py prints at 60: each stat's weight in the spec's unit, how sure that
@@ -426,7 +426,7 @@ def main(sim, requests, level, only):
     sim, requests, level = Path(sim), Path(requests), int(level)
     mw.LEVEL = level
     mw.count_pseudo_stats(sim)
-    cli = next(path for path in (sim / "bin" / f"wowsimcli-{level}.exe", sim / "bin" / "wowsimcli.exe") if path.exists())
+    cli = mw.simulator(sim, level)
     items, _, _ = mw.database(sim)
     from lupa import lua51
     lua = lua51.LuaRuntime(unpack_returned_tuples=True)

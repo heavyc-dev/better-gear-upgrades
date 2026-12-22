@@ -1,7 +1,7 @@
 name: Simulator
 
 # The Go this repository adds to the wowsims/forever simulator, pipeline/sim:
-# that it still builds into the simulator the healers are measured on, and that
+# that it still builds into the simulator everything is measured on, and that
 # its test runs there. Only when those files change, or by hand: it needs the
 # simulator's own repository, and nothing the addon ships depends on it.
 on:
@@ -17,12 +17,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # The head of wowsims/forever's pull request 1323 as the healers were
-      # measured on it: see the simulator's README beside the pipeline's notes.
+      # The commit of wowsims/forever that Weights.lua was measured on.
       - uses: actions/checkout@v4
         with:
           repository: wowsims/forever
-          ref: 4e4f18bd293d62b71ce20b1dba71459671d71080
+          ref: 90ac6342980a6248278ad1833b285864d84d47f9
           path: sim
       - uses: actions/setup-python@v5
         with:
@@ -38,11 +37,14 @@ jobs:
         run: |
           go install google.golang.org/protobuf/cmd/protoc-gen-go
           protoc -I=./proto --go_opt=Mgoogle/protobuf/descriptor.proto=google.golang.org/protobuf/types/descriptorpb --go_out=./sim/core ./proto/*.proto
-      - name: Add the druid's heals and the test
+      - name: Add the druid's heals, the program that plays the fights and the test
         run: |
           python pipeline/measure_worth.py --patch sim
           mkdir -p sim/sim/bgu
           cp pipeline/sim/levels_test.go sim/sim/bgu/
-      - name: Run it
+      - name: Build the program that plays the fights
+        working-directory: sim
+        run: go build --tags=with_db -o bin/ ./cmd/bguserve
+      - name: Run the test
         working-directory: sim
         run: go test --tags=with_db ./sim/bgu -run TestBGULevels -count=1

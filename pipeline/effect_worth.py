@@ -13,9 +13,11 @@ one, and each damage build that could wear it, in the situation measure_worth.py
     effect  = with / without - 1, the share of the build's damage the effect alone adds
 
 and the effect is worth that share over the share a point of the spec's own stat adds: as many
-points of it. It is measured on one seed first, and on all of them where that finds a fifth of a
-percent or more. It is kept where the seeds agree it is there, three times further from nothing
-than they lie apart, and adds a seventh of a percent or more. An effect the simulator does not
+points of it. An effect the simulator does not play changes nothing at all, which one block of fights
+says. Any other is measured on three, on six where those find a tenth of a percent or more, and then
+on more until it is sure to a fiftieth of a percent, or to a thirtieth of itself. It is kept where the
+blocks agree it is there, three times further from nothing than they lie apart, and adds a seventh of
+a percent or more. An effect the simulator does not
 play, or does not use, measures as nothing and is not kept: the addon goes on saying nothing of it.
 
 Not measured: weapons, whose effect cannot be told from their damage this way; tanks and healers;
@@ -40,7 +42,8 @@ WEAPON_TYPES = (13, 14)
 # The heaviest armor each class wears at 60, and the game's number for the class.
 CLASSES = {"WARRIOR": (4, 1), "PALADIN": (4, 2), "HUNTER": (3, 3), "ROGUE": (2, 4), "PRIEST": (1, 5), "SHAMAN": (3, 7),
            "MAGE": (1, 8), "WARLOCK": (1, 9), "DRUID": (2, 11)}
-FIRST, KEPT, TIMES = 0.002, 0.0015, 3
+FIRST, KEPT, TIMES = 0.001, 0.0015, 3
+NOTHING, SURE, SURE_SHARE = 0.000001, 0.0002, 1 / 30
 
 
 def offered():
@@ -51,7 +54,8 @@ def offered():
 
 
 def pieces(items):
-    return sorted((item for item in items.values() if item["id"] in offered() and item.get("itemEffects")
+    has = offered()
+    return sorted((item for item in items.values() if item["id"] in has and item.get("itemEffects")
                    and item.get("type") and item["type"] not in WEAPON_TYPES and "0" in item.get("scalingOptions", {})),
                   key=lambda item: item["id"])
 
@@ -64,7 +68,7 @@ def wears(cls, item):
 def measure(sim, requests, only):
     sim, requests = Path(sim), Path(requests)
     mw.count_pseudo_stats(sim)
-    cli = next(path for path in (sim / "bin" / "wowsimcli.exe", sim / "bin" / "wowsimcli") if path.exists())
+    cli = mw.simulator(sim)
     items, _, _ = mw.database(sim)
     kept = requests.parent / "effects.json"
     found = json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else {}
@@ -85,12 +89,17 @@ def measure(sim, requests, only):
             return mw.dps(cli, with_it, None, seed) / mw.dps(cli, without, ml.piece_stats(item), seed) - 1
 
         def effect(item):
-            if abs(shares(item, mw.SEEDS[0])) < FIRST:
+            each = [shares(item, mw.SEEDS[0])]
+            if abs(each[0]) < NOTHING:
                 return None
-            each = [shares(item, seed) for seed in mw.SEEDS]
-            mean = sum(each) / len(each)
-            error = (sum((one - mean) ** 2 for one in each) / (len(each) - 1) / len(each)) ** 0.5
-            return (item, mean, error)
+            each += [shares(item, seed) for seed in mw.SEEDS[1:3]]
+            if abs(mw.mean(each)) < FIRST:
+                return None
+            for seed in mw.SEEDS[3:]:
+                each.append(shares(item, seed))
+                if len(each) >= mw.FEWEST and mw.error_of(each) <= max(SURE, SURE_SHARE * abs(mw.mean(each))):
+                    break
+            return (item, mw.mean(each), mw.error_of(each))
 
         worn = [item for item in pieces(items) if wears(cls, item) and item["id"] not in on]
         with ThreadPoolExecutor(mw.WORKERS) as pool:
