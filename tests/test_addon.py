@@ -1702,8 +1702,8 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(gain(99261, "WARLOCK", 9, [0, 5, 0]), "Demonology upgrade +17%")
         # A Fire mage with the Frost points for Frostfire Bolt has three times the use for haste:
         # 24 of 75, and 78 of 47.6.
-        self.assertEqual(gain(99260, "MAGE", 8, [0, 20, 3]), "Fire upgrade +12%")
-        self.assertEqual(gain(99260, "MAGE", 8, [0, 20, 15]), "Fire upgrade +27%")
+        self.assertEqual(gain(99260, "MAGE", 8, [0, 20, 3]), "Fire upgrade +11%")
+        self.assertEqual(gain(99260, "MAGE", 8, [0, 20, 15]), "Fire upgrade +25%")
 
     def test_hit_past_the_cap_is_worth_nothing(self):
         self.boot(level=60)

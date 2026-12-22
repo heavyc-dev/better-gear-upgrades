@@ -155,13 +155,13 @@ local ENHANCEMENT = { AP = 1, STR = 2, AGI = 1.49, INT = 2.8, DMG = 1.98, FIRE =
     HIT = 6.57, CRIT = 3.09, HASTE = 2.22, EXP = 4.45, MDPS = 13.96, STA = 0.6, ARMOR = 0.02 }
 local RESTORATION_SHAMAN = { HEAL = 1, SCRIT = 0.54, HASTE = 1.11, INT = 0.74, SPI = 0.4, MP5 = 1.3, STA = 0.15 }
 
-local ARCANE_MAGE = { DMG = 1, ARCANE = 0.88, FIRE = 0.12, PIERCE = 2.16, SHIT = 1.33, SCRIT = 0.59, HASTE = 0.85,
-    INT = 1.01, SPI = 0.9, MP5 = 1.04, STA = 0.1, RDPS = 1 }
-local FIRE_MAGE = { DMG = 1, ARCANE = 0.12, FIRE = 0.88, PIERCE = 1.71, SHIT = 1.32, SCRIT = 0.65, HASTE = 0.42,
-    INT = 0.58, SPI = 0.57, MP5 = 1.08, STA = 0.1, RDPS = 1 }
+local ARCANE_MAGE = { DMG = 1, ARCANE = 0.88, FIRE = 0.12, PIERCE = 2.24, SHIT = 1.39, SCRIT = 0.6, HASTE = 0.84,
+    INT = 1.04, SPI = 0.96, MP5 = 1.07, STA = 0.1, RDPS = 1 }
+local FIRE_MAGE = { DMG = 1, ARCANE = 0.12, FIRE = 0.88, PIERCE = 1.82, SHIT = 1.4, SCRIT = 0.67, HASTE = 0.44,
+    INT = 0.6, SPI = 0.6, MP5 = 1.13, STA = 0.1, RDPS = 1 }
 -- A Fire mage with the Frost talents for Frostfire Bolt: haste is worth half as much again as it is to the other.
-local FROSTFIRE_MAGE = { DMG = 1, FIRE = 1, PIERCE = 2.2, SHIT = 1.18, SCRIT = 0.66, HASTE = 0.64, INT = 0.4,
-    SPI = 0.37, MP5 = 0.78, STA = 0.1, RDPS = 1 }
+local FROSTFIRE_MAGE = { DMG = 1, FIRE = 1, PIERCE = 2.28, SHIT = 1.18, SCRIT = 0.66, HASTE = 0.65, INT = 0.41,
+    SPI = 0.37, MP5 = 0.8, STA = 0.1, RDPS = 1 }
 local FROST_MAGE = { DMG = 1, FROST = 1, PIERCE = 1.97, SHIT = 1.09, SCRIT = 0.49, HASTE = 0.71, INT = 0.47,
     SPI = 0.66, MP5 = 1.07, STA = 0.1, RDPS = 1 }
 -- More stamina than other casters by hand: health is a warlock's mana.
@@ -228,7 +228,7 @@ local BASE = {
     [ASSASSINATION] = 1200, [COMBAT] = 485, [SUBTLETY] = 730,
     [DISCIPLINE] = 1215, [HOLY] = 680, [SHADOW] = 570,
     [ELEMENTAL] = 375, [ENHANCEMENT] = 1555, [RESTORATION_SHAMAN] = 955,
-    [ARCANE_MAGE] = 410, [FIRE_MAGE] = 340, [FROSTFIRE_MAGE] = 235, [FROST_MAGE] = 310,
+    [ARCANE_MAGE] = 480, [FIRE_MAGE] = 385, [FROSTFIRE_MAGE] = 260, [FROST_MAGE] = 310,
     [AFFLICTION] = 210, [AFFLICTION_WRACK] = 195, [DEMONOLOGY] = 270, [DEMONOLOGY_FIRE] = 285, [DEMONOLOGY_SHADOW] = 250, [DESTRUCTION] = 255,
     [BALANCE] = 200, [FERAL] = 1175, [FERAL_BEAR] = 255, [RESTORATION_DRUID] = 1900,
 }
@@ -450,22 +450,22 @@ local LEVELS = {
         { 50, 638, { HEAL = 1, SCRIT = 0.31, HASTE = 0.87, INT = 0.53, SPI = 0.33, MP5 = 1.06 } },
     },
     [ARCANE_MAGE] = {
-        { 20, 120, { DMG = 1, ARCANE = 1, FIRE = 0, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 0.73, SHIT = 0.18, SCRIT = 0.06, HASTE = 0, INT = 0.03, SPI = 0, MP5 = 0 } },
-        { 30, 218, { DMG = 1, ARCANE = 0.85, FIRE = 0.15, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.11, SHIT = 0.38, SCRIT = 0.12, HASTE = 0.23, INT = 0.63, SPI = 0.09, MP5 = 0.12 } },
-        { 40, 324, { DMG = 1, ARCANE = 0.88, FIRE = 0.12, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.17, SHIT = 0.45, SCRIT = 0.29, HASTE = 0.69, INT = 0.8, SPI = 0.09, MP5 = 0.13 } },
-        { 50, 442, { DMG = 1, ARCANE = 0.87, FIRE = 0.13, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.36, SHIT = 0.63, SCRIT = 0.37, HASTE = 0.77, INT = 0.93, SPI = 0.31, MP5 = 0.43 } },
+        { 20, 134, { DMG = 1, ARCANE = 1, FIRE = 0, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 0.79, SHIT = 0.19, SCRIT = 0.07, HASTE = 0, INT = 0.03, SPI = 0, MP5 = 0 } },
+        { 30, 241, { DMG = 1, ARCANE = 0.85, FIRE = 0.15, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.18, SHIT = 0.4, SCRIT = 0.13, HASTE = 0.24, INT = 0.65, SPI = 0.1, MP5 = 0.14 } },
+        { 40, 361, { DMG = 1, ARCANE = 0.88, FIRE = 0.12, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.26, SHIT = 0.45, SCRIT = 0.31, HASTE = 0.75, INT = 0.82, SPI = 0.1, MP5 = 0.14 } },
+        { 50, 497, { DMG = 1, ARCANE = 0.87, FIRE = 0.13, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.48, SHIT = 0.69, SCRIT = 0.4, HASTE = 0.79, INT = 0.95, SPI = 0.33, MP5 = 0.46 } },
     },
     [FIRE_MAGE] = {
-        { 20, 99, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 0.76, SHIT = 0.15, SCRIT = 0.06, HASTE = 0.16, INT = 0.03, SPI = 0, MP5 = 0 } },
-        { 30, 191, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.04, SHIT = 0.3, SCRIT = 0.19, HASTE = 0.12, INT = 0.07, SPI = 0, MP5 = 0 } },
-        { 40, 284, { DMG = 1, ARCANE = 0.29, FIRE = 0.71, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.32, SHIT = 0.51, SCRIT = 0.28, HASTE = 0.09, INT = 0.24, SPI = 0.11, MP5 = 0.14 } },
-        { 50, 376, { DMG = 1, ARCANE = 0.29, FIRE = 0.71, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.05, SHIT = 0.66, SCRIT = 0.33, HASTE = 0.21, INT = 0.34, SPI = 0.15, MP5 = 0.37 }, 0.29 },
+        { 20, 110, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 0.82, SHIT = 0.17, SCRIT = 0.07, HASTE = 0.17, INT = 0.03, SPI = 0, MP5 = 0 } },
+        { 30, 213, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.12, SHIT = 0.32, SCRIT = 0.2, HASTE = 0.14, INT = 0.07, SPI = 0, MP5 = 0 } },
+        { 40, 314, { DMG = 1, ARCANE = 0.29, FIRE = 0.71, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.4, SHIT = 0.54, SCRIT = 0.29, HASTE = 0.1, INT = 0.26, SPI = 0.12, MP5 = 0.15 } },
+        { 50, 416, { DMG = 1, ARCANE = 0.29, FIRE = 0.71, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.14, SHIT = 0.71, SCRIT = 0.37, HASTE = 0.22, INT = 0.38, SPI = 0.17, MP5 = 0.4 }, 0.3 },
     },
     [FROSTFIRE_MAGE] = {
-        { 20, 99, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 0.79, SHIT = 0.16, SCRIT = 0.07, HASTE = 0.17, INT = 0.03, SPI = 0, MP5 = 0 } },
-        { 30, 192, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.06, SHIT = 0.31, SCRIT = 0.19, HASTE = 0.23, INT = 0.07, SPI = 0, MP5 = 0 } },
-        { 40, 209, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.11, SHIT = 0.42, SCRIT = 0.29, HASTE = 0.28, INT = 0.16, SPI = 0.05, MP5 = 0.05 } },
-        { 50, 286, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.03, SHIT = 0.8, SCRIT = 0.43, HASTE = 0.34, INT = 0.49, SPI = 0.12, MP5 = 0.36 } },
+        { 20, 110, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 0.85, SHIT = 0.17, SCRIT = 0.07, HASTE = 0.18, INT = 0.03, SPI = 0, MP5 = 0 } },
+        { 30, 213, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.14, SHIT = 0.33, SCRIT = 0.2, HASTE = 0.02, INT = 0.07, SPI = 0, MP5 = 0 } },
+        { 40, 307, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.24, SHIT = 0.45, SCRIT = 0.29, HASTE = 0.04, INT = 0.26, SPI = 0.04, MP5 = 0.07 } },
+        { 50, 304, { DMG = 1, ARCANE = 0, FIRE = 1, FROST = 0, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 1.06, SHIT = 0.81, SCRIT = 0.45, HASTE = 0.35, INT = 0.51, SPI = 0.13, MP5 = 0.38 } },
     },
     [FROST_MAGE] = {
         { 20, 93, { DMG = 1, ARCANE = 0, FIRE = 0, FROST = 1, HOLY = 0, NATURE = 0, SHADOW = 0, PIERCE = 0.74, SHIT = 0, SCRIT = 0.08, HASTE = 0.17, INT = 0.04, SPI = 0, MP5 = 0 } },
@@ -557,9 +557,9 @@ local EFFECTS = {
     [SHADOW] = { [10455] = 12.5, [10725] = 17.3, [11819] = 51.4, [13965] = 6.2, [16022] = 20.3, [18371] = 41.6, [19288] = 15.3, [22268] = 8.7, [219345] = 4.8, [270226] = 5.1, [272439] = 4.1, [280032] = 11.8 },
     [ELEMENTAL] = { [744] = 3.3, [8348] = 4.1, [10455] = 11.1, [10725] = 15.3, [11819] = 19.5, [13171] = 6.3, [13382] = 5.6, [13965] = 5.4, [13968] = 15.9, [16022] = 23.8, [18371] = 18.8, [19288] = 15.3, [22268] = 10.2, [219345] = 5.2, [260205] = 6, [272439] = 1.7, [274759] = 3.3, [274760] = 4.4, [280032] = 7.9 },
     [ENHANCEMENT] = { [744] = 18.4, [7284] = 27.9, [8348] = 18.9, [10455] = 40.9, [10725] = 149.5, [11815] = 29.7, [11819] = 26.7, [12632] = 20.8, [13171] = 22.8, [13382] = 21.9, [13968] = 11.3, [16022] = 106, [18371] = 17.2, [19288] = 9.9, [19289] = 97.8, [219345] = 18.4, [260205] = 96.8, [274759] = 10.1, [274760] = 11.9, [280032] = 46.3 },
-    [ARCANE_MAGE] = { [744] = 5.2, [10455] = 10.1, [10725] = 17.9, [11819] = 11.1, [13171] = 5.4, [13382] = 6.8, [13965] = 2.8, [16022] = 27.9, [18371] = 9.7, [19288] = 30.2, [219345] = 2.6, [260205] = 10.9, [280032] = 8.8 },
-    [FIRE_MAGE] = { [744] = 4.1, [10455] = 11, [10725] = 13.5, [11819] = 12.5, [13171] = 6.6, [13382] = 6.1, [13965] = 3.8, [14134] = 2.8, [16022] = 68.4, [18371] = 16.7, [19288] = 17, [219345] = 4, [260205] = 7.2, [274759] = 2.8, [274760] = 4.4, [280032] = 9.9 },
-    [FROSTFIRE_MAGE] = { [744] = 4.1, [10455] = 11.3, [10725] = 14.8, [11819] = 9, [13171] = 7.2, [13382] = 6.7, [13965] = 6.1, [16022] = 84.2, [18371] = 15.3, [19288] = 7.3, [219345] = 5.8, [260205] = 5.5, [272438] = 2.8, [274759] = 3.9, [274760] = 5, [280032] = 7.8 },
+    [ARCANE_MAGE] = { [744] = 4.5, [10455] = 11.7, [10725] = 18.5, [11819] = 11.7, [13171] = 6, [13382] = 6, [13965] = 4, [14134] = 2.9, [16022] = 27.7, [18371] = 11.3, [19288] = 30.6, [219345] = 3.7, [260205] = 11.1, [274759] = 2.3, [274760] = 3.3, [280032] = 9.5 },
+    [FIRE_MAGE] = { [744] = 4, [10455] = 10, [10725] = 13.9, [11819] = 13.4, [13171] = 6, [13382] = 5.9, [16022] = 69.6, [18371] = 17, [19288] = 18.6, [219345] = 3.9, [260205] = 6.9, [280032] = 9.1 },
+    [FROSTFIRE_MAGE] = { [744] = 4.4, [10455] = 10.8, [10725] = 13.8, [11819] = 8.8, [13171] = 6.7, [13382] = 6.1, [13965] = 5.8, [16022] = 84.6, [18371] = 15.8, [19288] = 6.7, [219345] = 5.5, [260205] = 5.6, [272438] = 2.6, [272439] = 1.7, [274759] = 3.6, [274760] = 5.1, [280032] = 7.4 },
     [FROST_MAGE] = { [744] = 3.4, [10455] = 11.5, [10725] = 14.5, [11819] = 15.5, [13171] = 4.8, [13965] = 3.6, [16022] = 17.5, [18371] = 22.2, [19288] = 11.3, [219345] = 5.2, [249469] = 3.1, [260205] = 5.6, [274760] = 4.6, [280032] = 4.3 },
     [AFFLICTION] = { [10455] = 7.9, [10725] = 12.9, [11819] = 2, [16022] = 18.1, [22268] = 10.1, [219345] = 2.4, [260205] = 4, [274760] = 2.9, [280032] = 10.5 },
     [AFFLICTION_WRACK] = { [10455] = 5.8, [10725] = 9.7, [11819] = 1.9, [13965] = 2.1, [13968] = 9.7, [16022] = 10.8, [22268] = 6.6, [219345] = 2.3, [280032] = 11.2 },
