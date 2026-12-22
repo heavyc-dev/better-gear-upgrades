@@ -128,7 +128,10 @@ local function PieceLines(tooltip, link, data, made, worn)
     -- it is: with only upgrades said, the gear kept for the second spec read
     -- as a downgrade for the one played and as nothing for its own.
     local held = ns.Holds(link)
-    local second, secondGain = ns.CompareSecond(link, level, held)
+    -- One offered, or seen when all the player has of it are worn, is another
+    -- of the piece, as it is for the spec played.
+    local another = made or (not worn and ns.OnlyWorn(link))
+    local second, secondGain = ns.CompareSecond(link, level, held, another)
     if second and not secondGain then
         -- Only of a piece kept in bags or bank. What is worn is so often the
         -- best a hybrid holds for both specs that it would be said on every slot.

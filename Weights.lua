@@ -638,7 +638,7 @@ local WEAPONS = {
     SHAMAN = { 0, 1, 4, 5, 10, 13, 15 },
     MAGE = { 7, 10, 15, 19 },
     WARLOCK = { 7, 10, 15, 19 },
-    DRUID = { 4, 5, 10, 13, 15 },
+    DRUID = { 4, 5, 6, 10, 13, 15 },
 }
 for class, list in pairs(WEAPONS) do
     local set = {}

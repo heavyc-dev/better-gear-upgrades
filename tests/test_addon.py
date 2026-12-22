@@ -1370,6 +1370,60 @@ class AddonTest(unittest.TestCase):
         self.w.health, self.w.plus = 5800, 110
         self.assertEqual(self.w.hoverItem(99051), "Protection upgrade +1.5%")
 
+    def test_a_druid_hears_of_a_polearm(self):
+        self.boot(level=60, **{"class": "DRUID", "classID": 11})
+        self.w.spent = self.lua.table_from([0, 31, 0])
+        self.item(99500, name="Old Staff", stats={DPS: 30.0}, loc="INVTYPE_2HWEAPON", **{"class": 2, "sub": 10})
+        self.item(99501, name="Glaive", stats={DPS: 60.0, AGI: 40}, loc="INVTYPE_2HWEAPON", **{"class": 2, "sub": 6})
+        self.equip(s16=99500)
+        self.assertRegex(self.w.hoverItem(99501), r"^Feral upgrade \+")
+
+    def test_another_of_a_ring_worn_is_an_upgrade_for_the_second_spec_too(self):
+        self.boot()
+        self.w.spent = self.lua.table_from([10, 0, 0])
+        self.ns.DB().second = 3
+        self.item(99510, name="Fine Ring", stats={AGI: 40}, loc="INVTYPE_FINGER", **{"class": 4, "sub": 0})
+        self.equip(s11=99510, s12=99004)
+        self.assertIn("Survival upgrade +", self.w.hoverItem(99510))
+        self.assertIn("Survival +", self.w.roll(99510))
+        # The one worn says nothing of itself.
+        self.assertEqual(self.w.hoverWorn(11), "")
+        # One in the bags is the best held, not another of it.
+        self.equip(s11=99005)
+        self.w.bags[99510] = 1
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertIn("Survival: best you hold", self.w.hoverItem(99510))
+        # One of a kind cannot be worn twice.
+        self.w.bags[99510] = None
+        self.item(99511, name="Lone Ring", stats={AGI: 40}, loc="INVTYPE_FINGER", unique=True, **{"class": 4, "sub": 0})
+        self.equip(s11=99511)
+        self.w.fire("PLAYER_EQUIPMENT_CHANGED")
+        self.assertEqual(self.w.hoverItem(99511), "")
+
+    def test_a_quest_done_while_its_rewards_are_listed_again_is_not_offered(self):
+        self.boot(stuckClock=True)
+        # A clock that moves only when it is looked at, and not while it is stuck.
+        self.lua.execute("""world.clock = 0; GetTimePreciseSec = function()
+            world.clock = world.clock + (world.stuckClock and 0 or 0.005) return world.clock end""")
+        self.reload("Upgrades.lua")
+        ids = range(98000, 98070)
+        for i in ids:
+            self.item(i, name=f"Chest {i}", stats={AGI: i - 97990}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.ns["items"] = self.lua.table_from({19: ";".join(f"{i}:Q219" for i in ids)})
+        self.ns.ResetCandidates()
+        self.equip(s5=99001)
+        self.assertEqual(len(self.ns.SlotUpgrades(5)[0]), 70)
+        # A kill has the list made again, and the frame's time runs out part way.
+        self.w.fire("UPDATE_FACTION")
+        self.w.stuckClock, self.w.now = False, 1
+        self.assertTrue(self.ns.SlotUpgrades(5)[1])
+        self.w.completed[219] = True
+        self.w.fire("QUEST_LOG_UPDATE")
+        self.w.stuckClock, self.w.now = True, 2
+        upgrades, loading = self.ns.SlotUpgrades(5)
+        self.assertFalse(loading)
+        self.assertEqual(len(upgrades), 0)
+
     def test_a_druid_can_be_scored_as_a_bear(self):
         # Talents do not tell a bear from a cat: the tree is scored as a cat until the player says.
         self.boot(**{"class": "DRUID", "classID": 11})

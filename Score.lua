@@ -1047,13 +1047,15 @@ end
 
 -- How much better `item` is for the second spec than the best the player
 -- holds for it.
---   name, text = ns.CompareSecond(item [, level [, held]])
+--   name, text = ns.CompareSecond(item [, level [, held [, another]]])
 -- name is the spec's and text the gain, as ns.GainText.
 -- Nil when no second spec is chosen, it is the one already scored, or the
 -- item is no upgrade for it. `level` as for ns.Compare. With `held`, for a
 -- piece the player holds, a loss is answered too, as "-3%", and the piece
--- that is itself the best held for its slot with the name and no text.
-function ns.CompareSecond(item, level, held)
+-- that is itself the best held for its slot with the name and no text. With
+-- `another`, the item is one more of the piece than the player holds, as one
+-- offered is: it may be an upgrade for the other ring, trinket or hand.
+function ns.CompareSecond(item, level, held, another)
     local name = ns.SecondSpec()
     if not name then return nil end
     local text, best = ns.AsSecond(function()
@@ -1068,7 +1070,11 @@ function ns.CompareSecond(item, level, held)
             for _, link in ipairs(ns.Held()) do
                 if Piece(link) == piece then copies = copies - 1 end
             end
-            if copies >= 0 then return nil, true end
+            if copies >= 0 then
+                local gain = another and ns.Compare(item, nil, level)
+                if gain and gain > 0 then return ns.GainText(gain) end
+                return nil, true
+            end
         end
         local gain = ns.Compare(item, nil, level, held)
         if gain then return ns.GainText(gain) end

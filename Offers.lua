@@ -68,7 +68,7 @@ local function Judge(link, second)
     end
     -- For the second spec too, where that is asked for: "Protection +5%".
     local spec, also
-    if second then spec, also = ns.CompareSecond(link, level) end
+    if second then spec, also = ns.CompareSecond(link, level, nil, true) end
     if also and also:sub(1, 1) ~= "-" then
         text = text and ALSO_FOR:format(text, spec, also) or ONLY_FOR:format(spec, also)
     end

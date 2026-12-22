@@ -135,6 +135,20 @@ function ns.Holds(link)
     return false
 end
 
+-- Whether every one of this very piece the player holds is worn: one seen
+-- anywhere but in its slot is then another of it.
+function ns.OnlyWorn(link)
+    local piece, spare = ns.Piece(link), 0
+    for _, other in ipairs(ns.Held()) do
+        if ns.Piece(other) == piece then spare = spare + 1 end
+    end
+    for slot = 1, LAST_GEAR_SLOT do
+        local other = slot ~= SHIRT and GetInventoryItemLink("player", slot)
+        if other and ns.Piece(other) == piece then spare = spare - 1 end
+    end
+    return spare <= 0
+end
+
 function ns.ForgetHeld()
     held = nil
 end

@@ -1261,8 +1261,9 @@ function ns.ResetStanding()
             if scope == "pair" then
                 wipe(cache)
             else
-                -- What each piece gains stands: see ns.SlotUpgrades.
-                for _, state in pairs(cache) do state.stale = true end
+                -- What each piece gains stands: see ns.SlotUpgrades. A listing
+                -- under way starts again: what it has listed is stale too.
+                for _, state in pairs(cache) do state.stale, state.relist = true, nil end
             end
         end
     end
