@@ -772,6 +772,14 @@ LibQuestieDB = {
         [90001] = { name = "Second", requiredLevel = 11, preQuestSingle = { 90000 } },
         [90002] = { name = "The Last Vest", requiredLevel = 14, requiredRaces = 77, zoneOrSort = 0,
             startedBy = { { 90010 } }, preQuestGroup = { 90001 } },
+        -- For both by its races. The first comes after an Alliance quest alone, the second after a
+        -- quest of either side, and in the third's group the Horde has a quest that stands in.
+        [90003] = { name = "Theirs", requiredLevel = 9, preQuestSingle = { 90004 } },
+        [90004] = { name = "Alliance", requiredRaces = 77, exclusiveTo = { 90005 } },
+        [90005] = { name = "Horde", requiredRaces = 178, exclusiveTo = { 90004 } },
+        [90006] = { name = "Either", preQuestSingle = { 90004, 90005 }, requiredSkill = { 164, 275 } },
+        [90007] = { name = "Group", preQuestGroup = { 90004, 90000 }, requiredMinRep = { 529, 9000 } },
+        [90008] = { name = "Behind", preQuestSingle = { 90003 } },
     }),
     Npc = entity({
         [639] = { name = "Edwin der Echte", zoneID = 1581, minLevel = 20 },
@@ -1420,7 +1428,7 @@ class AddonTest(unittest.TestCase):
         self.w.completed[219] = True
         self.w.fire("QUEST_LOG_UPDATE")
         self.w.stuckClock, self.w.now = True, 2
-        upgrades, loading = self.ns.SlotUpgrades(5)
+        upgrades, loading, _ = self.ns.SlotUpgrades(5)
         self.assertFalse(loading)
         self.assertEqual(len(upgrades), 0)
 
@@ -3277,9 +3285,11 @@ class AddonTest(unittest.TestCase):
         self.assertEqual(missing, 0)
         # No quest's chain has a quest of the other faction in it.
         quests = {quest: row.split("^") for quest, row in self.ns.quests.items()}
-        crossed = [quest for quest, row in quests.items() if row[2]
-                   for before in filter(None, row[5].split(","))
-                   if int(before) in quests and quests[int(before)][2] not in ("", row[2])]
+        crossed = [quest for quest, row in quests.items()
+                   # One chain for both sides, or the Alliance's and the Horde's.
+                   for side, chain in zip(row[2] or "AH", (row[5].split("/") * 2)[:len(row[2] or "AH")])
+                   for before in filter(None, chain.split(","))
+                   if int(before) in quests and quests[int(before)][2] not in ("", side)]
         self.assertEqual(crossed, [])
         # 117 Tough Jerky: food has a vendor too, but it is not gear.
         self.assertNotRegex(self.ns["items"][1], r"(^|;)117:")
@@ -3320,6 +3330,101 @@ class AddonTest(unittest.TestCase):
         self.equip(s16=2140)
         self.assertEqual(self.w.hoverSlot(16), "")
 
+    # Quests of one side, and what a quest or a piece asks ----------------------
+
+    def with_quest(self, row, **world):
+        """A chest of 40 agility at 19 from quest 219, the quest's row in the data being this one."""
+        self.boot(**world)
+        self.ns.quests[219] = row
+        self.item(1275, name="Deputy Chain Coat", req=19, stats={AGI: 40}, loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.ns["items"] = self.lua.table_from({19: "1275:Q219"})
+        self.ns.ResetCandidates()
+
+    def test_a_quest_open_to_both_sides_counts_the_chain_of_the_players_own(self):
+        # 1370 Stealing Supplies: the Alliance comes to it by two quests, the Horde by one.
+        self.boot()
+        self.assertEqual(self.ns.quests[1370].split("^")[5], "1382,1384/1368")
+        for side, chain in ("Alliance", 3), ("Horde", 2):
+            self.with_quest("Supplies^1^^0^15^1382,1384/1368", faction=side)
+            self.assertIn(f"(chain of {chain}, {chain} left)", self.w.hoverSlot(5))
+
+    def test_a_quest_that_asks_a_profession_is_offered_to_those_who_have_it(self):
+        # 5124 Fiery Plate Gauntlets asks for blacksmithing, 866 Root Samples for herbalism.
+        self.boot()
+        self.assertEqual(self.ns.quests[5124].split("^")[6], "164")
+        self.assertEqual(self.ns.quests[866].split("^")[6], "182")
+        self.with_quest("Gauntlets^1^^0^15^^164^")
+        self.assertEqual(self.w.hoverSlot(5), "")
+        self.w.known[2018] = True
+        self.w.fire("SKILL_LINES_CHANGED")
+        self.assertIn("Quest: Gauntlets", self.w.hoverSlot(5))
+        # One that makes no gear is known by its skill line.
+        self.with_quest("Roots^1^^0^15^^182^")
+        self.assertEqual(self.w.hoverSlot(5), "")
+        self.lua.execute("""C_SkillInfo = { GetSkillLineInfoByID = function(id)
+            return id == 182 and { skillID = 182, name = "Herbalism", rank = 1 } or nil end }""")
+        self.w.fire("SKILL_LINES_CHANGED")
+        self.assertIn("Quest: Roots", self.w.hoverSlot(5))
+
+    def test_gear_that_asks_a_standing_not_earned_is_listed_and_says_so(self):
+        self.boot()
+        self.equip(s5=99001)
+        self.item(872, name="Rockslicer", req=15, stats={AGI: 30}, requires="Requires Stormwind - Honored",
+                  loc="INVTYPE_CHEST", **{"class": 4, "sub": 2})
+        self.open_panel()
+        rows = self.w.panelRows().split("\n")
+        self.assertEqual(rows[0], "# Chest")
+        # It comes where its gain puts it, and takes no place from gear to be had.
+        self.assertRegex(rows[1], r"^Rockslicer .*Requires Stormwind - Honored - ")
+        self.assertRegex(rows[2], r"^Blackened Defias Armor .*Drop: Edwin VanCleef")
+        # The advice for the slot is what can be had, and so is a route.
+        self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Blackened Defias Armor"))
+        route = [upgrade[5] for upgrade in self.ns.Route()[0].values()]
+        self.assertIn("Blackened Defias Armor", route)
+        self.assertNotIn("Rockslicer", route)
+        # By location it is listed too, and adds nothing to what a place is worth.
+        places = list(self.ns.UpgradesByPlace()[0].values())
+        self.assertEqual([(u[5], u.standing) for u in places if u[5] == "Rockslicer"],
+                         [("Rockslicer", "Requires Stormwind - Honored")])
+        self.assertNotEqual(places[0][5], "Rockslicer")
+        self.assertEqual({u[5]: u.lesser for u in self.ns.BestPlace()[0].values() if u[5] != "Cruel Barb"},
+                         {"Rockslicer": True, "Blackened Defias Armor": None})
+        # Its tooltip says what it will gain, as it does of a level yet to be reached.
+        self.assertIn("upgrade +", self.w.hoverItem(872))
+        # Once earned it is gear like any other.
+        self.w["items"][872]["met"] = True
+        self.w.fire("UPDATE_FACTION")
+        self.w.runTimers()
+        self.assertNotIn("Requires", self.w.panelRows())
+        self.assertTrue(self.w.hoverSlot(5).startswith("Next upgrade: Rockslicer"))
+
+    def test_a_quest_that_asks_a_standing_not_earned_says_so(self):
+        # 9034 Dreadnaught Breastplate asks to be honored with the Argent Dawn.
+        self.boot()
+        self.assertEqual(self.ns.quests[9034].split("^")[7], "529:9000")
+        self.with_quest("Cloth^1^^0^15^^^576:9000")
+        self.lua.execute("""world.standing = 8999
+            C_Reputation = { GetFactionDataByID = function(id)
+                return id == 576 and { name = "Timbermaw Hold", currentStanding = world.standing } or nil end }""")
+        self.open_panel()
+        self.assertIn("Requires Timbermaw Hold - Honored - Quest: Cloth", self.w.panelRows())
+        self.assertEqual(self.w.hoverSlot(5), "")
+        # Already in the log, it asks nothing more.
+        self.w.log[219] = "under way"
+        self.w.fire("QUEST_LOG_UPDATE")
+        self.assertIn("(in your log)", self.w.hoverSlot(5))
+        self.w.log[219] = None
+        self.w.standing = 9000
+        self.w.fire("UPDATE_FACTION")
+        self.w.runTimers()
+        self.assertNotIn("Requires", self.w.panelRows())
+        self.assertIn("Quest: Cloth", self.w.hoverSlot(5))
+        # Another way to the piece that asks no standing is the one to name.
+        self.w.standing = 0
+        self.ns["items"] = self.lua.table_from({19: "1275:Q219,D639"})
+        self.ns.ResetCandidates()
+        self.assertIn("Drop: Edwin VanCleef", self.w.hoverSlot(5))
+
     # Gear made with a profession -------------------------------------------
 
     def test_crafted_gear_is_offered_to_its_makers_and_to_anyone_when_it_can_be_traded(self):
@@ -3331,10 +3436,11 @@ class AddonTest(unittest.TestCase):
         self.item(14139, bind=2, **shoulders)
         self.assertEqual(self.w.hoverSlot(3),
                          "Next upgrade: Mooncloth Shoulders|r +4.6%\n  Crafted: Tailoring (Binds when equipped)")
-        # One that binds when picked up is for a tailor alone.
-        self.boot(level=58)
-        self.item(14139, bind=1, **shoulders)
-        self.assertEqual(self.w.hoverSlot(3), "")
+        # Any other is for a tailor alone: one that binds when used, to the account, or when picked up.
+        for bind in (3, 7, 1):
+            self.boot(level=58)
+            self.item(14139, bind=bind, **shoulders)
+            self.assertEqual(self.w.hoverSlot(3), "")
         self.w.known[3910] = True
         self.w.fire("SKILL_LINES_CHANGED")
         self.w.runTimers()
@@ -3452,6 +3558,11 @@ class AddonTest(unittest.TestCase):
                          {12: "99100:Q90002,V90010", 14: "99100:Q90002,V90010", 17: "10399:D639", 60: "99102:V90010"})
         # A quest with no zone of its own is where it starts, and its chain is counted.
         self.assertEqual(self.ns.quests[90002], "The Last Vest^14^A^0^14^90000,90001")
+        # A quest behind one of a single side is that side's, and each side has its own way.
+        self.assertEqual(self.ns.quests[90003], "Theirs^0^A^0^9^90004")
+        self.assertEqual(self.ns.quests[90008], "Behind^0^A^0^0^90003,90004")
+        self.assertEqual(self.ns.quests[90006], "Either^0^^0^0^90004/90005^164^")
+        self.assertEqual(self.ns.quests[90007], "Group^0^^0^0^90000,90004/90000,90005^^529:9000")
         self.assertEqual(self.settled(5), "Next upgrade: Tailored Vest|r +9.5%\n  Quest: The Last Vest, Area14 (chain of 3, 3 left)")
 
     def settled(self, slot):

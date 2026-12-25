@@ -62,6 +62,9 @@ QUEST_NAME, QUEST_STARTED_BY, QUEST_REQ_LEVEL = 1, 2, 4
 QUEST_RACES, QUEST_CLASSES, QUEST_ZONE = 6, 7, 17
 # Quests to do first: every one of the group, and any one of the singles.
 QUEST_PRE_GROUP, QUEST_PRE_SINGLE = 12, 13
+# Quests of which only one can be done; a profession's skill line and how much of it a quest asks;
+# and a faction and the standing with it a quest asks.
+QUEST_EXCLUSIVE, QUEST_SKILL, QUEST_REPUTATION = 16, 18, 19
 OBJECT_NAME, OBJECT_ZONE = 1, 5
 
 GEAR_CLASSES = (2, 4)  # weapon, armor. A row with no class is class 0, a consumable.
@@ -255,8 +258,18 @@ def recipes(db, items):
     return by_recipe, by_spell
 
 
+def quest_row(q):
+    """A quest as the addon reads it: see the note over ns.quests in what this writes."""
+    chains = [",".join(map(str, chain)) for chain in q["chains"]]
+    row = [q["name"], str(q["zone"]), q["faction"], str(q["classes"]), str(q["level"]),
+           chains[0] if len(set(chains)) == 1 else "/".join(chains)]
+    if q["skill"] or q["reputation"]:
+        row += [str(q["skill"] or ""), ":".join(map(str, q["reputation"] or ()))]
+    return "^".join(row)
+
+
 def build(db, sim_db=None):
-    npc_cache, quest_cache, object_cache, chain_cache = {}, {}, {}, {}
+    npc_cache, quest_cache, object_cache, chain_cache, loops = {}, {}, {}, {}, []
     database = sim_database(sim_db)
     sim = database["items"]
     crafts = crafted(sim)
@@ -289,38 +302,56 @@ def build(db, sim_db=None):
             } or None
         return npc_cache[npc_id]
 
-    def chain(quest_id, walking=(), side=""):
-        """The quests to finish before this one: all of a required group, and
-        of quests where any one will do, the one with the shortest way to it.
-        `side` is the faction of the quest the chain is counted for: a quest
-        of the other faction is never on its way."""
-        top = not walking
-        if top and quest_id in chain_cache:
-            return chain_cache[quest_id]
+    def chain(quest_id, side, walking=()):
+        """The quests a player of a side, "A" or "H", has to finish before this one, and whether they
+        can: all of a required group, or for one of the group the quest that stands in for it, and
+        of quests where any one will do, the one with the shortest way to it. A quest of the other
+        side is never on the way, nor is one behind such a quest. An answer is kept, unless a loop
+        in the data was cut short for it, as that one holds only for the way it was met by."""
+        if (quest_id, side) in chain_cache:
+            return chain_cache[quest_id, side]
+        if quest_id in walking:
+            loops.append(quest_id)
+            return set(), True
+        loops_before = len(loops)
         row = db.row("Quest", quest_id)
-        before = set()
-        if row and quest_id not in walking:
+        before, can = set(), True
+        if row:
             walking = walking + (quest_id,)
-            side = side or faction_of_races(row.get(QUEST_RACES) or 0)
 
-            def way(first):
-                first_row = isinstance(first, int) and first > 0 and db.row("Quest", first)
-                if not first_row:
-                    return None
-                other = faction_of_races(first_row.get(QUEST_RACES) or 0)
-                if side and other and side != other:
-                    return None
-                return {first} | chain(first, walking, side or other)
+            def ways(firsts):
+                """The way through each of the quests that is one, and whether any was there to take."""
+                found, known = [], False
+                for first in firsts:
+                    first_row = isinstance(first, int) and first > 0 and db.row("Quest", first)
+                    if first_row:
+                        known = True
+                        if faction_of_races(first_row.get(QUEST_RACES) or 0) in ("", side):
+                            way, opens = chain(first, side, walking)
+                            if opens:
+                                found.append({first} | way)
+                return found, known
+
+            def shortest(found):
+                return min(found, key=lambda way: (len(way), sorted(way)))
 
             for first in db.table("Quest", quest_id, QUEST_PRE_GROUP, row) or ():
-                before |= way(first) or set()
-            ways = [w for w in map(way, db.table("Quest", quest_id, QUEST_PRE_SINGLE, row) or ()) if w]
-            if ways:
-                before |= min(ways, key=lambda w: (len(w), sorted(w)))
+                found, known = ways([first])
+                if known and not found:
+                    first_row = db.row("Quest", first)
+                    found, _ = ways(db.table("Quest", first, QUEST_EXCLUSIVE, first_row) or ())
+                    can = can and bool(found)
+                if found:
+                    before |= shortest(found)
+            found, known = ways(db.table("Quest", quest_id, QUEST_PRE_SINGLE, row) or ())
+            if found:
+                before |= shortest(found)
+            elif known:
+                can = False
             before.discard(quest_id)
-        if top:
-            chain_cache[quest_id] = before
-        return before
+        if len(loops) == loops_before:
+            chain_cache[quest_id, side] = before, can
+        return before, can
 
     def quest(quest_id):
         if quest_id not in quest_cache:
@@ -336,13 +367,21 @@ def build(db, sim_db=None):
                     if starters:
                         starter = npc(starters[0])
                         zone = starter["zone"] if starter else 0
+                # The sides it is open to: those its races are of that can also do the quests before
+                # it. Where the data has neither able to, it is mistaken, and the races stand alone.
+                sides = faction_of_races(row.get(QUEST_RACES) or 0) or "AH"
+                sides = "".join(side for side in sides if chain(quest_id, side)[1]) or sides
+                skill = db.table("Quest", quest_id, QUEST_SKILL, row)
+                reputation = db.table("Quest", quest_id, QUEST_REPUTATION, row)
                 info = {
                     "name": clean(row.get(QUEST_NAME)),
                     "zone": zone,
-                    "faction": faction_of_races(row.get(QUEST_RACES) or 0),
+                    "faction": sides if len(sides) == 1 else "",
                     "classes": row.get(QUEST_CLASSES) or 0,
                     "level": min(row.get(QUEST_REQ_LEVEL) or 0, 255),
-                    "chain": sorted(chain(quest_id)),
+                    "chains": [sorted(chain(quest_id, side)[0]) for side in sides],
+                    "skill": skill[0] if skill and skill[0] else None,
+                    "reputation": reputation if reputation and reputation[0] else None,
                 }
             quest_cache[quest_id] = info
         return quest_cache[quest_id]
@@ -451,16 +490,13 @@ def build(db, sim_db=None):
         "}",
         "",
         "-- [questID] = \"name^areaID^faction (A, H or empty)^class mask^required level^quests to do first\"",
+        "-- and for a quest that asks for either \"^skill line of a profession^factionID:standing with it\".",
+        "-- Where the quests to do first are others for each side they are \"the Alliance's/the Horde's\".",
         "ns.quests = {",
     ]
     for quest_id in sorted(used["Q"]):
         q = quest_cache[quest_id]
-        out.append(
-            f"[{quest_id}]="
-            + lua_string("^".join((q["name"], str(q["zone"]), q["faction"], str(q["classes"]), str(q["level"]),
-                                   ",".join(map(str, q["chain"])))))
-            + ","
-        )
+        out.append(f"[{quest_id}]={lua_string(quest_row(q))},")
     out += ["}", "", "-- [objectID] = \"name^areaID\"", "ns.objects = {"]
     for object_id in sorted(used["O"]):
         o = object_cache[object_id]
@@ -499,7 +535,7 @@ def build(db, sim_db=None):
     items = len({entry.split(":")[0] for b in buckets.values() for entry in b})
     print(f"{OUT.name}: {items} items, {OUT.stat().st_size / 1024:.0f} KB")
     print(f"sources: {counts}  npcs {len(used['N'])}  quests {len(used['Q'])}  objects {len(used['O'])}")
-    chained = [len(quest_cache[q]["chain"]) for q in used["Q"] if quest_cache[q]["chain"]]
+    chained = [max(map(len, quest_cache[q]["chains"])) for q in used["Q"] if any(quest_cache[q]["chains"])]
     print(f"quests in a chain: {len(chained)}, longest {max(chained, default=0) + 1}")
     print(f"recipes: {len(by_recipe)}  crafting spells: {len(by_spell)}")
     print(f"made with a profession: {sum(map(len, crafts.values()))}  yet to be released: {len(unreleased)}, in zones {closed}")

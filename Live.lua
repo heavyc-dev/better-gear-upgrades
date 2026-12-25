@@ -89,18 +89,6 @@ local function NpcInfo(id)
     return info
 end
 
--- [questID] = { name, required level, faction }, or false for none.
-local quests = {}
-local function QuestInfo(id)
-    local info = quests[id]
-    if info == nil then
-        local name = Clean(Quest.Get(id, "name"))
-        info = name and { name, math.min(Quest.Get(id, "requiredLevel") or 0, 255), Side(id) } or false
-        quests[id] = info
-    end
-    return info
-end
-
 local function Sorted(set)
     local list = {}
     for id in pairs(set) do list[#list + 1] = id end
@@ -117,39 +105,88 @@ local function Shorter(a, b)
     return false
 end
 
--- The quests to finish before this one, as a set: all of a required group,
--- and of quests where any one will do, the one with the shortest way to it.
--- `side` is the faction of the quest the chain is counted for: a quest of the
--- other faction is never on its way. `walking` holds the quests on the way
--- down to this one, so that a loop in the data ends.
-local function Chain(id, walking, side)
-    local before = {}
-    if walking[id] or not Quest.Exists(id) then return before end
+-- The quests a player of a side, "A" or "H", has to finish before this one, as
+-- a set, and whether they can: all of a required group, or for one of the
+-- group the quest that stands in for it, and of quests where any one will do,
+-- the one with the shortest way to it. A quest of the other side is never on
+-- the way, nor is one behind such a quest. `walking` holds the quests on the
+-- way down to this one, so that a loop in the data ends. The same quests lie
+-- on the way to many others, and by many ways: an answer is kept, unless a
+-- loop was cut short for it, as that one holds only for the way it was met by.
+local chains, loops = { A = {}, H = {} }, 0
+local function Chain(id, side, walking)
+    local kept = chains[side][id]
+    if kept then return kept[1], kept[2] end
+    if walking[id] then loops = loops + 1 end
+    if walking[id] or not Quest.Exists(id) then return {}, true end
+    local before, can, loopsBefore = {}, true, loops
     walking[id] = true
-    if side == "" then side = Side(id) end
 
-    local function Way(first)
-        if type(first) ~= "number" or first <= 0 or not Quest.Exists(first) then return nil end
-        local other = Side(first)
-        if side ~= "" and other ~= "" and side ~= other then return nil end
-        local way = Chain(first, walking, side ~= "" and side or other)
-        way[first] = true
-        return way
+    -- The shortest way through one of the quests, nil when none of them is a
+    -- way, and whether any was there to take.
+    local function Shortest(firsts)
+        local best, known = nil, false
+        for _, first in ipairs(firsts or {}) do
+            if type(first) == "number" and first > 0 and Quest.Exists(first) then
+                known = true
+                local other = Side(first)
+                if other == "" or other == side then
+                    local before, opens = Chain(first, side, walking)
+                    if opens then
+                        local way = { [first] = true }
+                        for quest in pairs(before) do way[quest] = true end
+                        local list = Sorted(way)
+                        if not best or Shorter(list, best) then best = list end
+                    end
+                end
+            end
+        end
+        return best, known
+    end
+    local function Add(way)
+        for _, quest in ipairs(way or {}) do before[quest] = true end
     end
 
     for _, first in ipairs(Quest.Get(id, "preQuestGroup") or {}) do
-        for quest in pairs(Way(first) or {}) do before[quest] = true end
+        local way, known = Shortest({ first })
+        if known and not way then
+            way = Shortest(Quest.Get(first, "exclusiveTo"))
+            can = can and way ~= nil
+        end
+        Add(way)
     end
-    local best, bestList
-    for _, first in ipairs(Quest.Get(id, "preQuestSingle") or {}) do
-        local way = Way(first)
-        local list = way and Sorted(way)
-        if list and (not best or Shorter(list, bestList)) then best, bestList = way, list end
-    end
-    for quest in pairs(best or {}) do before[quest] = true end
+    local way, known = Shortest(Quest.Get(id, "preQuestSingle"))
+    Add(way)
+    if known and not way then can = false end
     before[id] = nil
     walking[id] = nil
-    return before
+    if loops == loopsBefore then chains[side][id] = { before, can } end
+    return before, can
+end
+
+-- [questID] = { name, required level, faction, quests to do first }, or false
+-- for none. The faction is the side whose races it is for and who can do the
+-- quests before it, or "" for both. Where the data has neither able to, it is
+-- mistaken, and the races stand alone.
+local quests = {}
+local function QuestInfo(id)
+    local info = quests[id]
+    if info == nil then
+        local name = Clean(Quest.Get(id, "name"))
+        if name then
+            local side, open, chains = Side(id), "", {}
+            for each in (side ~= "" and side or "AH"):gmatch(".") do
+                local before, can = Chain(id, each, {})
+                chains[each] = table.concat(Sorted(before), ",")
+                if can then open = open .. each end
+            end
+            if #open == 1 then side = open end
+            local chain = chains[side] or (chains.A == chains.H and chains.A) or (chains.A .. "/" .. chains.H)
+            info = { name, math.min(Quest.Get(id, "requiredLevel") or 0, 255), side, chain }
+        end
+        quests[id] = info or false
+    end
+    return quests[id]
 end
 
 -- The rows Upgrades.lua reads, in Data.lua's own form.
@@ -169,8 +206,14 @@ local function QuestRow(id)
         local npc = starter and NpcInfo(starter)
         zone = npc and npc[2] or 0
     end
-    return table.concat({ info[1], zone, info[3], Quest.Get(id, "requiredClasses") or 0, info[2],
-        table.concat(Sorted(Chain(id, {}, "")), ",") }, "^")
+    local row = { info[1], zone, info[3], Quest.Get(id, "requiredClasses") or 0, info[2], info[4] }
+    -- The profession it asks for, and the standing with a faction.
+    local skill, reputation = Quest.Get(id, "requiredSkill"), Quest.Get(id, "requiredMinRep")
+    if skill or reputation then
+        row[7] = skill and skill[1] or ""
+        row[8] = reputation and (reputation[1] .. ":" .. (reputation[2] or 0)) or ""
+    end
+    return table.concat(row, "^")
 end
 
 local function ObjectRow(id)

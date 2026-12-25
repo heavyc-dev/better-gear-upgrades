@@ -33,6 +33,7 @@ A piece worth a "Use:" effect or a chance on hit, as most trinkets are, is judge
 - **No more freezes.** Looking through the gear for your level is spread over frames, a few milliseconds at a time.
 - **No gear from the end-of-beta event.** The copies of raid gear that anyone could wield at level 1 are not offered.
 - **No gear from content that is not out.** Raids and items yet to be released are left out of every list.
+- **No gear you have no way to.** Quests only the other faction can reach, quests for a profession you do not have, and crafted gear you could neither make nor buy are left out. Gear that takes a reputation you have yet to earn says so in red.
 - **QuestieDB is optional.** The addon carries its own copy of where gear comes from. With QuestieDB installed, sources are as new as your QuestieDB and creatures are named in your language.
 
 ### Good to know

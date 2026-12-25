@@ -115,9 +115,11 @@ local function PieceLines(tooltip, link, data, made, worn)
     -- it will be then, against what is worn now.
     -- So is a kind of weapon the class can use, by training: it is said
     -- what the piece will gain then, for the spec played.
-    local unusable, kind = ns.Unusable(data, true)
+    -- And so is a standing with a faction, by earning it: the game's own line
+    -- on the tooltip says in red which.
+    local unusable, kind, standing = ns.Unusable(data, true)
     local untrained = unusable and kind and select(6, C_Item.GetItemInfoInstant(link)) == WEAPON and kind or nil
-    if unusable and not untrained then return end
+    if unusable and not untrained and not standing then return end
     local required = select(5, C_Item.GetItemInfo(link))
     local level = required and required > UnitLevel("player") and required or nil
     local Row, Detail = Block(tooltip)

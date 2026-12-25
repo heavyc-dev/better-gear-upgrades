@@ -58,7 +58,9 @@ local PROFESSION = {
     [8] = { 2108, 3104, 3811, 10662 },    -- Leatherworking
     [11] = { 3908, 3909, 3910, 12180 },   -- Tailoring
 }
-local BIND_ON_PICKUP, BIND_ON_EQUIP = 1, 2
+local BIND_ON_EQUIP = 2
+-- The standings with a faction, for a client that has no names for them.
+local STANDING_NAME = { [4] = "Neutral", [5] = "Friendly", [6] = "Honored", [7] = "Revered", [8] = "Exalted" }
 local SpellName = C_Spell and C_Spell.GetSpellName or GetSpellInfo
 
 -- [slot] = { { itemID, "Q12,D34", level first obtainable }, ... }, and what
@@ -76,7 +78,8 @@ local results = {
     second = { now = {}, ahead = {}, all = {}, pair = {} },
 }
 -- [itemID] = whether its tooltip says the player cannot use it, as ns.Unusable
--- reads it, for a piece to wear now and for one to wear some levels on.
+-- reads it, for a piece to wear now and for one to wear some levels on: true,
+-- false, or the line that asks a standing when that is all that is wanting.
 local unusable = { now = {}, ahead = {} }
 -- [itemID] = when it was asked for, and whether the client has answered.
 local requested, answered = {}, {}
@@ -218,25 +221,6 @@ local function ChainNote(chain)
     return CHAIN:format(total, left)
 end
 
--- A quest as a source: its text, the place to go for it, and how near its
--- reward is when the player already has the quest. Nil for a quest that is
--- not this character's to do, or is done.
-local function QuestSource(id, level)
-    local name, area, questFaction, classes, required, chain = strsplit("^", ns.quests[id])
-    classes = tonumber(classes)
-    if (questFaction ~= "" and questFaction ~= faction) or (classes ~= 0 and bit.band(classes, classBit) == 0)
-        or C_QuestLog.IsQuestFlaggedCompleted(id) then
-        return nil
-    end
-    local title = C_QuestLog.GetTitleForQuestID(id) or name
-    if IsOnQuest and IsOnQuest(id) then
-        local near = IsComplete and IsComplete(id) and READY or HELD
-        return Place(LABEL.Q, title, area, NEAR_NOTE[near]), NEAR_PLACE[near], near
-    end
-    if tonumber(required) > level then return nil end
-    return Place(LABEL.Q, title, area, ChainNote(chain))
-end
-
 -- [profession] = whether the player has it. Kept until something changes.
 local practised = {}
 
@@ -249,7 +233,8 @@ local SKILL_LINE = { [1] = 171, [2] = 164, [3] = 333, [4] = 202, [8] = 165, [11]
 -- name first.
 local function HasSkillLine(id, name)
     local professions = GetProfessions and { GetProfessions() } or {}
-    for i = 1, 2 do
+    -- The two professions, then archaeology, fishing and cooking.
+    for i = 1, 5 do
         if professions[i] and select(7, GetProfessionInfo(professions[i])) == id then return true end
     end
     local info = C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID and C_SkillInfo.GetSkillLineInfoByID(id)
@@ -276,6 +261,61 @@ local function Practises(profession)
         practised[profession] = has or false
     end
     return practised[profession]
+end
+
+-- Whether the player has the profession a quest asks for, by its skill line.
+-- One that makes no gear, such as herbalism, is known by that alone.
+local function HasSkill(line)
+    for profession, skillLine in pairs(SKILL_LINE) do
+        if skillLine == line then return Practises(profession) end
+    end
+    local key = "line" .. line
+    if practised[key] == nil then practised[key] = HasSkillLine(line) end
+    return practised[key]
+end
+
+-- What a standing with a faction takes, from Neutral, the fourth, to Exalted.
+local NEUTRAL, STANDING_TAKES = 4, { 0, 3000, 9000, 21000, 42000 }
+
+-- The standing a quest asks, "factionID:standing", as the game says it of an
+-- item, "Requires Argent Dawn - Honored", when the player has yet to earn it.
+local function MissingStanding(asked)
+    local id, takes = (asked or ""):match("^(%d+):(%-?%d+)$")
+    if not id then return nil end
+    id, takes = tonumber(id), tonumber(takes)
+    local data = C_Reputation and C_Reputation.GetFactionDataByID and C_Reputation.GetFactionDataByID(id)
+    -- The client knows nothing of a faction the player has yet to meet: that
+    -- one is taken to be neutral.
+    if (data and data.currentStanding or 0) >= takes then return nil end
+    local standing = NEUTRAL
+    for step, least in ipairs(STANDING_TAKES) do
+        if takes >= least then standing = NEUTRAL + step - 1 end
+    end
+    return ns.STANDING:format(data and data.name or REPUTATION or "Reputation",
+        _G["FACTION_STANDING_LABEL" .. standing] or STANDING_NAME[standing])
+end
+
+-- A quest as a source: its text, the place to go for it, how near its reward
+-- is when the player already has the quest, and the standing it asks that the
+-- player has yet to earn. Nil for a quest that is not this character's to do,
+-- or is done.
+local function QuestSource(id, level)
+    local name, area, questFaction, classes, required, chain, skill, standing = strsplit("^", ns.quests[id])
+    classes = tonumber(classes)
+    if (questFaction ~= "" and questFaction ~= faction) or (classes ~= 0 and bit.band(classes, classBit) == 0)
+        or C_QuestLog.IsQuestFlaggedCompleted(id) then
+        return nil
+    end
+    local title = C_QuestLog.GetTitleForQuestID(id) or name
+    if IsOnQuest and IsOnQuest(id) then
+        local near = IsComplete and IsComplete(id) and READY or HELD
+        return Place(LABEL.Q, title, area, NEAR_NOTE[near]), NEAR_PLACE[near], near
+    end
+    if tonumber(required) > level or (tonumber(skill) and not HasSkill(tonumber(skill))) then return nil end
+    -- Where each side has other quests to do first: the Alliance's, then the Horde's.
+    local alliance, horde = strsplit("/", chain)
+    local text, place = Place(LABEL.Q, title, area, ChainNote(faction == "H" and horde or alliance))
+    return text, place, nil, MissingStanding(standing)
 end
 
 -- The gear a recipe or a crafting spell makes, for a player who has the
@@ -320,30 +360,30 @@ function ns.Makes(id, kind)
 end
 
 -- A profession as a source of a piece: for a player who has it, and for
--- anyone when the piece can be traded, which one that binds when picked up
--- cannot. The place to go for it is the profession.
+-- anyone else only when the piece binds when equipped, as one to buy or have
+-- made. The place to go for it is the profession.
 local function CraftSource(profession, itemID)
     local name = PROFESSION[profession] and SpellName(PROFESSION[profession][1])
     if not name then return nil end
     if Practises(profession) then return Place(LABEL.C, name) end
-    local bind = select(14, C_Item.GetItemInfo(itemID))
-    if not bind or bind == BIND_ON_PICKUP then return nil end
-    return Place(LABEL.C, name, nil, bind == BIND_ON_EQUIP and (ITEM_BIND_ON_EQUIP or "Binds when equipped") or nil)
+    if select(14, C_Item.GetItemInfo(itemID)) ~= BIND_ON_EQUIP then return nil end
+    return Place(LABEL.C, name, nil, ITEM_BIND_ON_EQUIP or "Binds when equipped")
 end
 
 -- The source of an item to send this character to, as tooltip text, with the
--- place to go for it and, for a quest the player has, how near its reward
--- is. A quest the player has comes before any other source, and otherwise
--- the first source open to the character is the one.
+-- place to go for it, for a quest the player has how near its reward is, and
+-- the standing it asks that the player has yet to earn. A quest the player
+-- has comes before any other source, then the first source open to the
+-- character, and one that asks such a standing only when there is no other.
 local function SourceText(sources, level, itemID)
-    local text, place, near
+    local text, place, near, standing
     for code, id in sources:gmatch("(%a)(%d+)") do
         id = tonumber(id)
         -- sourceArea: where a creature or an object is, to leave out one in
         -- a zone that is not open yet.
-        local sourceText, sourcePlace, sourceNear, sourceArea
+        local sourceText, sourcePlace, sourceNear, sourceArea, sourceStanding
         if code == "Q" then
-            sourceText, sourcePlace, sourceNear = QuestSource(id, level)
+            sourceText, sourcePlace, sourceNear, sourceStanding = QuestSource(id, level)
         elseif code == "C" then
             sourceText, sourcePlace = CraftSource(id, itemID)
         elseif code == "Z" then
@@ -369,11 +409,12 @@ local function SourceText(sources, level, itemID)
                 sourceText, sourcePlace = Place(LABEL.D, name, area)
             end
         end
-        if sourceText and not closed[sourceArea] and (not text or (sourceNear and (not near or sourceNear < near))) then
-            text, place, near = sourceText, sourcePlace, sourceNear
+        if sourceText and not closed[sourceArea] and (not text or (sourceNear and (not near or sourceNear < near))
+            or (standing and not sourceStanding)) then
+            text, place, near, standing = sourceText, sourcePlace, sourceNear, sourceStanding
         end
     end
-    return text, place, near
+    return text, place, near, standing
 end
 
 local function BetterFirst(a, b)
@@ -402,28 +443,27 @@ local function ForgetResults(sameNeeds)
     carried = nil
 end
 
--- The client's "Requires %s - %s" line, a faction and the standing with it,
--- as a pattern. Some languages number the arguments: "%1$s".
-local STANDING_LINE = "^" .. ((ITEM_REQ_REPUTATION or "Requires %s - %s"):gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0")
-    :gsub("%%%d+%%%$s", "%%s"):gsub("%%s", ".+")) .. "$"
-
 -- [itemID] = true for a piece that asks a standing with a faction: whether it
 -- can be used changes as reputation is earned or lost.
 local asksStanding = {}
 
--- Whether the player cannot use a piece, by its tooltip. Kept: a tooltip takes
--- time to read, and what it says of this changes only with a level, a skill
--- or, for a piece that asks one, a standing with a faction.
+-- Whether the player cannot use a piece, by its tooltip, and the standing it
+-- asks when that is all that is wanting, as the tooltip says it. Kept: a
+-- tooltip takes time to read, and what it says of this changes only with a
+-- level, a skill or, for a piece that asks one, a standing with a faction.
 local function Unusable(id, ahead)
     local known = unusable[ahead and "ahead" or "now"]
     if known[id] == nil then
         local data = C_TooltipInfo.GetItemByID(id)
-        known[id] = ns.Unusable(data, ahead) or false
+        local cannot, _, standing = ns.Unusable(data, ahead)
+        known[id] = standing or cannot
         for _, line in ipairs(data and data.lines or {}) do
-            if line.leftText and line.leftText:find(STANDING_LINE) then asksStanding[id] = true end
+            if line.leftText and line.leftText:find(ns.STANDING_LINE) then asksStanding[id] = true end
         end
     end
-    return known[id]
+    local answer = known[id]
+    if type(answer) == "string" then return false, answer end
+    return answer
 end
 
 local function Carried()
@@ -558,7 +598,7 @@ local function Worn(itemID)
 end
 
 -- Every obtainable upgrade for an inventory slot, best first.
---   upgrades, loading = ns.SlotUpgrades(slot [, scope])
+--   upgrades, loading, asking = ns.SlotUpgrades(slot [, scope])
 -- Each is { itemID, gainText, sourceText, name, gain, place, level, near,
 -- link }. loading
 -- is true while the client is still fetching items, or the frame ran out of
@@ -571,6 +611,10 @@ end
 -- With scope "all", gear that is no
 -- upgrade is listed as well: its gain is negative when it is worth less than
 -- what is worn, and 0 with no gainText when the two cannot be compared.
+-- asking is the like for gear that takes a standing with a faction the player
+-- has yet to earn, to wear it or for the quest that gives it: each has
+-- `standing`, the line that says so. It is not to be had yet, so it is in no
+-- advice, and it is kept apart from what is.
 function ns.SlotUpgrades(slot, scope)
     local level, gathering = Gather()
     if gathering then
@@ -579,13 +623,13 @@ function ns.SlotUpgrades(slot, scope)
             resumeQueued = true
             C_Timer.After(0, ns.FinishSlots)
         end
-        return {}, true
+        return {}, true, {}
     end
     local ahead, all = scope ~= nil, scope == "all"
     local second = ns.ScoringSecond()
     local cache = results[second and "second" or "main"][scope or "now"]
     local state = cache[slot]
-    if state and state.done and not state.stale then return state.upgrades, false end
+    if state and state.done and not state.stale then return state.upgrades, false, state.asking end
 
     -- A piece found to be worth listing, { itemID, gainText, name, gain,
     -- sources, level it can first be worn at }, goes on the list when it has
@@ -594,24 +638,30 @@ function ns.SlotUpgrades(slot, scope)
     -- the bank only once it has seen it this session, so the bank's list
     -- as last seen is asked too. Another of a piece worn is listed when it
     -- is an upgrade for the other ring or the other hand.
-    local upgrades
+    local upgrades, asking
     local function List(piece)
-        local id, source, place, at, where = piece[1], nil, nil, nil, nil
+        local id, source, place, at, where, standing = piece[1], nil, nil, nil, nil, nil
         if ahead then
-            -- The first level at which the piece can be worn and one of
-            -- its sources is open.
+            -- The first level at which the piece can be worn and one of its
+            -- sources is open, one that asks no standing before one that does.
             for later = math.max(level, piece[6] or 1), level + LOOK_AHEAD do
-                source, place, where = SourceText(piece[5], later, id)
-                if source then
+                local text, goTo, near, asks = SourceText(piece[5], later, id)
+                if text and (not source or not asks) then
+                    source, place, where, standing = text, goTo, near, asks
                     at = later > level and later or nil
-                    break
                 end
+                if source and not standing then break end
             end
         else
-            source, place, where = SourceText(piece[5], level, id)
+            source, place, where, standing = SourceText(piece[5], level, id)
         end
-        if source and C_Item.GetItemCount(id, true) == WornCopies(id) and not Carried().ids[id] and not Unusable(id, ahead) then
-            upgrades[#upgrades + 1] = { id, piece[2], source, piece[3], piece[4], place, at, where, moved = piece.moved, stays = piece.stays }
+        if source and C_Item.GetItemCount(id, true) == WornCopies(id) and not Carried().ids[id] then
+            local cannot, toWear = Unusable(id, ahead)
+            if cannot then return end
+            standing = toWear or standing
+            local list = standing and asking or upgrades
+            list[#list + 1] = { id, piece[2], source, piece[3], piece[4], place, at, where, moved = piece.moved,
+                stays = piece.stays, standing = standing }
         end
     end
 
@@ -636,7 +686,7 @@ function ns.SlotUpgrades(slot, scope)
         end
     end
     if state then
-        upgrades, scored = state.upgrades, state.scored
+        upgrades, asking, scored = state.upgrades, state.asking, state.scored
         if state.stale then
             -- The quest log or a standing changed: what each piece is worth
             -- did not. What is carried stays, and the rest is listed again
@@ -646,13 +696,13 @@ function ns.SlotUpgrades(slot, scope)
             -- and what was listed before is shown until it is done.
             local relist = state.relist
             if not relist then
-                relist = { upgrades = {}, at = 1 }
+                relist = { upgrades = {}, asking = {}, at = 1 }
                 for _, upgrade in ipairs(state.upgrades) do
                     if upgrade[9] then relist.upgrades[#relist.upgrades + 1] = upgrade end
                 end
                 state.relist = relist
             end
-            upgrades = relist.upgrades
+            upgrades, asking = relist.upgrades, relist.asking
             while relist.at <= #scored and not late do
                 List(scored[relist.at])
                 relist.at = relist.at + 1
@@ -660,12 +710,12 @@ function ns.SlotUpgrades(slot, scope)
             end
             if relist.at <= #scored then
                 Later()
-                return state.upgrades, true
+                return state.upgrades, true, state.asking
             end
         end
         held = (#state.held > 0 and not late) and AddCarried(upgrades, slot, state.held) or state.held
     else
-        upgrades, scored = {}, {}
+        upgrades, asking, scored = {}, {}, {}
         -- A browse of gear to go and get has no use for what is already held.
         if all then
             held = {}
@@ -717,9 +767,10 @@ function ns.SlotUpgrades(slot, scope)
     end
     if late then Later() end
     table.sort(upgrades, BetterFirst)
-    cache[slot] = { upgrades = upgrades, waiting = waiting, held = held, scored = scored,
+    table.sort(asking, BetterFirst)
+    cache[slot] = { upgrades = upgrades, asking = asking, waiting = waiting, held = held, scored = scored,
         done = #waiting + #held == 0 }
-    return upgrades, #waiting + #held > 0
+    return upgrades, #waiting + #held > 0, asking
 end
 
 -- Go on with the slots a frame had no time to finish, and draw the open
@@ -890,11 +941,14 @@ local PAIRED = { [11] = 12, [13] = 14 }
 ns.GEAR_SLOTS, ns.PAIRED = GEAR_SLOTS, PAIRED
 
 -- Upgrades across every slot, in panel order and best first within a slot.
---   list, loading = ns.AllUpgrades(perSlot [, matches [, scope [, paired]]])
+--   list, loading = ns.AllUpgrades(perSlot [, matches [, scope [, paired [, asking]]]])
 -- With `paired`, the main hand's upgrades start with ns.HandPair's, when
 -- there is one: an entry with `pair`, the names of its two pieces. With
 -- `paired` "one place", only a pair that takes one trip: one of its pieces is
--- worn or carried already.
+-- worn or carried already. With `asking`, gear that takes a standing the player
+-- has yet to earn is listed among the rest, with `standing` set as
+-- ns.SlotUpgrades has it; it takes no place from gear to be had, so there may
+-- be perSlot of each.
 -- list holds { slot, itemID, gainText, sourceText, name, gain, place, level,
 -- near, link }; level, near, link and scope as for ns.SlotUpgrades. At most perSlot
 -- are taken from a slot. With matches(slot, upgrade), only upgrades it accepts
@@ -902,10 +956,20 @@ ns.GEAR_SLOTS, ns.PAIRED = GEAR_SLOTS, PAIRED
 -- trinkets likewise. A weapon that fits either hand is listed for both, but
 -- the main hand's best is not offered to the off hand as well: it cannot be
 -- in two hands.
-function ns.AllUpgrades(perSlot, matches, scope, paired)
+function ns.AllUpgrades(perSlot, matches, scope, paired, asking)
     local list, loading, mainHandBest = {}, false, nil
+    local function ForSlot(slot)
+        local upgrades, slotLoading, unearned = ns.SlotUpgrades(slot, scope)
+        if not asking or #unearned == 0 then return upgrades, slotLoading end
+        local both = {}
+        for _, pieces in ipairs({ upgrades, unearned }) do
+            for _, piece in ipairs(pieces) do both[#both + 1] = piece end
+        end
+        table.sort(both, BetterFirst)
+        return both, slotLoading
+    end
     for _, slot in ipairs(GEAR_SLOTS) do
-        local upgrades, slotLoading = ns.SlotUpgrades(slot, scope)
+        local upgrades, slotLoading = ForSlot(slot)
         local pair = paired and slot == MAINHAND and ns.HandPair()
         if pair and ((paired == "one place" and pair.away > 1) or (matches and not matches(slot, pair))) then pair = nil end
         if pair then
@@ -913,7 +977,7 @@ function ns.AllUpgrades(perSlot, matches, scope, paired)
                 pair = pair.pair }
         end
         if PAIRED[slot] then
-            local other, otherLoading = ns.SlotUpgrades(PAIRED[slot], scope)
+            local other, otherLoading = ForSlot(PAIRED[slot])
             slotLoading = slotLoading or otherLoading
             -- The weaker of the pair is the one a new piece gains most over.
             if other[1] and (not upgrades[1] or other[1][5] > upgrades[1][5]) then
@@ -921,15 +985,20 @@ function ns.AllUpgrades(perSlot, matches, scope, paired)
             end
         end
         loading = loading or slotLoading
-        local taken = 0
+        local taken, takenAsking = 0, 0
         for _, upgrade in ipairs(upgrades) do
             if taken == perSlot then break end
-            local id = upgrade[1]
-            if not (slot == OFFHAND and id == mainHandBest) and (not matches or matches(slot, upgrade)) then
-                if slot == MAINHAND and taken == 0 then mainHandBest = id end
-                taken = taken + 1
+            local id, standing = upgrade[1], upgrade.standing
+            if not (slot == OFFHAND and id == mainHandBest) and not (standing and takenAsking == perSlot)
+                and (not matches or matches(slot, upgrade)) then
+                if standing then
+                    takenAsking = takenAsking + 1
+                else
+                    if slot == MAINHAND and taken == 0 then mainHandBest = id end
+                    taken = taken + 1
+                end
                 list[#list + 1] = { slot, id, upgrade[2], upgrade[3], upgrade[4], upgrade[5], upgrade[6],
-                    upgrade[7], upgrade[8], upgrade[9] }
+                    upgrade[7], upgrade[8], upgrade[9], standing = standing }
             end
         end
     end
@@ -981,23 +1050,34 @@ end
 -- Upgrades by where they come from: the place worth the most first.
 --   list, loading = ns.UpgradesByPlace()
 -- list holds the same entries as ns.AllUpgrades. A place lists its best piece
--- for each slot, in panel order, and is worth the sum of their gains.
+-- for each slot, in panel order, and is worth the sum of their gains. After
+-- those come the best that take a standing the player has yet to earn, which
+-- add nothing to what it is worth.
 -- ByPlace gives as well every upgrade the list was chosen from, for
 -- ns.BestPlace.
 local function ByPlace()
-    local all, loading = ns.AllUpgrades(math.huge, nil, nil, "one place")
-    local list, worth, taken, order = {}, {}, {}, {}
-    for _, upgrade in ipairs(OneWayToHoldWeapons(all)) do
-        local slot, place = upgrade[1], upgrade[7]
-        taken[place] = taken[place] or {}
-        -- Best first within a slot, so the first seen is the place's best.
-        if not taken[place][slot] then
-            taken[place][slot] = true
-            worth[place] = (worth[place] or 0) + upgrade[6]
-            list[#list + 1] = upgrade
-            order[upgrade] = #list
+    local all, loading = ns.AllUpgrades(math.huge, nil, nil, "one place", true)
+    local list, worth, order, open, asking = {}, {}, {}, {}, {}
+    for _, upgrade in ipairs(all) do
+        local kind = upgrade.standing and asking or open
+        kind[#kind + 1] = upgrade
+    end
+    local function Take(upgrades)
+        local taken = {}
+        for _, upgrade in ipairs(upgrades) do
+            local slot, place = upgrade[1], upgrade[7]
+            taken[place] = taken[place] or {}
+            -- Best first within a slot, so the first seen is the place's best.
+            if not taken[place][slot] then
+                taken[place][slot] = true
+                worth[place] = (worth[place] or 0) + (upgrade.standing and 0 or upgrade[6])
+                list[#list + 1] = upgrade
+                order[upgrade] = #list
+            end
         end
     end
+    Take(OneWayToHoldWeapons(open))
+    Take(asking)
     table.sort(list, function(a, b)
         local placeA, placeB = a[7], b[7]
         if placeA == placeB then return order[a] < order[b] end
@@ -1019,13 +1099,15 @@ end
 -- list holds the same entries as ns.AllUpgrades, in panel order and best
 -- first within a slot. A piece beside the place's best for its slot has
 -- `lesser` set: only one piece is worn in a slot, so what the place is worth
--- is still what its best pieces gain, as in By location.
+-- is still what its best pieces gain, as in By location. So has one that
+-- takes a standing the player has yet to earn.
 function ns.BestPlace()
     local list, loading, all = ByPlace()
-    local place, best, counted = list[1] and list[1][7], {}, {}
+    -- What is to be had comes first: with none first there is none anywhere.
+    local place, best, counted = list[1] and not list[1].standing and list[1][7], {}, {}
     for _, upgrade in ipairs(list) do
         if upgrade[7] ~= place then break end
-        counted[upgrade] = true
+        counted[upgrade] = not upgrade.standing
     end
     for _, upgrade in ipairs(all) do
         if upgrade[7] == place then
@@ -1117,6 +1199,13 @@ function ns.Route()
         return placeA < placeB
     end)
     return plan, loading
+end
+
+-- Where a listed piece comes from, for a list to show: first, in red as the
+-- game has it, the standing it takes that the player has yet to earn.
+function ns.SourceLine(upgrade)
+    if not upgrade.standing then return upgrade[4] end
+    return RED_FONT_COLOR:WrapTextInColorCode(upgrade.standing) .. " - " .. upgrade[4]
 end
 
 -- Slots the game names for their empty texture, by inventory slot.

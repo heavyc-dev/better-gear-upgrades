@@ -33,7 +33,7 @@ Two weapons worn the wrong way round, the better one in the off hand, are told t
 
 If you have chosen a second spec, see Your spec below, a piece that is an upgrade for it gains a line as well, named for that spec: `Protection upgrade  +2%`. That one is measured against the best gear you hold for the second spec, worn, in your bags, or in your bank, not against what you have on. A piece you already hold says where it stands for the second spec: `Restoration: best you hold` for the one in your bags or bank that the others are measured against, and `Restoration downgrade  -3%` for one that is worse than it. A piece you are wearing that is the best you hold says nothing, since for gear shared between specs that would be every slot.
 
-A piece that takes a level you have not reached is judged against what you wear now, and says the level: `Arms upgrade at level 21  +3%`.
+A piece that takes a level you have not reached is judged against what you wear now, and says the level: `Arms upgrade at level 21  +3%`. So is a piece that takes a standing with a faction you have not earned: the game's own red line on the tooltip says which.
 
 A weapon of a kind your class can use but you have not yet been taught is judged the same way, and says what to learn: `Arms upgrade once Polearm is trained  +6%`. It is said only when the weapon is an upgrade, and the weapon is not marked in your bags or at a merchant until you can wield it.
 
@@ -89,6 +89,8 @@ The **Upgrades** button in the character panel's title bar opens a list docked b
 
 Best location and Route end with a total, such as `Total: +18% in 3 locations`. **In your bags**, **In your bank** and the two quest headings described under Quests count as locations.
 
+A piece that takes a standing with a faction you have not earned, to wear it or for the quest that gives it, says so in red before where it comes from: `Requires Argent Dawn - Honored - Quest: ...`. Hover the row to read it in full. By slot lists such pieces beside the best three you can get, not in place of them. By location and Best location list them too, but they add nothing to what a location is worth, and Route and the lines on the character panel's slots leave them out until you have the standing. The journal marks them the same way, and its search box finds them by the faction's name.
+
 A better piece you are already carrying is listed with the rest, with **In your bags** as its source, and is where a route starts. This covers any gear in your bags, including pieces the addon has no source for, such as world drops. A better piece in your bank is listed the same way, with **In your bank** as its source, and is the route's next stop after your bags. The addon can only see the bank while it is open, so this is the bank as it was when you last opened it, and nothing of it before you first do. A piece you have since taken out and are wearing or carrying is counted where it is now, not twice.
 
 The dropdown beside the Browse button, **Specs**, has **Score as** and **Also show for**, described under Your spec.
@@ -109,7 +111,7 @@ Each piece shows its gain in green or its loss in red, the slot it goes in, and 
 
 - **A quest you already have** says so after its name: `(in your log)` or `(ready to turn in)`. When a piece has several sources, that quest is the one named.
 - **A route starts with those rewards**, under **Ready to turn in** and **In your quest log**, whatever else it has for the slot: they cost a turn-in, or the rest of a quest under way. Where that leaves a route with two pieces for one slot, its total counts the better. By location and Best location group them the same way.
-- **A quest with others to do first** says how long the chain is: `(chain of 7, 4 left)` is a reward at the end of seven quests, four of them still to do, counting the last.
+- **A quest with others to do first** says how long the chain is: `(chain of 7, 4 left)` is a reward at the end of seven quests, four of them still to do, counting the last. Where the Alliance and the Horde come to a quest by different ones, yours are counted.
 
 ## How it decides
 
@@ -167,9 +169,9 @@ A piece is listed only if all of these hold:
 1. **It is in the data.** The data keeps weapons and armor that have somewhere to send you: a quest reward, a vendor, a drop from at most three creatures or objects, a drop that many creatures of one place share, where the place is named instead, `Drop: Scarlet Monastery`, or a profession that makes it. A drop from creatures in more places than one is a world drop and is left out, because there is no one place to go for it. A piece keeps at most three sources, quests first, and one vendor for each faction.
 2. **It is near your level.** It first becomes obtainable between five levels below yours and your own level. The route and the journal also look three levels ahead.
 3. **Your class can equip it.**
-4. **A source is open to you**: a quest for your faction and class that you have not done and are high enough level to take, a vendor for your faction, a creature no more than three levels above you, or an object such as a chest, which is always open.
+4. **A source is open to you**: a quest for your faction and class that you have not done and are high enough level to take, that is not behind a quest only the other faction can do, and whose profession you have if it asks for one, a vendor for your faction, a creature no more than three levels above you, or an object such as a chest, which is always open.
 5. **You do not already have it**, worn or in your bags or bank. A better piece in your bags or bank is advised in its own right, as above; the journal leaves it out. Another of a piece you wear is listed when the other ring, trinket or hand gains from it.
-6. **It has no requirement you do not meet** other than level: a reputation, a PvP rank, a weapon skill you have not trained. A weapon you could train for is not listed, but its tooltip says what it would gain: see On item tooltips.
+6. **It has no requirement you do not meet** other than level or a standing with a faction, which is listed and marked as above: a PvP rank, or a weapon skill you have not trained. A weapon you could train for is not listed, but its tooltip says what it would gain: see On item tooltips.
 
 ## Limits
 
@@ -184,9 +186,9 @@ A piece is listed only if all of these hold:
 - **A Feral druid is scored as a cat** unless you choose **Feral (Bear)** under Score as.
 - **Your bank is known as it was when you last opened it**, and nothing of it before you first do, for the upgrades in it and for the second spec's line. A set's bonuses are counted on the second spec's gear, which is exact when none of that set is on you, as when it waits in the bank; with some of it on, the bonuses you already have are kept or lost together.
 - **Quest rewards may be a choice.** The data does not say whether a reward is given or is one of several to pick from, so "ready to turn in" means the piece is on offer, not that it is yours.
-- **Quest chains are counted, not checked.** The count comes from QuestieDB's prerequisites. A quest for the other faction is never counted, but the quests in a chain are not checked one by one for level, and where any one of several quests opens the next, the shortest way is the one counted even if you took another.
+- **Quest chains are counted, not checked.** The count comes from QuestieDB's prerequisites. A quest for the other faction is never counted, and a quest that can only be reached through one is not offered, but the quests in a chain are not checked one by one for level, and where any one of several quests opens the next, the shortest way is the one counted even if you took another.
 - **Gear of unreleased content is left out** by the simulator's list of what is in the game, as of the addon's last release. A raid that opens after that is offered from the next release.
-- **Crafted gear is offered by profession, not by recipe.** A piece made with a profession is offered when you have that profession, whether or not you know the recipe or have the skill for it, and to anyone when it binds on equip, as something to buy or have made. Where it is sold or what it costs is not known.
+- **Crafted gear is offered by profession, not by recipe.** A piece made with a profession is offered when you have that profession, whether or not you know the recipe or have the skill for it, and to anyone else only when it binds on equip, as something to buy or have made. A quest that asks for a profession is offered in the same way to those who have it, whatever skill it asks. Where it is sold or what it costs is not known.
 - **A route does not know distance.** It orders stops by level and by what they gain, not by how far apart they are.
 - **Some text is English only.** The addon's own labels (the tabs and dropdowns of the panel and the journal, the names of talent trees, the notes after a quest) are English, and so are creature and object names unless QuestieDB has them in your language. Item, zone, slot, and quest names come from the client in its own language.
 

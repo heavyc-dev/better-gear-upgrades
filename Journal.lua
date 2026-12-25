@@ -159,7 +159,7 @@ local function Render()
             local name, _, quality = C_Item.GetItemInfo(itemID)
             local color = ITEM_QUALITY_COLORS[quality]
             row.itemID, row.slotID = itemID, upgrade[1]
-            row.whence = upgrade[4]
+            row.whence = ns.SourceLine(upgrade)
             row.icon:SetTexture(C_Item.GetItemIconByID(itemID))
             row.name:SetText(upgrade.pair or name or upgrade[5])
             if color then
@@ -193,7 +193,7 @@ local function Matches(slot, upgrade)
     if chosen ~= 0 and slot ~= chosen and slot ~= ns.PAIRED[chosen] then return false end
     if not TABS[tab][4](upgrade[5]) then return false end
     -- A pair of weapons is listed under both names: see ns.HandPair.
-    return wanted == "" or Contains(upgrade[4]) or Contains(upgrade.pair) or Contains(upgrade[3])
+    return wanted == "" or Contains(upgrade[4]) or Contains(upgrade.pair) or Contains(upgrade[3]) or Contains(upgrade.standing)
 end
 
 -- Gather the gear again and draw it. `first`: what is looked for changed, so
@@ -203,7 +203,7 @@ local function Refresh(first)
     -- For the spec the panel's lists are for, and named when that is the second.
     local spec, second = ns.ListedSpec()
     if journal.TitleText then journal.TitleText:SetText(second and SCORED:format(TITLE, spec) or TITLE) end
-    list, loading = ns.Listed(ns.AllUpgrades, math.huge, Matches, "all", true)
+    list, loading = ns.Listed(ns.AllUpgrades, math.huge, Matches, "all", true, true)
     if first then page = 1 end
     Render()
 end

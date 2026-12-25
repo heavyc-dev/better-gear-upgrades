@@ -498,6 +498,11 @@ end
 
 -- The client's "Requires Level %d" line, as a pattern.
 local LEVEL_LINE = ns.Pattern(ITEM_MIN_LEVEL or "Requires Level %d")
+-- Its "Requires %s - %s" line, a faction and the standing with it, and that
+-- as a pattern.
+ns.STANDING = ITEM_REQ_REPUTATION or "Requires %s - %s"
+local STANDING_LINE = ns.Pattern(ns.STANDING)
+ns.STANDING_LINE = STANDING_LINE
 
 local function Red(color)
     return color and color.r > 0.9 and color.g < 0.3 and color.b < 0.3
@@ -508,19 +513,27 @@ end
 -- level on the left of a line, and on the right the kind of weapon or armor
 -- when the character cannot use it. With ignoreLevel the level does not
 -- count: that one is met by leveling.
---   unusable, kind = ns.Unusable(tooltipData [, ignoreLevel])
+--   unusable, kind, standing = ns.Unusable(tooltipData [, ignoreLevel])
 -- `kind` is the kind of weapon or armor, as the game names it, when that is
 -- all the character lacks: a weapon of a kind the class can use is one a
--- weapon master has yet to teach.
+-- weapon master has yet to teach. `standing` is the game's line that asks a
+-- standing with a faction, "Requires Argent Dawn - Honored", when that is all.
 function ns.Unusable(tooltipData, ignoreLevel)
-    local kind
+    local kind, standing
     for _, line in ipairs(tooltipData and tooltipData.lines or {}) do
-        if Red(line.leftColor) and not (ignoreLevel and line.leftText and line.leftText:find(LEVEL_LINE)) then
-            return true
+        if Red(line.leftColor) then
+            local text = line.leftText or ""
+            if text:find(STANDING_LINE) then
+                standing = text
+            elseif not (ignoreLevel and text:find(LEVEL_LINE)) then
+                return true
+            end
         end
         if Red(line.rightColor) then kind = line.rightText or "" end
     end
+    if kind and standing then return true end
     if kind then return true, kind ~= "" and kind or nil end
+    if standing then return true, nil, standing end
     return false
 end
 

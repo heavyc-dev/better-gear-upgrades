@@ -107,6 +107,8 @@ local function RowEnter(row)
     else
         GameTooltip:SetItemByID(row.itemID)
     end
+    -- The row has no room for a standing and where the piece comes from too.
+    if row.standing then GameTooltip:AddLine(row.source:GetText(), 1, 1, 1, true) end
     GameTooltip:Show()
 end
 
@@ -153,11 +155,11 @@ end
 
 local function FillRow(row, upgrade)
     if not row.icon then BuildRow(row) end
-    local itemID, gain, source = upgrade[2], upgrade[3], upgrade[4]
+    local itemID, gain, source = upgrade[2], upgrade[3], ns.SourceLine(upgrade)
     local name, quality
     if upgrade[10] or itemID then name, _, quality = C_Item.GetItemInfo(upgrade[10] or itemID) end
     local color = ITEM_QUALITY_COLORS[quality]
-    row.itemID, row.link, row.slotID = itemID, upgrade[10], upgrade[1]
+    row.itemID, row.link, row.slotID, row.standing = itemID, upgrade[10], upgrade[1], upgrade.standing
     -- An empty slot, in the Weakest list, shows the slot's own empty art.
     row.icon:SetTexture(upgrade.icon or (itemID and C_Item.GetItemIconByID(itemID)))
     -- A row is used again for other items: every part of it is set each time.
@@ -307,9 +309,9 @@ local function Refresh()
         list, loading = ns.Listed(ns.UpgradesByPlace)
     else
         if onlySlot then
-            list, loading = ns.Listed(ns.AllUpgrades, ONE_SLOT, InOnlySlot, nil, true)
+            list, loading = ns.Listed(ns.AllUpgrades, ONE_SLOT, InOnlySlot, nil, true, true)
         else
-            list, loading = ns.Listed(ns.AllUpgrades, TOP_PER_SLOT, nil, nil, true)
+            list, loading = ns.Listed(ns.AllUpgrades, TOP_PER_SLOT, nil, nil, true, true)
         end
     end
     if shown == WEAKEST then
